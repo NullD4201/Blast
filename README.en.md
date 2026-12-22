@@ -48,8 +48,8 @@ flowchart TB
 |:---:|---|:---:|
 | 0 | Project setup, [baseline benchmarks](docs/benchmarks/2026-12-22-baseline.md) (Korean) | Done |
 | 1 | Move to Blast; chunk generation, sending and lighting ([results](docs/benchmarks/2026-12-22-stage1.md), Korean) | Done |
-| 2 | Region threading port | In progress |
-| 3 | Compatibility gate, Mixin control, off-thread events | Planned |
+| 2 | Region threading port ([results](docs/benchmarks/2026-12-22-stage2.md), Korean) | Done |
+| 3 | Compatibility gate, Mixin control, off-thread events | In progress |
 | 4 | NMS custom mobs and GUIs, Blast API | Planned |
 | 5 | Real-world testing, optimization, release | Planned |
 
@@ -109,7 +109,7 @@ Blast is derived from [Youer](https://github.com/MohistMC/Youer) 26.3 and includ
 | [Youer](https://github.com/MohistMC/Youer) | Base code that combines NeoForge and Paper |
 | [NeoForge](https://github.com/neoforged/NeoForge) | Mod support |
 | [Paper](https://github.com/PaperMC/Paper) · [Purpur](https://github.com/PurpurMC/Purpur) | Plugin support |
-| [Folia](https://github.com/PaperMC/Folia) | Region threading design (port planned) |
+| [Folia](https://github.com/PaperMC/Folia) | Region threading design |
 
 Blast is distributed under the [GNU GPL v3](LICENSE.md). It is not affiliated with or endorsed by Mojang, Microsoft or the projects above.
 

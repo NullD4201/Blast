@@ -86,6 +86,8 @@ public final class BlastBench {
         final AtomicLong chunks = new AtomicLong();
         final AtomicLong bytes = new AtomicLong();
         final AtomicLong corrections = new AtomicLong();
+        volatile boolean climbs;
+        volatile int climbTicks;
         final AtomicLong deaths = new AtomicLong();
         long lastGameTime = Long.MIN_VALUE, lastTimeArrival;
         final List<long[]> timePackets = java.util.Collections.synchronizedList(new ArrayList<>());
@@ -273,6 +275,7 @@ public final class BlastBench {
             this.y = pos.y;
             this.z = pos.z;
             this.corrections.incrementAndGet();
+            this.climbTicks = 40;
             this.send(PLAY_OUT.get("accept_teleportation"), b -> ServerboundAcceptTeleportationPacket.STREAM_CODEC.encode(b,
                 new ServerboundAcceptTeleportationPacket(packet.id(), pos.x, pos.y, pos.z, packet.change().yRot(), packet.change().xRot())));
             if (!this.inPlay) {
@@ -290,8 +293,17 @@ public final class BlastBench {
         void tick() {
             if (!this.inPlay || this.closed) return;
             try {
-                this.x += this.velX / 20.0;
-                this.z += this.velZ / 20.0;
+                boolean climbing = false;
+                if (this.climbs && Math.abs(this.y - FLY_Y) < 6) { // 막히면 장애물 위로 올라가서 지나간 뒤 내려온다.
+                    double height = this.climbTicks > 0 ? FLY_Y + 4 : FLY_Y;
+                    if (this.climbTicks > 0) this.climbTicks--;
+                    climbing = height - this.y > 0.5;
+                    this.y += Math.clamp(height - this.y, -0.5, 0.5);
+                }
+                if (!climbing) {
+                    this.x += this.velX / 20.0;
+                    this.z += this.velZ / 20.0;
+                }
                 this.send(PLAY_OUT.get("move_player_pos"), b -> ServerboundMovePlayerPacket.Pos.STREAM_CODEC.encode(b,
                     new ServerboundMovePlayerPacket.Pos(this.x, this.y, this.z, false, false)));
                 this.send(PLAY_OUT.get("client_tick_end"), b -> { });
@@ -611,7 +623,10 @@ public final class BlastBench {
                     teleport(console, b, hubX(b), hubZ(b));
                 }
                 Thread.sleep(5000);
-                for (Bot b : bots) buildHub(console, b);
+                for (Bot b : bots) {
+                    buildHub(console, b);
+                    b.climbs = true;
+                }
             }
             default -> throw new IllegalArgumentException("시나리오는 I, R, L, M, S 중 하나입니다");
         }
@@ -669,7 +684,7 @@ public final class BlastBench {
             b.close();
         }
         if (alive) {
-            if (o.endCommand != null) console.write((o.endCommand + "\n").getBytes(StandardCharsets.UTF_8)); // 결과는 서버 로그에 남는다
+            if (o.endCommand != null) console.write((o.endCommand.replace(";", "\n") + "\n").getBytes(StandardCharsets.UTF_8)); // 결과는 서버 로그에 남는다
             console.write("stop\n".getBytes(StandardCharsets.UTF_8));
             console.flush();
             if (!server.waitFor(60, TimeUnit.SECONDS)) server.destroyForcibly().waitFor();

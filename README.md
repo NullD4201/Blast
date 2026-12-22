@@ -48,8 +48,8 @@ flowchart TB
 |:---:|---|:---:|
 | 0 | 기반 구축, [기준 성능 측정](docs/benchmarks/2026-12-22-baseline.md) | 완료 |
 | 1 | Blast 전환, 청크 생성·전송·빛 처리 개선 ([측정 결과](docs/benchmarks/2026-12-22-stage1.md)) | 완료 |
-| 2 | region 스레딩 이식 | 진행 중 |
-| 3 | 호환 게이트, Mixin 제어, 비동기 이벤트 | 예정 |
+| 2 | region 스레딩 이식 ([측정 결과](docs/benchmarks/2026-12-22-stage2.md)) | 완료 |
+| 3 | 호환 게이트, Mixin 제어, 비동기 이벤트 | 진행 중 |
 | 4 | NMS 커스텀 몹·GUI 검증, Blast API | 예정 |
 | 5 | 실사용 검증, 최적화, 배포 | 예정 |
 
@@ -107,7 +107,7 @@ Blast는 [Youer](https://github.com/MohistMC/Youer) 26.3에서 파생되었으�
 | [Youer](https://github.com/MohistMC/Youer) | NeoForge와 Paper를 통합한 기반 코드 |
 | [NeoForge](https://github.com/neoforged/NeoForge) | 모드 지원 |
 | [Paper](https://github.com/PaperMC/Paper) · [Purpur](https://github.com/PurpurMC/Purpur) | 플러그인 지원 |
-| [Folia](https://github.com/PaperMC/Folia) | region 스레딩 구조(이식 예정) |
+| [Folia](https://github.com/PaperMC/Folia) | region 스레딩 구조 |
 
 [GNU GPL v3](LICENSE.md)에 따라 배포합니다. Mojang, Microsoft 및 위 프로젝트와 제휴하거나 승인을 받은 프로젝트가 아닙니다.
 
