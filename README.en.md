@@ -11,7 +11,7 @@ Minecraft 26.3 · NeoForge 26.3.0.119 · Java 25
 </div>
 
 > [!WARNING]
-> Blast is in early development. There is no release jar yet, and many of the features below are still planned.
+> Blast is in early development. There is no release jar yet, and it has not been tested with real-world plugins and mods.
 > Do not use it on a production server.
 
 ## At a glance
@@ -50,23 +50,23 @@ flowchart TB
 | 1 | Move to Blast; chunk generation, sending and lighting ([results](docs/benchmarks/2026-12-22-stage1.md), Korean) | Done |
 | 2 | Region threading port ([results](docs/benchmarks/2026-12-22-stage2.md), Korean) | Done |
 | 3 | Compatibility gate, Mixin control, off-thread events ([results](docs/benchmarks/2026-12-22-stage3.md), Korean) | Done |
-| 4 | NMS custom mobs and GUIs, Blast API | Planned |
+| 4 | NMS custom mobs and GUIs, Blast API ([results](docs/benchmarks/2026-12-23-stage4.md), Korean) | Done |
 | 5 | Real-world testing, optimization, release | Planned |
 
-## Blast API (planned)
+## Blast API
 
-These features will be available without using NMS.
+These features are available without using NMS. See the [API guide](docs/api/blast-api.md) (Korean) and the [examples](examples).
 
 | API | Purpose |
 |---|---|
-| `PlayerView` | Show different blocks to each player and hide entities |
+| `PlayerView` | Show different blocks, outlines, names and equipment to each player, hide entities, add holograms |
 | `MobAI` | Change mob goals, brains and pathfinding |
 | `DamagePipeline` | Change values at each step of damage calculation |
 | `EventCause` | Find out who caused an event, and with what |
 | `RegionTasks`, `RegionInfo` | Run work on the region that owns a location or entity, and inspect regions |
 | `ChunkAccess`, `BlockBatch` | Load chunks asynchronously, change blocks in bulk |
 | `ModBridge` | Use mod items, blocks and energy from plugins |
-| `Menus`, `EventFlow`, `CustomMob` | Build menus, event subscriptions and custom mobs with little code |
+| `Menus`, `EventFlow`, `CustomMobs` | Build menus, event subscriptions and custom mobs with little code |
 | `blast-mixin-api` | Control other mods' Mixins and write region-safe code |
 
 ## Repository layout
@@ -75,6 +75,9 @@ These features will be available without using NMS.
 Blast
 ├─ patches/          Patches applied to the Minecraft sources
 ├─ src/main/         NeoForge, Bukkit, Paper and Blast code
+├─ blast-api/        API for plugins and mods
+├─ blast-mixin-api/  API for controlling Mixins
+├─ examples/         Example plugin and mods for the APIs
 ├─ projects/         Minecraft decompilation and server build setup
 ├─ youerlauncher/    Server launcher
 ├─ bench/            Bot-based benchmark tool
@@ -98,6 +101,7 @@ On Windows, use `.\gradlew.bat` instead of `./gradlew`.
 The documents below are in Korean.
 
 - [Design and implementation plan](docs/superpowers/specs/2026-12-22-blast-design.md)
+- [Blast API guide](docs/api/blast-api.md)
 - [Mixin compatibility guide](docs/mixin-compatibility-guide.md)
 
 ## Upstream projects and license

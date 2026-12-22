@@ -7,7 +7,7 @@ Blast의 자동 직렬화로 보호하기 어려운 모드 Mixin을 찾아 분�
 - 시험 대상: `neotransit-0.1.21.jar`의 사본
 
 > **현재 상태**
-> 분석 절차(2~3절)는 실제 jar로, 규칙 파일(5절)은 시험용 모드로 서버에서 실행해 확인했습니다. API(6절)는 **아직 구현되지 않은 설계**입니다. 4절의 MixinSquared 방식은 Blast가 아닌 서버에서 사용하기 위한 참고 자료이며, 26.3 서버에서 실행해 보지는 않았습니다.
+> 분석 절차(2~3절)는 실제 jar로, 규칙 파일(5절)은 시험용 모드로, API(6절)는 예제 모드로 서버에서 실행해 확인했습니다. 4절의 MixinSquared 방식은 Blast가 아닌 서버에서 사용하기 위한 참고 자료이며, 26.3 서버에서 실행해 보지는 않았습니다.
 
 ## 1. 어떤 방법을 사용할지 결정하기
 
@@ -207,22 +207,33 @@ rules:
 
 Mixin은 대상 클래스를 로드할 때 적용되므로, 아직 사용하지 않은 클래스의 Mixin은 목록에 나타나지 않습니다.
 
-## 6. Blast Mixin API(예정)
+## 6. Blast Mixin API
 
-모드 개발자가 의존성을 추가해 규칙을 코드로 등록하고, 대체 코드를 안전하게 작성하는 방법입니다. 이름과 좌표는 구현할 때 확정합니다.
+모드 개발자가 의존성을 추가해 규칙을 코드로 등록하고, 대체 코드를 region에 안전하게 작성하는 방법입니다. 전체 예제는 [`examples/mixin`](../examples/mixin)에 있습니다.
 
 ### 의존성
 
+아직 공개 저장소에 배포하지 않았습니다. Blast 폴더에서 `./gradlew publishBlastApis`를 실행하면 로컬 Maven 저장소에 배포됩니다.
+
 ```gradle
+repositories {
+    mavenLocal()
+}
+
 dependencies {
-    compileOnly "dev.blast:blast-mixin-api:26.3-<버전>"
+    compileOnly "dev.blast:blast-mixin-api:26.3-0.1.0"
 }
 ```
 
-API는 Blast 서버가 제공하므로 모드 jar에 포함하지 않습니다. 일반 NeoForge에는 API 클래스가 없으므로 다음과 같이 사용합니다.
+API는 Blast 서버에 들어 있으므로 모드 jar에 포함하지 않습니다. 일반 NeoForge에는 API 클래스가 없으므로 다음과 같이 사용합니다.
 
-- 규칙 등록 클래스와 `@BlastParallel` 표시는 Blast가 없으면 무시되도록 설계합니다.
-- `BlastThreads`와 `RegionLocal`을 호출하는 코드는 별도 클래스로 분리하고, Blast에서 실행 중일 때만 그 클래스를 사용합니다.
+- `BlastMixinPolicy` 구현 클래스는 Blast만 읽으므로 그대로 두어도 됩니다. `@BlastParallel` 표시도 무시됩니다.
+- `BlastThreads`와 `RegionLocal`을 사용하는 코드는 별도 클래스로 분리하고, Blast에서 실행 중일 때만 그 클래스를 사용합니다.
+- 대체 Mixin은 `IMixinConfigPlugin`의 `shouldApplyMixin`에서 Blast에만 적용되도록 합니다.
+
+```java
+public static final boolean ACTIVE = OnlyOnBlast.class.getClassLoader().getResource("blast/threads/RegionLocal.class") != null;
+```
 
 ### 규칙 등록
 
@@ -238,7 +249,18 @@ public final class ExamplePolicy implements BlastMixinPolicy {
 }
 ```
 
-`META-INF/services`에 등록하면 Blast가 Mixin을 적용하기 전에 읽습니다. 관리자가 작성한 `mixins.yml`이 API로 등록한 규칙보다 우선합니다.
+`META-INF/services/blast.mixin.api.BlastMixinPolicy` 파일에 클래스 이름을 적으면 Blast가 Mixin을 적용하기 전에 읽습니다. 이 시점에는 Minecraft와 다른 모드의 클래스를 사용할 수 없습니다.
+
+`handler`를 생략하면 Mixin 클래스 전체에 적용됩니다. `disable` 대신 `serialize`나 `parallel`을 사용할 수도 있습니다.
+
+규칙은 다음 순서로 적용합니다.
+
+1. 관리자가 작성한 `mixins.yml`
+2. API로 등록한 규칙. 여러 모드의 규칙이 겹치면 `disable`, `serialize`, `parallel` 순서로 우선
+3. `@BlastParallel` 표시
+4. 자동 분류
+
+모드 버전이 지정한 범위를 벗어나면 규칙을 적용하지 않고 로그에 경고합니다. 어떤 규칙이 적용되었는지는 `/blast mixins <모드 id>`로 확인합니다.
 
 ### 자신의 Mixin에 실행 방식 표시
 
@@ -253,13 +275,21 @@ private void example$tick(CallbackInfo ci) { }
 | 기능 | 용도 |
 |---|---|
 | `BlastThreads.runAt(level, pos, task)` | 해당 위치를 소유한 region에서 실행 |
-| `BlastThreads.runFor(entity, task)` | 해당 엔티티를 소유한 region에서 실행 |
+| `BlastThreads.runFor(entity, task)` | 해당 엔티티를 소유한 region에서 실행. 엔티티가 사라지면 실행하지 않음 |
 | `BlastThreads.isOwned(level, pos)` | 현재 스레드가 접근할 수 있는지 확인 |
 | `RegionLocal<T>` | region별로 분리된 값 저장. `static` 변수를 대체 |
 
+`static` 변수를 `RegionLocal`로 바꾸는 예입니다. 첫 번째 인수는 새 region의 초기값, 두 번째 인수는 두 region이 합쳐질 때 값을 합치는 방법입니다.
+
+```java
+private static final RegionLocal<Integer> TICKS = RegionLocal.create(() -> 0, Integer::sum);
+```
+
+region이 나뉘면 나뉜 region이 모두 기존 값을 이어받습니다. 목록처럼 내용이 바뀌는 값은 세 번째 인수로 복사하는 방법을 지정해야 합니다. 값은 저장되지 않으므로 서버를 다시 시작하면 초기화됩니다.
+
 ### 플러그인의 제한
 
-Bukkit 플러그인은 Mixin 적용이 끝난 뒤에 로드되므로 규칙을 등록할 수 없습니다. 플러그인에서는 적용 상태를 조회할 수만 있습니다.
+Bukkit 플러그인은 Mixin 적용이 끝난 뒤에 로드되므로 규칙을 등록할 수 없습니다.
 
 ## 7. 적용 후 검증
 
