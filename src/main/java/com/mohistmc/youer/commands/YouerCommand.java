@@ -41,7 +41,7 @@ public class YouerCommand extends Command {
         "windows", "mods", "playermods", "reload",
         "channels_incom", "channels_outgo", "speed", "printthreadcost",
         "packetstats", "heal", "help", "cleardropitem", "memoryfix", "showp",
-        "backupworld", "migratedb", "chunks"
+        "backupworld", "migratedb", "chunks", "threads", "mixins"
     };
 
     private final List<String> params = Arrays.asList(COMMAND_LIST);
@@ -142,6 +142,8 @@ public class YouerCommand extends Command {
 
         switch (args[0].toLowerCase(Locale.ENGLISH)) {
             case "chunks" -> sender.sendMessage("Chunk packets: " + blast.chunk.ChunkPacketCache.stats());
+            case "threads" -> blast.gate.GateReport.threads(sender, args);
+            case "mixins" -> blast.gate.GateReport.mixins(sender, args);
             case "mods" -> {
                 // Not recommended for use in games, only test output
                 sender.sendMessage(I18n.as("youercmd.insidemods", ServerAPI.modlists_Inside.size(), ServerAPI.modlists_Inside));

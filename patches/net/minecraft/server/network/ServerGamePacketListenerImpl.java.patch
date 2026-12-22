@@ -2011,7 +2011,7 @@
                  this.disconnect(CHAT_VALIDATION_FAILED);
                  return Optional.empty();
              }
-@@ -1729,31 +_,97 @@
+@@ -1729,31 +_,95 @@
          return false;
      }
  
@@ -2080,14 +2080,12 @@
 +        if (s.isEmpty()) {
 +            LOGGER.warn(this.player.getScoreboardName() + " tried to send an empty message");
 +        } else if (getCraftPlayer().isConversing()) {
-+            if (true) throw new UnsupportedOperationException(); // Folia - region threading
++            // Blast start - compatibility gate
 +            final String conversationInput = s;
-+            this.server.processQueue.add(new Runnable() {
-+                @Override
-+                public void run() {
-+                    getCraftPlayer().acceptConversationInput(conversationInput);
-+                }
-+            });
++            getCraftPlayer().taskScheduler.schedule((ServerPlayer player) -> {
++                blast.gate.CompatGate.run(blast.gate.ServerTasks.UNKNOWN, () -> player.getBukkitEntity().acceptConversationInput(conversationInput));
++            }, null, 1L);
++            // Blast end - compatibility gate
 +        } else if (this.player.getChatVisibility() == ChatVisiblity.SYSTEM) { // Re-add "Command Only" flag check
 +            this.send(new ClientboundSystemChatPacket(Component.translatable("chat.cannotSend").withStyle(ChatFormatting.RED), false));
 +        } else {

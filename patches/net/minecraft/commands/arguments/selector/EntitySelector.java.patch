@@ -20,6 +20,17 @@
              throw EntityArgument.ERROR_SELECTORS_NOT_ALLOWED.create();
          }
      }
+@@ -183,8 +_,10 @@
+         int limit = this.getResultLimit();
+         if (result.size() < limit) {
+             if (absoluteAABB != null) {
++                blast.gate.CompatGate.ownRegions(level, absoluteAABB); // Blast - compatibility gate
+                 level.getEntities(this.type, absoluteAABB, predicate, result, limit);
+             } else {
++                blast.gate.CompatGate.ownRegions(level, null); // Blast - compatibility gate
+                 level.getEntities(this.type, predicate, result, limit);
+             }
+         }
 @@ -208,30 +_,31 @@
          this.checkPermissions(sender);
          if (this.playerName != null) {

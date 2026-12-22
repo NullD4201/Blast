@@ -1379,7 +1379,7 @@
      }
  
      private void tickBlock(BlockPos pos, Block type) {
-@@ -828,34 +_,93 @@
+@@ -828,35 +_,103 @@
          if (state.is(type)) {
              state.tick(this, pos, this.random);
          }
@@ -1416,6 +1416,8 @@
 +            profiler.push(entity.typeHolder()::getRegisteredName);
 +            profiler.incrementCounter("tickNonPassenger");
 +            final boolean isActive = io.papermc.paper.entity.activation.ActivationRange.checkIfActive(entity); // Paper - EAR 2
++            final boolean gate = blast.gate.CompatGate.begin(entity.getClass()); // Blast - compatibility gate
++            try { // Blast - compatibility gate
 +            // Neo: Permit cancellation of Entity#tick via EntityTickEvent.Pre
 +            if (!net.neoforged.neoforge.event.EventHooks.fireEntityTickPre(entity).isCanceled()) {
 +                entity.commonTick();
@@ -1434,6 +1436,7 @@
 +                } else {entity.inactiveTick();} // Paper - EAR 2
 +                net.neoforged.neoforge.event.EventHooks.fireEntityTickPost(entity);
 +            }
++            } finally { blast.gate.CompatGate.end(gate); } // Blast - compatibility gate
 +            profiler.pop();
  
 -        for (Entity passenger : entity.getPassengers()) {
@@ -1456,6 +1459,10 @@
              ProfilerFiller profiler = Profiler.get();
              profiler.push(entity.typeHolder()::getRegisteredName);
              profiler.incrementCounter("tickPassenger");
++            final Entity followed = blast.gate.CompatGate.follow(entity); // Blast - compatibility gate
++            try { // Blast - compatibility gate
++            final boolean gate = blast.gate.CompatGate.begin(entity.getClass()); // Blast - compatibility gate
++            try { // Blast - compatibility gate
              entity.commonTick();
 -            entity.rideTick();
 +            // Paper start - EAR 2
@@ -1478,14 +1485,17 @@
 +                vehicle.positionRider(entity);
 +            }
 +            // Paper end - EAR 2
++            } finally { blast.gate.CompatGate.end(gate); } // Blast - compatibility gate
              profiler.pop();
  
              for (Entity passenger : entity.getPassengers()) {
 -                this.tickPassenger(entity, passenger);
 +                this.tickPassenger(entity, passenger, isActive); // Paper - EAR 2
              }
++            } finally { blast.gate.CompatGate.unfollow(followed); } // Blast - compatibility gate
          }
      }
+ 
 @@ -879,9 +_,25 @@
          return !(entity instanceof Player player && (this.server.isUnderSpawnProtection(this, pos, player) || !this.getWorldBorder().isWithinBounds(pos)));
      }

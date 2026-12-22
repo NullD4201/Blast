@@ -175,7 +175,7 @@ public class FoliaGlobalRegionScheduler implements GlobalRegionScheduler {
             }
 
             try {
-                this.run.accept(this);
+                blast.gate.CompatGate.run(blast.gate.GateOwners.of(this.plugin), () -> this.run.accept(this)); // Blast - compatibility gate
             } catch (final Throwable throwable) {
                 this.plugin.getLogger().log(Level.WARNING, "Global task for " + this.plugin.getDescription().getFullName() + " generated an exception", throwable);
             } finally {

@@ -1,0 +1,15 @@
+--- a/net/minecraft/world/level/timers/TimerQueue.java
++++ b/net/minecraft/world/level/timers/TimerQueue.java
+@@ -48,6 +_,12 @@
+     public TimerQueue() {
+     }
+ 
++    // Blast start - compatibility gate
++    public boolean hasEvents() {
++        return !this.queue.isEmpty();
++    }
++    // Blast end - compatibility gate
++
+     public void tick(T context, long currentTick) {
+         while (true) {
+             TimerQueue.Event<T> event = this.queue.peek();

@@ -52,13 +52,29 @@ I와 R은 접속 후 15초를 기다린 뒤 측정하고, L은 순간이동 시�
 
 ## region 분할·병합 시험
 
-`RegionTest.java`는 여러 스레드에서 청크를 추가하고 제거하면서, region이 동시에 두 스레드에서 실행되거나 데이터가 유실되지 않는지 확인합니다. 서버를 실행하지 않습니다.
+`RegionTest.java`는 여러 스레드에서 청크를 추가하고 제거하면서, region이 동시에 두 스레드에서 실행되거나 데이터가 유실되지 않는지 확인합니다. 호환 게이트처럼 여러 region을 함께 점유했다가 놓는 동작도 포함합니다. 서버를 실행하지 않습니다.
 
 ```powershell
 java -cp <서버 클래스패스> bench/RegionTest.java 25 false
 ```
 
 마지막 인수를 `true`로 지정하면 월드를 나누지 않는 안전 모드를 시험합니다.
+
+## 호환 게이트 시험
+
+`gate/`에는 다른 region에 일부러 접근하는 플러그인과 모드가 있습니다. 아이템 유실, 직렬 대상 코드의 동시 실행, Mixin 규칙 적용 여부를 검사합니다.
+
+| 결과물 | 내용 |
+|---|---|
+| `gate-plugin.jar` | 월드 생성·언로드, 텔레포트, 틱 중인 플레이어의 월드 이동, scoreboard, 비동기 이벤트를 region을 구분하지 않고 사용. 플레이어가 추방되면 실패 |
+| `gate-parallel.jar` | Folia 지원을 선언한 플러그인. 동시에 실행되고 다른 region 접근은 거부되어야 함. 게이트를 점유한 스레드에서 허용된 접근은 `gated`로 따로 집계. 블록을 캐던 플레이어가 먼 곳으로 이동한 상황도 검사 |
+| `gate-mod.jar` | 삽입 메서드별로 비활성화, 직렬, 병렬 규칙을 적용하는 모드. 자주 언로드되는 청크도 여러 플레이어가 번갈아 사용 |
+
+1. `bash bench/gate/build.sh <JDK 25 bin 폴더> <클래스 경로 인자 파일> <출력 폴더>`로 빌드합니다.
+2. 플러그인 두 개는 `plugins/`, 모드는 `mods/`, `gate/mixins.yml`은 `blast-config/`에 복사합니다.
+3. `BlastBench`를 `--scenario=S "--end-command=gatetest;gateparallel;gatemod;blast threads"`로 실행합니다. `;`로 구분한 명령어를 차례로 실행합니다.
+
+서버 로그 끝에 `GATETEST plugin OK`, `GATETEST parallel OK`, `GATETEST mod OK`가 모두 기록되어야 통과입니다. `gate-parallel.jar`가 일부러 만드는 스레드 검사 오류는 정상입니다.
 
 ## 월드 생성 시험
 

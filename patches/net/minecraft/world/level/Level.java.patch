@@ -89,7 +89,7 @@
      private final boolean isDebug;
      private int skyDarken;
      protected int randValue = RandomSource.createThreadLocalInstance().nextInt();
-@@ -120,18 +_,758 @@
+@@ -120,18 +_,763 @@
      public float rainLevel;
      public float oThunderLevel;
      public float thunderLevel;
@@ -834,10 +834,15 @@
 +    public io.papermc.paper.threadedregions.RegionizedWorldData getCurrentWorldData() {
 +        final io.papermc.paper.threadedregions.RegionizedWorldData ret = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
 +        if (ret == null) {
-+            return ret;
++            return blast.gate.CompatGate.isHeld() ? blast.gate.CompatGate.anyData((net.minecraft.server.level.ServerLevel)this) : null; // Blast - compatibility gate
 +        }
 +        Level world = ret.world;
 +        if (world != this) {
++            // Blast start - compatibility gate
++            if (blast.gate.CompatGate.isHeld()) {
++                return blast.gate.CompatGate.anyData((net.minecraft.server.level.ServerLevel)this);
++            }
++            // Blast end - compatibility gate
 +            throw new IllegalStateException("World mismatch: expected " + this.getWorld().getName() + " but got " + world.getWorld().getName());
 +        }
 +        return ret;
@@ -1334,7 +1339,7 @@
          return chunk.getBlockState(pos);
      }
  
-@@ -452,41 +_,80 @@
+@@ -452,41 +_,81 @@
      }
  
      public void addBlockEntityTicker(TickingBlockEntity ticker) {
@@ -1393,6 +1398,7 @@
      }
  
      public <T extends Entity> void guardEntityTick(Consumer<T> tick, T entity) {
++        final Entity followed = blast.gate.CompatGate.follow(entity); // Blast - compatibility gate
          try {
 +            net.neoforged.neoforge.server.timings.TimeTracker.ENTITY_UPDATE.trackStart(entity);
              tick.accept(entity);
@@ -1401,8 +1407,6 @@
 -            CrashReportCategory category = report.addCategory("Entity being ticked");
 -            entity.fillCrashReportCategory(category);
 -            throw new ReportedException(report);
--        }
--    }
 +            // Paper start - Prevent block entity and entity crashes
 +            final String msg = String.format("Entity threw exception at %s:%s,%s,%s", io.papermc.paper.util.MCUtil.getLevelName(entity.level()), entity.getX(), entity.getY(), entity.getZ());
 +            MinecraftServer.LOGGER.error(msg, t);
@@ -1410,7 +1414,7 @@
 +            if (!(entity instanceof net.minecraft.server.level.ServerPlayer)) entity.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.DISCARD); // Folia - properly disconnect players
 +            if (entity instanceof net.minecraft.server.level.ServerPlayer player) player.connection.disconnect(net.minecraft.network.chat.Component.translatable("multiplayer.disconnect.generic"), org.bukkit.event.player.PlayerKickEvent.Cause.UNKNOWN); // Folia - properly disconnect players
 +            // Paper end - Prevent block entity and entity crashes
-+        }
++        } finally { blast.gate.CompatGate.unfollow(followed); } // Blast - compatibility gate
 +        this.moonrise$midTickTasks(); // Paper - rewrite chunk system
 +    }
 +
@@ -1423,11 +1427,11 @@
 +        final int flags = entity != null ? (ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_FLAG_CHECK_BORDER | ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_FLAG_CHECK_ONLY) : ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_FLAG_CHECK_ONLY;
 +        if (ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.getCollisionsForBlocksOrWorldBorder((Level)(Object)this, entity, box, null, null, flags, null)) {
 +            return false;
-+        }
+         }
 +
 +        return !ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.getEntityHardCollisions((Level)(Object)this, entity, box, null, flags, null);
 +        // Paper end - optimise collisions
-+    }
+     }
 +    // Paper end - Option to prevent armor stands from doing entity lookups
  
      public boolean shouldTickDeath(Entity entity) {

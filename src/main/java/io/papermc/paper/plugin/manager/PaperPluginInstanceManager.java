@@ -198,7 +198,7 @@ class PaperPluginInstanceManager {
             } // Paper
 
             try {
-                jPlugin.setEnabled(true);
+                blast.gate.CompatGate.run(blast.gate.GateOwners.of(jPlugin), () -> jPlugin.setEnabled(true)); // Blast - compatibility gate
             } catch (Throwable ex) {
                 this.server.getLogger().log(Level.SEVERE, "Error occurred while enabling " + plugin.getPluginMeta().getDisplayName() + " (Is it up to date?)", ex);
                 // Paper start - Disable plugins that fail to load
@@ -233,7 +233,7 @@ class PaperPluginInstanceManager {
 
             this.server.getPluginManager().callEvent(new PluginDisableEvent(plugin));
             try {
-                javaPlugin.setEnabled(false);
+                blast.gate.CompatGate.run(blast.gate.GateOwners.of(javaPlugin), () -> javaPlugin.setEnabled(false)); // Blast - compatibility gate
             } catch (Throwable ex) {
                 this.server.getLogger().log(Level.SEVERE, "Error occurred while disabling " + pluginName, ex);
             }

@@ -37,8 +37,7 @@ public final class CraftScoreboardManager implements ScoreboardManager {
     }
 
     @Override
-    public CraftScoreboard getNewScoreboard() {
-        if (true) throw new UnsupportedOperationException(); // Folia - not supported yet
+    public synchronized CraftScoreboard getNewScoreboard() { // Blast - region threading
         org.spigotmc.AsyncCatcher.catchOp("scoreboard creation"); // Spigot
         CraftScoreboard scoreboard = new CraftScoreboard(new ServerScoreboard(this.server));
         if (io.papermc.paper.configuration.GlobalConfiguration.get().scoreboards.trackPluginScoreboards) {
@@ -48,7 +47,7 @@ public final class CraftScoreboardManager implements ScoreboardManager {
         return scoreboard;
     }
 
-    public void registerScoreboardForVanilla(CraftScoreboard scoreboard) {
+    public synchronized void registerScoreboardForVanilla(CraftScoreboard scoreboard) {
         org.spigotmc.AsyncCatcher.catchOp("scoreboard registration");
         this.scoreboards.add(scoreboard);
     }
@@ -59,7 +58,6 @@ public final class CraftScoreboardManager implements ScoreboardManager {
     }
 
     public void setPlayerBoard(CraftPlayer player, CraftScoreboard scoreboard) {
-        if (true) throw new UnsupportedOperationException(); // Folia - not supported yet
         net.minecraft.world.scores.Scoreboard oldBoard = this.getPlayerBoard(player).getHandle();
         net.minecraft.world.scores.Scoreboard newBoard = scoreboard.getHandle();
         if (oldBoard == newBoard) {
@@ -99,7 +97,7 @@ public final class CraftScoreboardManager implements ScoreboardManager {
     }
 
     // CraftBukkit method
-    public void forAllObjectives(ObjectiveCriteria criteria, ScoreHolder holder, Consumer<ScoreAccess> consumer) {
+    public synchronized void forAllObjectives(ObjectiveCriteria criteria, ScoreHolder holder, Consumer<ScoreAccess> consumer) {
         for (CraftScoreboard scoreboard : this.scoreboards) {
             scoreboard.getHandle().forAllObjectives(criteria, holder, consumer);
         }

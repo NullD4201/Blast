@@ -1,0 +1,15 @@
+--- a/net/minecraft/server/ServerFunctionManager.java
++++ b/net/minecraft/server/ServerFunctionManager.java
+@@ -38,6 +_,12 @@
+         return this.server.getCommands().getDispatcher();
+     }
+ 
++    // Blast start - compatibility gate
++    public boolean hasWork() {
++        return this.postReload || !this.ticking.isEmpty();
++    }
++    // Blast end - compatibility gate
++
+     public void tick() {
+         if (this.server.tickRateManager().runsNormally()) {
+             if (this.postReload) {

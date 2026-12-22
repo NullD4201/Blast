@@ -79,7 +79,7 @@ public final class RegionizedTaskQueue {
 
     public PrioritisedExecutor.PrioritisedTask queueOrExecuteTickTask(final ServerLevel world, final int chunkX, final int chunkZ,
                                                                       final Runnable run, final Priority priority) {
-        if (TickThread.isTickThreadFor(world, chunkX, chunkZ)) {
+        if (TickThread.isTickThreadFor(world, chunkX, chunkZ) || blast.gate.CompatGate.own(world, chunkX, chunkZ, true)) { // Blast - compatibility gate
             run.run();
             return null;
         }

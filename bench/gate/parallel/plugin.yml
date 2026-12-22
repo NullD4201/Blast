@@ -1,0 +1,8 @@
+name: GateParallel
+main: gateparallel.GateParallel
+version: 1.0
+api-version: '1.21'
+folia-supported: true
+commands:
+  gateparallel:
+    description: 시험 결과 출력

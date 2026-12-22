@@ -55,7 +55,7 @@ public class TickThread extends Thread {
     }
 
     public static void ensureTickThread(final Level world, final BlockPos pos, final String reason) {
-        if (!isTickThreadFor(world, pos)) {
+        if (!isTickThreadFor(world, pos) && !blast.gate.CompatGate.claim(world, pos.getX() >> 4, pos.getZ() >> 4)) { // Blast - compatibility gate
             final String ex = "Thread failed main thread check: " +
                                reason + ", context=" + getThreadContext() + ", world=" + WorldUtil.getWorldName(world) + ", block_pos=" + pos;
             LOGGER.error(ex, new Throwable());
@@ -64,7 +64,7 @@ public class TickThread extends Thread {
     }
 
     public static void ensureTickThread(final Level world, final BlockPos pos, final int blockRadius, final String reason) {
-        if (!isTickThreadFor(world, pos, blockRadius)) {
+        if (!isTickThreadFor(world, pos, blockRadius) && !blast.gate.CompatGate.claim(world, (pos.getX() - blockRadius) >> 4, (pos.getZ() - blockRadius) >> 4, (pos.getX() + blockRadius) >> 4, (pos.getZ() + blockRadius) >> 4)) { // Blast - compatibility gate
             final String ex = "Thread failed main thread check: " +
                 reason + ", context=" + getThreadContext() + ", world=" + WorldUtil.getWorldName(world) + ", block_pos=" + pos + ", block_radius=" + blockRadius;
             LOGGER.error(ex, new Throwable());
@@ -73,7 +73,7 @@ public class TickThread extends Thread {
     }
 
     public static void ensureTickThread(final Level world, final ChunkPos pos, final String reason) {
-        if (!isTickThreadFor(world, pos)) {
+        if (!isTickThreadFor(world, pos) && !blast.gate.CompatGate.claim(world, pos.x(), pos.z())) { // Blast - compatibility gate
             final String ex = "Thread failed main thread check: " +
                 reason + ", context=" + getThreadContext() + ", world=" + WorldUtil.getWorldName(world) + ", chunk_pos=" + pos;
             LOGGER.error(ex, new Throwable());
@@ -82,7 +82,7 @@ public class TickThread extends Thread {
     }
 
     public static void ensureTickThread(final Level world, final int chunkX, final int chunkZ, final String reason) {
-        if (!isTickThreadFor(world, chunkX, chunkZ)) {
+        if (!isTickThreadFor(world, chunkX, chunkZ) && !blast.gate.CompatGate.claim(world, chunkX, chunkZ)) { // Blast - compatibility gate
             final String ex = "Thread failed main thread check: " +
                 reason + ", context=" + getThreadContext() + ", world=" + WorldUtil.getWorldName(world) + ", chunk_pos=" + new ChunkPos(chunkX, chunkZ);
             LOGGER.error(ex, new Throwable());
@@ -91,7 +91,7 @@ public class TickThread extends Thread {
     }
 
     public static void ensureTickThread(final Entity entity, final String reason) {
-        if (!isTickThreadFor(entity)) {
+        if (!isTickThreadFor(entity) && !blast.gate.CompatGate.claim(entity)) { // Blast - compatibility gate
             final String ex = "Thread failed main thread check: " +
                 reason + ", context=" + getThreadContext() + ", entity=" + EntityUtil.dumpEntity(entity);
             LOGGER.error(ex, new Throwable());
@@ -100,7 +100,7 @@ public class TickThread extends Thread {
     }
 
     public static void ensureTickThread(final Level world, final AABB aabb, final String reason) {
-        if (!isTickThreadFor(world, aabb)) {
+        if (!isTickThreadFor(world, aabb) && !blast.gate.CompatGate.claim(world, CoordinateUtils.getChunkCoordinate(aabb.minX), CoordinateUtils.getChunkCoordinate(aabb.minZ), CoordinateUtils.getChunkCoordinate(aabb.maxX), CoordinateUtils.getChunkCoordinate(aabb.maxZ))) { // Blast - compatibility gate
             final String ex = "Thread failed main thread check: " +
                 reason + ", context=" + getThreadContext() + ", world=" + WorldUtil.getWorldName(world) + ", aabb=" + aabb;
             LOGGER.error(ex, new Throwable());
@@ -109,7 +109,7 @@ public class TickThread extends Thread {
     }
 
     public static void ensureTickThread(final Level world, final double blockX, final double blockZ, final String reason) {
-        if (!isTickThreadFor(world, blockX, blockZ)) {
+        if (!isTickThreadFor(world, blockX, blockZ) && !blast.gate.CompatGate.claim(world, CoordinateUtils.getChunkCoordinate(blockX), CoordinateUtils.getChunkCoordinate(blockZ))) { // Blast - compatibility gate
             final String ex = "Thread failed main thread check: " +
                 reason + ", context=" + getThreadContext() + ", world=" + WorldUtil.getWorldName(world) + ", block_pos=" + new Vec3(blockX, 0.0, blockZ);
             LOGGER.error(ex, new Throwable());
@@ -143,12 +143,19 @@ public class TickThread extends Thread {
     }
 
     public static boolean isTickThread() {
-        return Thread.currentThread() instanceof TickThread;
+        return Thread.currentThread() instanceof TickThread || blast.gate.CompatGate.isHeld(); // Blast - compatibility gate
     }
 
     public static boolean isShutdownThread() {
         return Thread.currentThread().getClass() == RegionShutdownThread.class;
     }
+
+    // Blast start - compatibility gate
+    /** Plugins that are disabled during the shutdown borrow regions like other threads outside of the regions. */
+    private static boolean isUngatedShutdownThread() {
+        return isShutdownThread() && !blast.gate.CompatGate.isHeld();
+    }
+    // Blast end - compatibility gate
 
     public static boolean isTickThreadFor(final Level world, final BlockPos pos) {
         return isTickThreadFor(world, pos.getX() >> 4, pos.getZ() >> 4);
@@ -174,7 +181,7 @@ public class TickThread extends Thread {
         final ThreadedRegionizer.ThreadedRegion<TickRegions.TickRegionData, TickRegions.TickRegionSectionData> region =
             TickRegionScheduler.getCurrentRegion();
         if (region == null) {
-            return isShutdownThread();
+            return isUngatedShutdownThread(); // Blast - compatibility gate
         }
         return ((net.minecraft.server.level.ServerLevel)world).regioniser.getRegionAtUnsynchronised(chunkX, chunkZ) == region;
     }
@@ -212,7 +219,7 @@ public class TickThread extends Thread {
         final ThreadedRegionizer.ThreadedRegion<TickRegions.TickRegionData, TickRegions.TickRegionSectionData> region =
             TickRegionScheduler.getCurrentRegion();
         if (region == null) {
-            return isShutdownThread();
+            return isUngatedShutdownThread(); // Blast - compatibility gate
         }
 
         final int shift = ((net.minecraft.server.level.ServerLevel)world).regioniser.sectionChunkShift;
@@ -265,7 +272,7 @@ public class TickThread extends Thread {
                     return false;
                 }
             }
-            if (isShutdownThread()) {
+            if (isUngatedShutdownThread()) { // Blast - compatibility gate
                 return true;
             }
             if (entity instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {

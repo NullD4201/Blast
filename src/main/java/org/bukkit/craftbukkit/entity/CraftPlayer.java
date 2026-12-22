@@ -1425,11 +1425,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
 
     @Override
     protected boolean teleport0(Location location, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause, io.papermc.paper.entity.TeleportFlag... flags) {
-        // Folia start - region threading
-        if (true) {
-            throw new UnsupportedOperationException("Must use teleportAsync while in region threading");
-        }
-        // Folia end - region threading
+        blast.gate.CompatGate.require(this.getHandle(), "Must use teleportAsync while in region threading"); // Blast - compatibility gate
         if (this.getHandle().connection == null) {
             return false;
         }

@@ -142,7 +142,7 @@
      private final StructureTemplateManager structureTemplateManager;
      private final ServerTickRateManager tickRateManager;
      private final ServerDebugSubscribers debugSubscribers = new ServerDebugSubscribers(this);
-@@ -288,12 +_,237 @@
+@@ -288,12 +_,222 @@
      private final SuppressedExceptionCollector suppressedExceptions = new SuppressedExceptionCollector();
      private final DiscontinuousFrame tickFrame;
      private final PacketProcessor packetProcessor;
@@ -335,42 +335,27 @@
 +
 +    @Override
 +    public <V> CompletableFuture<V> submit(java.util.function.Supplier<V> task) {
-+        if (true) {
-+            throw new UnsupportedOperationException();
-+        }
-+        return super.submit(task);
++        return CompletableFuture.supplyAsync(task, this); // Blast - compatibility gate
 +    }
 +
 +    @Override
 +    public CompletableFuture<Void> submit(Runnable task) {
-+        if (true) {
-+            throw new UnsupportedOperationException();
-+        }
-+        return super.submit(task);
++        return CompletableFuture.runAsync(task, this); // Blast - compatibility gate
 +    }
 +
 +    @Override
 +    public void schedule(TickTask task) {
-+        if (true) {
-+            throw new UnsupportedOperationException();
-+        }
-+        super.schedule(task);
++        blast.gate.ServerTasks.schedule(task); // Blast - compatibility gate
 +    }
 +
 +    @Override
 +    public void executeBlocking(Runnable runnable) {
-+        if (true) {
-+            throw new UnsupportedOperationException();
-+        }
-+        super.executeBlocking(runnable);
++        this.submit(runnable).join(); // Blast - compatibility gate
 +    }
 +
 +    @Override
 +    public void execute(Runnable runnable) {
-+        if (true) {
-+            throw new UnsupportedOperationException();
-+        }
-+        super.execute(runnable);
++        blast.gate.ServerTasks.execute(runnable); // Blast - compatibility gate
 +    }
 +    // Folia end - regionised ticking
  
@@ -1357,7 +1342,7 @@
 +    // Paper start - anything that does try to post to main during watchdog crash, run on watchdog
      public TickTask wrapRunnable(Runnable runnable) {
 -        return new TickTask(this.tickCount, runnable);
-+        throw new UnsupportedOperationException(); // Folia - region threading
++        return new TickTask(this.getTickCount(), runnable); // Blast - compatibility gate
      }
  
 +    @Override
@@ -1422,7 +1407,7 @@
                  this.emptyTicks++;
              } else {
                  this.emptyTicks = 0;
-@@ -957,50 +_,114 @@
+@@ -957,50 +_,125 @@
                      this.autoSave();
                  }
  
@@ -1458,7 +1443,18 @@
 +        // run all player packets
 +        for (ServerPlayer player : new java.util.ArrayList<>(region.world.getCurrentWorldData().getLocalPlayers())) {
 +            PacketProcessor packetProcessor = ((org.bukkit.craftbukkit.entity.CraftPlayer)player.getBukkitEntity()).packetProcessor;
-+            while (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player) && packetProcessor.executeSinglePacket());
++            // Blast start - compatibility gate
++            while (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player)) {
++                final net.minecraft.world.entity.Entity followed = blast.gate.CompatGate.follow(player);
++                try {
++                    if (!packetProcessor.executeSinglePacket()) {
++                        break;
++                    }
++                } finally {
++                    blast.gate.CompatGate.unfollow(followed);
++                }
++            }
++            // Blast end - compatibility gate
 +        }
 +        ((io.papermc.paper.threadedregions.scheduler.FoliaRegionScheduler)org.bukkit.Bukkit.getRegionScheduler()).tick();
 +        // now run all the entity schedulers
@@ -1658,7 +1654,7 @@
 +        //io.papermc.paper.adventure.providers.ClickCallbackProviderImpl.DIALOG_CLICK_MANAGER.handleQueue(this.tickCount); // Paper // Folia - region threading - moved to global tick
          profiler.push("commandFunctions");
 -        this.getFunctions().tick();
-+        //this.getFunctions().tick(); // Folia - region threading - TODO Purge functions
++        blast.gate.CommandGate.tickFunctions(this); // Blast - compatibility gate
          profiler.pop();
 -        if (this.tickRateManager.runsNormally()) {
 +        if (false && this.tickRateManager.runsNormally()) { // Folia - region threading - move to global tick
@@ -1947,7 +1943,7 @@
  
      public int getTickCount() {
 -        return this.tickCount;
-+        throw new UnsupportedOperationException(); // Folia - region threading
++        return (int)io.papermc.paper.threadedregions.RegionizedServer.getGlobalTickData().getCurrentTick(); // Blast - regions tick on their own, use the global tick
      }
  
      public boolean isUnderSpawnProtection(ServerLevel level, BlockPos pos, Player player) {
@@ -1967,18 +1963,22 @@
          this.lastServerStatus = 0L;
      }
  
-@@ -1463,8 +_,9 @@
+@@ -1463,11 +_,11 @@
  
      @Override
      public void executeIfPossible(Runnable command) {
-+        if (true) throw new UnsupportedOperationException(); // Folia - region threading
-         if (this.isStopped()) {
+-        if (this.isStopped()) {
 -            throw new RejectedExecutionException("Server already shutting down");
++        if (this.isStopped()) { // Blast - compatibility gate
 +            throw new io.papermc.paper.util.ServerStopRejectedExecutionException("Server already shutting down"); // Paper - do not prematurely disconnect players on stop
          }
  
-         super.executeIfPossible(command);
-@@ -1499,11 +_,20 @@
+-        super.executeIfPossible(command);
++        this.execute(command); // Blast - compatibility gate
+     }
+ 
+     @Override
+@@ -1499,19 +_,33 @@
          return this.functionManager;
      }
  
@@ -1992,6 +1992,11 @@
 +            Collection<String> packsToEnable, final io.papermc.paper.event.server.ServerResourcesReloadedEvent.Cause cause
 +    ) {
 +        // Paper end - Add ServerResourcesReloadedEvent
++        // Blast start - compatibility gate
++        final boolean block = this.isSameThread();
++        final blast.gate.TaskDrain drain = new blast.gate.TaskDrain();
++        final java.util.concurrent.Executor mainThread = block ? drain : this;
++        // Blast end - compatibility gate
          CompletableFuture<Void> result = CompletableFuture.<ImmutableList>supplyAsync(
 -                () -> packsToEnable.stream()
 -                    .map(this.packRepository::getPack)
@@ -2001,8 +2006,9 @@
 +                    .stream()
                      .flatMap(Pack::open)
                      .collect(ImmutableList.toImmutableList()),
-                 this
-@@ -1511,7 +_,7 @@
+-                this
++                mainThread // Blast - compatibility gate
+             )
              .thenCompose(
                  packsToLoad -> {
                      CloseableResourceManager resources = new MultiPackResourceManager(PackType.SERVER_DATA, packsToLoad);
@@ -2011,10 +2017,20 @@
                      return ReloadableServerResources.loadResources(
                              resources,
                              this.registries,
-@@ -1531,17 +_,38 @@
+@@ -1520,7 +_,7 @@
+                             this.isDedicatedServer() ? Commands.CommandSelection.DEDICATED : Commands.CommandSelection.INTEGRATED,
+                             this.getFunctionCompilationPermissions(),
+                             this.executor,
+-                            this
++                            mainThread // Blast - compatibility gate
+                         )
+                         .whenComplete((unit, throwable) -> {
+                             if (throwable != null) {
+@@ -1531,20 +_,42 @@
                  }
              )
              .thenAcceptAsync(newResources -> {
++                blast.gate.CompatGate.stopServer(this); // Blast - compatibility gate
 +                io.papermc.paper.command.brigadier.PaperBrigadier.moveBukkitCommands(this.resources.managers().getCommands(), newResources.managers().getCommands()); // Paper
                  this.resources.close();
                  this.resources = newResources;
@@ -2026,7 +2042,7 @@
                  this.resources.managers.updateComponentsAndStaticRegistryTags();
                  this.resources.managers.getRecipeManager().finalizeRecipeLoading(this.worldData.enabledFeatures());
 -                this.getPlayerList().saveAll();
-+                if (Thread.currentThread() != this.serverThread) return; // Paper
++                if (!this.isSameThread()) return; // Paper // Blast - compatibility gate
 +                // Paper start - we don't need to save everything, just advancements
 +                // this.getPlayerList().saveAll();
 +                for (final ServerPlayer player : this.getPlayerList().getPlayers()) {
@@ -2036,6 +2052,9 @@
                  this.getPlayerList().reloadResources();
                  this.functionManager.replaceLibrary(this.resources.managers.getFunctionLibrary());
                  this.structureTemplateManager.onResourceManagerReload(this.resources.resourceManager);
+-            }, this);
+-        if (this.isSameThread()) {
+-            this.managedBlock(result::isDone);
 +                org.bukkit.craftbukkit.block.data.CraftBlockData.reloadCache(); // Paper - cache block data strings; they can be defined by datapacks so refresh it here
 +                // Paper start - brigadier command API
 +                io.papermc.paper.command.brigadier.PaperCommands.INSTANCE.setValid(); // reset invalid state for event fire below
@@ -2049,9 +2068,12 @@
 +                new io.papermc.paper.event.server.ServerResourcesReloadedEvent(cause).callEvent(); // Paper - Add ServerResourcesReloadedEvent; fire after everything has been reloaded
 +                // Neo: Fix newly added/modified commands not being sent to the client when commands reload.
 +                this.getPlayerList().getPlayers().forEach(this.getPlayerList()::sendPlayerPermissionLevel);
-             }, this);
-         if (this.isSameThread()) {
-             this.managedBlock(result::isDone);
++            }, mainThread); // Blast - compatibility gate
++        if (block) {
++            drain.runUntilDone(result); // Blast - compatibility gate
+         }
+ 
+         return result;
 @@ -1556,9 +_,11 @@
          DataPackConfig dataPackConfig = initialDataConfig.dataPacks();
          FeatureFlagSet forcedFeatures = initMode ? FeatureFlagSet.of() : initialDataConfig.enabledFeatures();

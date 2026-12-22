@@ -333,7 +333,7 @@ public final class JavaPluginLoader implements PluginLoader {
             }
 
             try {
-                jPlugin.setEnabled(true);
+                blast.gate.CompatGate.run(blast.gate.GateOwners.of(jPlugin), () -> jPlugin.setEnabled(true)); // Blast - compatibility gate
             } catch (Throwable ex) {
                 gg.pufferfish.pufferfish.sentry.SentryContext.setPluginContext(plugin); // Pufferfish
                 server.getLogger().log(Level.SEVERE, "Error occurred while enabling " + plugin.getDescription().getFullName() + " (Is it up to date?)", ex);
@@ -364,7 +364,7 @@ public final class JavaPluginLoader implements PluginLoader {
             ClassLoader cloader = jPlugin.getClassLoader();
 
             try {
-                jPlugin.setEnabled(false);
+                blast.gate.CompatGate.run(blast.gate.GateOwners.of(jPlugin), () -> jPlugin.setEnabled(false)); // Blast - compatibility gate
             } catch (Throwable ex) {
                 gg.pufferfish.pufferfish.sentry.SentryContext.setPluginContext(plugin); // Pufferfish
                 server.getLogger().log(Level.SEVERE, "Error occurred while disabling " + plugin.getDescription().getFullName() + " (Is it up to date?)", ex);

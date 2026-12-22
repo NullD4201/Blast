@@ -68,8 +68,29 @@ public class RegisteredListener {
                 return;
             }
         }
-        executor.execute(listener, event);
+        // Blast start - compatibility gate
+        // listeners of asynchronous events already run concurrently with the main thread on other servers
+        if (event.isAsynchronous() || blast.gate.AsyncEvents.isWithoutGate()) {
+            executor.execute(listener, event);
+            return;
+        }
+        blast.gate.GateOwner owner = this.gateOwner;
+        if (owner == null) {
+            this.gateOwner = owner = blast.gate.GateOwners.of(this.plugin);
+        }
+        if (owner.parallel()) {
+            executor.execute(listener, event);
+            return;
+        }
+        blast.gate.CompatGate.enter(owner);
+        try {
+            executor.execute(listener, event);
+        } finally {
+            blast.gate.CompatGate.exit();
+        }
     }
+    private blast.gate.GateOwner gateOwner;
+    // Blast end - compatibility gate
 
     /**
      * Whether this listener accepts cancelled events

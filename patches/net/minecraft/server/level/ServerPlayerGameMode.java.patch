@@ -216,7 +216,7 @@
                      EnchantmentHelper.onHitBlock(
                          this.level,
                          this.player.getMainHandItem(),
-@@ -209,10 +_,28 @@
+@@ -209,15 +_,38 @@
                          blockState,
                          item -> this.player.onEquippedItemBroken(item, EquipmentSlot.MAINHAND)
                      );
@@ -245,6 +245,17 @@
                  if (!blockState.isAir() && progress >= 1.0F) {
                      this.destroyAndAck(pos, sequence, "insta mine");
                  } else {
+                     if (this.isDestroyingBlock) {
+-                        this.player.connection.send(new ClientboundBlockUpdatePacket(this.destroyPos, this.level.getBlockState(this.destroyPos)));
++                        // Blast start - the player may have been teleported away from the block since
++                        final BlockState previous = this.level.getBlockStateIfLoaded(this.destroyPos);
++                        if (previous != null) {
++                            this.player.connection.send(new ClientboundBlockUpdatePacket(this.destroyPos, previous));
++                        }
++                        // Blast end - the player may have been teleported away from the block since
+                         this.debugLogging(pos, false, sequence, "abort destroying since another started (client insta mine, server disagreed)");
+                     }
+ 
 @@ -270,6 +_,8 @@
  
          this.level.destroyBlockProgress(this.player.getId(), pos, -1);

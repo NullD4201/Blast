@@ -74,7 +74,7 @@
      }
  
      public void processQueuedPackets() {
-@@ -46,21 +_,47 @@
+@@ -46,21 +_,52 @@
          this.closed = true;
      }
  
@@ -108,7 +108,12 @@
 +            try { // Paper - detailed watchdog information
 +                if (this.listener.shouldHandleMessage(this.packet)) {
 +                    try {
-+                        this.packet.handle(this.listener);
++                        final boolean gate = blast.gate.MenuGate.beginPacket(this.listener); // Blast - compatibility gate
++                        try {
++                            this.packet.handle(this.listener);
++                        } finally {
++                            blast.gate.CompatGate.end(gate);
++                        }
 +                    } catch (Exception e) {
 +                        if (e instanceof ReportedException re && re.getCause() instanceof OutOfMemoryError) {
 +                            throw PacketUtils.makeReportedException(e, this.packet, this.listener);

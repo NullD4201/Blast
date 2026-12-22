@@ -504,6 +504,64 @@ public final class ThreadedRegionizer<R extends ThreadedRegionizer.ThreadedRegio
         }
     }
 
+    // Blast start - compatibility gate
+    /**
+     * Marks a region that waits to be merged into other regions as ticking. The caller must own all of the regions
+     * returned by {@link #getMergeTargets(ThreadedRegion)}. Fails if the region waits for other regions by now.
+     */
+    public boolean tryMarkTransientTicking(final ThreadedRegion<R, S> region, final List<ThreadedRegion<R, S>> targets) {
+        this.acquireWriteLock();
+        try {
+            if (region.state != ThreadedRegion.STATE_TRANSIENT || !targets.containsAll(region.mergeIntoLater)) {
+                return false;
+            }
+            region.state = ThreadedRegion.STATE_TICKING;
+            return true;
+        } finally {
+            this.releaseWriteLock();
+        }
+    }
+
+    /** Returns the ticking regions that the region waits for, or an empty list if it does not wait. */
+    public List<ThreadedRegion<R, S>> getMergeTargets(final ThreadedRegion<R, S> region) {
+        this.acquireWriteLock();
+        try {
+            return region.state == ThreadedRegion.STATE_TRANSIENT ? new ArrayList<>(region.mergeIntoLater) : List.of();
+        } finally {
+            this.releaseWriteLock();
+        }
+    }
+
+    /** Releases regions marked by {@link #tryMarkTransientTicking(ThreadedRegion, List)}, before the regions they merge into. */
+    public void releaseTransient(final List<ThreadedRegion<R, S>> regions) {
+        this.acquireWriteLock();
+        try {
+            for (final ThreadedRegion<R, S> region : regions) {
+                region.state = ThreadedRegion.STATE_TRANSIENT;
+            }
+            for (final ThreadedRegion<R, S> region : regions) {
+                if (region.state == ThreadedRegion.STATE_DEAD) {
+                    continue; // merged into another one of the regions
+                }
+                // regions may only wait for ticking regions
+                // a merged region passes on the regions that wait for it, so there may be new ones after each merge
+                while (!region.expectingMergeFrom.isEmpty()) {
+                    final ThreadedRegion<R, S> from = region.expectingMergeFrom.iterator().next();
+                    if (!from.killAndMergeInto(region)) {
+                        throw new IllegalStateException("Merge from region " + from + " should be killable! Trying to merge into " + region);
+                    }
+                }
+                if (region.mergeIntoLater.isEmpty() && region.expectingMergeFrom.isEmpty()) {
+                    region.state = ThreadedRegion.STATE_READY;
+                    this.callbacks.onRegionActive(region);
+                }
+            }
+        } finally {
+            this.releaseWriteLock();
+        }
+    }
+    // Blast end - compatibility gate
+
     // must hold regionLock
     private void onRegionRelease(final ThreadedRegion<R, S> region) {
         if (!region.mergeIntoLater.isEmpty()) {

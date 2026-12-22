@@ -454,7 +454,41 @@
              return this.canOcclude;
          }
  
-@@ -732,7 +_,13 @@
+@@ -703,11 +_,21 @@
+         }
+ 
+         public boolean triggerEvent(Level level, BlockPos pos, int b0, int b1) {
+-            return this.getBlock().triggerEvent(this.asState(), level, pos, b0, b1);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                return this.getBlock().triggerEvent(this.asState(), level, pos, b0, b1);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+         }
+ 
+         public void handleNeighborChanged(Level level, BlockPos pos, Block block, @Nullable Orientation orientation, boolean movedByPiston) {
+-            this.getBlock().neighborChanged(this.asState(), level, pos, block, orientation, movedByPiston);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                this.getBlock().neighborChanged(this.asState(), level, pos, block, orientation, movedByPiston);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+         }
+ 
+         public final void updateNeighbourShapes(LevelAccessor level, BlockPos pos, @Block.UpdateFlags int updateFlags) {
+@@ -728,47 +_,109 @@
+         }
+ 
+         public void updateIndirectNeighbourShapes(LevelAccessor level, BlockPos pos, @Block.UpdateFlags int updateFlags, int updateLimit) {
+-            this.getBlock().updateIndirectNeighbourShapes(this.asState(), level, pos, updateFlags, updateLimit);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                this.getBlock().updateIndirectNeighbourShapes(this.asState(), level, pos, updateFlags, updateLimit);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
          }
  
          public void onPlace(Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
@@ -464,12 +498,64 @@
 +        }
 +
 +        public void onPlace(Level level, BlockPos blockpos, BlockState blockstate, boolean flag, @Nullable UseOnContext context) {
-+            this.getBlock().onPlace(this.asState(), level, blockpos, blockstate, flag, context);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                this.getBlock().onPlace(this.asState(), level, blockpos, blockstate, flag, context);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
 +            // CraftBukkit end
          }
  
          public void affectNeighborsAfterRemoval(ServerLevel level, BlockPos pos, boolean movedByPiston) {
-@@ -757,6 +_,7 @@
+-            this.getBlock().affectNeighborsAfterRemoval(this.asState(), level, pos, movedByPiston);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                this.getBlock().affectNeighborsAfterRemoval(this.asState(), level, pos, movedByPiston);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+         }
+ 
+         public void onExplosionHit(ServerLevel level, BlockPos pos, Explosion explosion, BiConsumer<ItemStack, BlockPos> onHit) {
+-            this.getBlock().onExplosionHit(this.asState(), level, pos, explosion, onHit);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                this.getBlock().onExplosionHit(this.asState(), level, pos, explosion, onHit);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+         }
+ 
+         public void tick(ServerLevel level, BlockPos pos, RandomSource random) {
+-            this.getBlock().tick(this.asState(), level, pos, random);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                this.getBlock().tick(this.asState(), level, pos, random);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+         }
+ 
+         public void randomTick(ServerLevel level, BlockPos pos, RandomSource random) {
+-            this.getBlock().randomTick(this.asState(), level, pos, random);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                this.getBlock().randomTick(this.asState(), level, pos, random);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+         }
+ 
+         public void entityInside(Level level, BlockPos pos, Entity entity, InsideBlockEffectApplier effectApplier, boolean isPrecise) {
+-            this.getBlock().entityInside(this.asState(), level, pos, entity, effectApplier, isPrecise);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                this.getBlock().entityInside(this.asState(), level, pos, entity, effectApplier, isPrecise);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+         }
  
          public void spawnAfterBreak(ServerLevel level, BlockPos pos, ItemStack tool, boolean dropExperience) {
              this.getBlock().spawnAfterBreak(this.asState(), level, pos, tool, dropExperience);
@@ -477,18 +563,83 @@
          }
  
          public List<ItemStack> getDrops(LootParams.Builder params) {
-@@ -764,6 +_,11 @@
+-            return this.getBlock().getDrops(this.asState(), params);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                return this.getBlock().getDrops(this.asState(), params);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
          }
  
          public InteractionResult useItemOn(ItemStack itemStack, Level level, Player player, InteractionHand hand, BlockHitResult hitResult) {
+-            return this.getBlock().useItemOn(itemStack, this.asState(), level, hitResult.getBlockPos(), player, hand, hitResult);
 +            var useOnContext = new net.minecraft.world.item.context.UseOnContext(level, player, hand, player.getItemInHand(hand).copy(), hitResult);
 +            var event = net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.player.UseItemOnBlockEvent(useOnContext, net.neoforged.neoforge.event.entity.player.UseItemOnBlockEvent.UsePhase.BLOCK));
 +            if (event.isCanceled()) {
 +                return event.getCancellationResult();
 +            }
-             return this.getBlock().useItemOn(itemStack, this.asState(), level, hitResult.getBlockPos(), player, hand, hitResult);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                return this.getBlock().useItemOn(itemStack, this.asState(), level, hitResult.getBlockPos(), player, hand, hitResult);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
          }
  
+         public InteractionResult useWithoutItem(Level level, Player player, BlockHitResult hitResult) {
+-            return this.getBlock().useWithoutItem(this.asState(), level, hitResult.getBlockPos(), player, hitResult);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                return this.getBlock().useWithoutItem(this.asState(), level, hitResult.getBlockPos(), player, hitResult);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+         }
+ 
+         public boolean showAsInteractableInSpectatorMode(Level level, BlockPos pos, BlockHitResult hitResult) {
+@@ -776,7 +_,12 @@
+         }
+ 
+         public void attack(Level level, BlockPos pos, Player player) {
+-            this.getBlock().attack(this.asState(), level, pos, player);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                this.getBlock().attack(this.asState(), level, pos, player);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+         }
+ 
+         public boolean isSuffocating(BlockGetter level, BlockPos pos) {
+@@ -800,7 +_,12 @@
+             BlockState neighbourState,
+             RandomSource random
+         ) {
+-            return this.getBlock().updateShape(this.asState(), level, ticks, pos, directionToNeighbour, neighbourPos, neighbourState, random);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                return this.getBlock().updateShape(this.asState(), level, ticks, pos, directionToNeighbour, neighbourPos, neighbourState, random);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+         }
+ 
+         public boolean isPathfindable(PathComputationType type) {
+@@ -828,7 +_,12 @@
+         }
+ 
+         public @Nullable MenuProvider getMenuProvider(Level level, BlockPos pos) {
+-            return this.getBlock().getMenuProvider(this.asState(), level, pos);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                return this.getBlock().getMenuProvider(this.asState(), level, pos);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+         }
+ 
+         public boolean is(TagKey<Block> tag, Predicate<BlockBehaviour.BlockStateBase> predicate) {
 @@ -847,11 +_,11 @@
              return this.getBlock() instanceof EntityBlock ? ((EntityBlock)this.getBlock()).getTicker(level, this.asState(), type) : null;
          }
@@ -503,7 +654,7 @@
              return this.isRandomlyTicking;
          }
  
-@@ -859,6 +_,8 @@
+@@ -859,12 +_,19 @@
              return this.getBlock().getSeed(this.asState(), pos);
          }
  
@@ -512,6 +663,18 @@
          public SoundType getSoundType() {
              return this.getBlock().getSoundType(this.asState());
          }
+ 
+         public void onProjectileHit(Level level, BlockState state, BlockHitResult blockHit, Projectile entity) {
+-            this.getBlock().onProjectileHit(level, state, blockHit, entity);
++            final boolean gate = blast.gate.CompatGate.begin(this.getBlock().getClass()); // Blast - compatibility gate
++            try {
++                this.getBlock().onProjectileHit(level, state, blockHit, entity);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+         }
+ 
+         public boolean isFaceSturdy(BlockGetter level, BlockPos pos, Direction direction) {
 @@ -1004,7 +_,8 @@
          private BlockBehaviour.StateArgumentPredicate<EntityType<?>> isValidSpawn = (state, level, pos, entityType) -> state.isFaceSturdy(
                  level, pos, Direction.UP

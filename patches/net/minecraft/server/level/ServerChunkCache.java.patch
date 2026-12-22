@@ -186,7 +186,7 @@
              this.ticketStorage,
              viewDistance,
              syncWrites
-@@ -121,6 +_,57 @@
+@@ -121,6 +_,58 @@
          this.clearCache();
      }
  
@@ -237,6 +237,7 @@
 +
 +    @Nullable
 +    public LevelChunk getChunkAtIfLoadedImmediately(int x, int z) {
++        blast.gate.CompatGate.touch(this.level, x, z); // Blast - compatibility gate
 +        return this.fullChunks.get(ChunkPos.pack(x, z));
 +    }
 +    // Paper end
@@ -244,7 +245,7 @@
      public ThreadedLevelLightEngine getLightEngine() {
          return this.lightEngine;
      }
-@@ -143,65 +_,41 @@
+@@ -143,65 +_,43 @@
  
      @Override
      public @Nullable ChunkAccess getChunk(int x, int z, ChunkStatus targetStatus, boolean loadOrGenerate) {
@@ -263,6 +264,7 @@
 -                    return chunkAccess;
 -                }
 +        // Paper start - rewrite chunk system
++        blast.gate.CompatGate.touch(this.level, x, z); // Blast - compatibility gate
 +        if (targetStatus == ChunkStatus.FULL) {
 +            final LevelChunk ret = this.fullChunks.get(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(x, z));
 +
@@ -319,6 +321,7 @@
 -        }
 -
 -        return null;
++        blast.gate.CompatGate.touch(this.level, x, z); // Blast - compatibility gate
 +        // Paper start - rewrite chunk system
 +        final LevelChunk ret = this.fullChunks.get(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(x, z));
 +        if (!ca.spottedleaf.moonrise.common.PlatformHooks.get().hasCurrentlyLoadingChunk()) {
@@ -478,7 +481,7 @@
      }
  
      public Level getLevel() {
-@@ -277,50 +_,61 @@
+@@ -277,50 +_,67 @@
      }
  
      public boolean runDistanceManagerUpdates() {
@@ -510,6 +513,12 @@
      public void save(boolean flushStorage) {
 -        this.runDistanceManagerUpdates();
 +        // Paper - rewrite chunk system
++        // Blast start - compatibility gate
++        if (blast.gate.CompatGate.isHeld()) {
++            blast.gate.CompatGate.forEachRegion(this.level, () -> this.chunkMap.saveAllChunks(flushStorage));
++            return;
++        }
++        // Blast end - compatibility gate
          this.chunkMap.saveAllChunks(flushStorage);
      }
  

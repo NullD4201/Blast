@@ -264,7 +264,7 @@
  
      public ServerPlayer(MinecraftServer server, ServerLevel level, GameProfile gameProfile, ClientInformation clientInformation) {
          super(level, gameProfile);
-@@ -381,14 +_,176 @@
+@@ -381,14 +_,172 @@
          this.recipeBook = new ServerRecipeBook((id, output) -> server.getRecipeManager().listDisplaysForRecipe(id, output));
          this.stats = server.getPlayerList().getPlayerStats(this);
          this.advancements = server.getPlayerList().getPlayerAdvancements(this);
@@ -433,11 +433,7 @@
  
      @Override
      public BlockPos adjustSpawnLocation(ServerLevel level, BlockPos spawnSuggestion) {
-+        // Folia start - region threading
-+        if (true) {
-+            throw new UnsupportedOperationException();
-+        }
-+        // Folia end - region threading
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(level, spawnSuggestion, "Cannot find spawn position off main"); // Blast - compatibility gate
          CompletableFuture<Vec3> future = PlayerSpawnFinder.findSpawn(level, spawnSuggestion);
 -        this.server.managedBlock(future::isDone);
 +        level.getChunkSource().mainThreadProcessor.managedBlock(future::isDone); // Paper - rewrite chunk system
@@ -625,7 +621,7 @@
 -            this.closeContainer();
 +        // Paper start - Configurable container update tick rate
 +        if (--this.containerUpdateDelay <= 0) {
-+            this.containerMenu.broadcastChanges();
++            blast.gate.MenuGate.broadcastChanges(this.containerMenu);
 +            // Broadcast equipment and crafting slots when the player is in a container, fixes MC-297508
 +            if (this.containerMenu != this.inventoryMenu) {
 +                this.inventoryMenu.broadcastNonContainerSlotChanges();
@@ -633,7 +629,7 @@
 +            this.containerUpdateDelay = this.level().paperConfig().tickRates.containerUpdate;
 +        }
 +        // Paper end - Configurable container update tick rate
-+        if (this.containerMenu != this.inventoryMenu && (this.isImmobile() || !this.containerMenu.stillValid(this))) { // Paper - Prevent opening inventories when frozen
++        if (this.containerMenu != this.inventoryMenu && (this.isImmobile() || !blast.gate.MenuGate.stillValid(this.containerMenu, this))) { // Paper - Prevent opening inventories when frozen
 +            this.closeContainer(org.bukkit.event.inventory.InventoryCloseEvent.Reason.CANT_USE); // Paper - Inventory close reason
              this.containerMenu = this.inventoryMenu;
          }
@@ -684,8 +680,9 @@
 -            if (!this.isSpectator() || !this.touchingUnloadedChunk()) {
 +            if (this.valid && (!this.isSpectator() || !this.touchingUnloadedChunk())) { // Paper - don't tick dead players that are not in the world currently (pending respawn)
                  super.tick();
-                 if (!this.containerMenu.stillValid(this)) {
+-                if (!this.containerMenu.stillValid(this)) {
 -                    this.closeContainer();
++                if (!blast.gate.MenuGate.stillValid(this.containerMenu, this)) {
 +                    this.closeContainer(org.bukkit.event.inventory.InventoryCloseEvent.Reason.CANT_USE); // Paper - Inventory close reason
                      this.containerMenu = this.inventoryMenu;
                  }
@@ -1289,7 +1286,7 @@
          }
      }
  
-@@ -1136,7 +_,329 @@
+@@ -1136,7 +_,325 @@
          }
      }
  
@@ -1316,7 +1313,7 @@
 +        this.respawn(respawnComplete, reason, false);
 +    }
 +
-+    private void respawn(java.util.function.Consumer<ServerPlayer> respawnComplete, org.bukkit.event.player.PlayerRespawnEvent.RespawnReason reason, boolean alive) {
++    public void respawn(java.util.function.Consumer<ServerPlayer> respawnComplete, org.bukkit.event.player.PlayerRespawnEvent.RespawnReason reason, boolean alive) {
 +        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot respawn entity async");
 +
 +        this.getBukkitEntity(); // force bukkit entity to be created before TPing
@@ -1608,18 +1605,14 @@
 +
 +    @Override
      public @Nullable ServerPlayer teleport(TeleportTransition transition) {
-+        // Folia start - region threading
-+        if (true) {
-+            throw new UnsupportedOperationException("Must use teleportAsync while in region threading");
-+        }
-+        // Folia end - region threading
++        blast.gate.CompatGate.require(this, "Must use teleportAsync while in region threading"); // Blast - compatibility gate
 +        if (this.isSleeping()) return null; // CraftBukkit - SPIGOT-3154
 +        if (!net.neoforged.neoforge.common.CommonHooks.onTravelToDimension(this, transition.newLevel().dimension()))
 +            return null;
          if (this.isRemoved()) {
              return null;
          }
-@@ -1147,13 +_,38 @@
+@@ -1147,13 +_,44 @@
  
          ServerLevel newLevel = transition.newLevel();
          ServerLevel oldLevel = this.level();
@@ -1653,6 +1646,12 @@
              this.removeVehicle();
          }
  
++        // Blast start - compatibility gate
++        if (!this.isInRegionOf(newLevel, transition)) {
++            return (ServerPlayer)this.teleportToRegion(oldLevel, transition);
++        }
++        // Blast end - compatibility gate
++
          if (newLevel.dimension() == lastDimension) {
 -            this.connection.teleport(PositionMoveRotation.of(transition), transition.relatives());
 +            this.connection.internalTeleport(PositionMoveRotation.of(transition), transition.relatives()); // CraftBukkit
@@ -1748,12 +1747,16 @@
      }
  
      @Override
-@@ -1229,59 +_,124 @@
-         this.containerMenu.broadcastChanges();
+@@ -1226,62 +_,127 @@
+     @Override
+     public void take(Entity entity, int orgCount) {
+         super.take(entity, orgCount);
+-        this.containerMenu.broadcastChanges();
++        blast.gate.MenuGate.broadcastChanges(this.containerMenu);
      }
- 
-+    private boolean forceSleepInBed; // Youer - Scoped Paper force flag for the original four-argument method
 +
++    private boolean forceSleepInBed; // Youer - Scoped Paper force flag for the original four-argument method
+ 
      @Override
      public Either<Player.BedSleepingProblem, Unit> startSleepInBed(AbstractBedBlock bedBlock, BlockState bedBlockState, BedRule rule, BlockPos pos) {
 -        Direction direction = bedBlockState.getValue(HorizontalDirectionalBlock.FACING);
@@ -2128,6 +2131,15 @@
          this.initMenu(this.containerMenu);
      }
  
+@@ -1443,7 +_,7 @@
+     public void openItemGui(ItemStack itemStack, InteractionHand hand) {
+         if (itemStack.has(DataComponents.WRITTEN_BOOK_CONTENT)) {
+             if (WrittenBookContent.resolveForItem(itemStack, ResolutionContext.create(this.createCommandSourceStack()), this.registryAccess())) {
+-                this.containerMenu.broadcastChanges();
++                blast.gate.MenuGate.broadcastChanges(this.containerMenu);
+             }
+ 
+             this.connection.send(new ClientboundOpenBookPacket(hand));
 @@ -1457,14 +_,35 @@
  
      @Override
@@ -2158,7 +2170,8 @@
 +
      @Override
      public void doCloseContainer() {
-         this.containerMenu.removed(this);
+-        this.containerMenu.removed(this);
++        blast.gate.MenuGate.removed(this.containerMenu, this);
          this.inventoryMenu.transferState(this.containerMenu);
 +        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.player.PlayerContainerEvent.Close(this, this.containerMenu));
          this.containerMenu = this.inventoryMenu;

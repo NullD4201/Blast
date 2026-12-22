@@ -42,6 +42,12 @@ public final class RegionStats {
         slowest = found[0];
     }
 
+    public static int countTickingBlockEntities(final ServerLevel world) {
+        final int[] count = new int[1];
+        world.regioniser.computeForAllRegionsUnsynchronised(region -> count[0] += region.getData().getWorldData().getTickingBlockEntityCount());
+        return count[0];
+    }
+
     public static RegionScheduleHandle current() {
         if (TickRegionScheduler.getCurrentRegion() != null) {
             return TickRegionScheduler.getCurrentRegion().getData().getRegionSchedulingHandle();

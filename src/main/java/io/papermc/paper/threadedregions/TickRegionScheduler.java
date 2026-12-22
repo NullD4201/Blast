@@ -147,6 +147,23 @@ public final class TickRegionScheduler {
         }
     }
 
+    // Blast start - compatibility gate
+    /** Changes the region that the current thread works on. Returns {@code false} if this is not a region thread. */
+    public static boolean switchRegion(final ThreadedRegionizer.ThreadedRegion<TickRegions.TickRegionData, TickRegions.TickRegionSectionData> region) {
+        if (!(Thread.currentThread() instanceof TickThreadRunner tickThreadRunner)) {
+            return false;
+        }
+        tickThreadRunner.currentTickingRegion = region;
+        tickThreadRunner.currentTickingWorldRegionizedData = region == null ? null : region.regioniser.world.worldRegionData.get();
+        return true;
+    }
+
+    /** Whether the current thread is ticking a region or the global region. */
+    public static boolean isTicking() {
+        return Thread.currentThread() instanceof TickThreadRunner tickThreadRunner && tickThreadRunner.currentTickingTask != null;
+    }
+    // Blast end - compatibility gate
+
     private static void setTickTask(final SchedulableTick task) {
         final Thread currThread = Thread.currentThread();
         if (!(currThread instanceof TickThreadRunner tickThreadRunner)) {
@@ -168,7 +185,8 @@ public final class TickRegionScheduler {
     public static ThreadedRegionizer.ThreadedRegion<TickRegions.TickRegionData, TickRegions.TickRegionSectionData> getCurrentRegion() {
         final Thread currThread = Thread.currentThread();
         if (!(currThread instanceof TickThreadRunner tickThreadRunner)) {
-            return RegionShutdownThread.getRegion();
+            final ThreadedRegionizer.ThreadedRegion<TickRegions.TickRegionData, TickRegions.TickRegionSectionData> shuttingDown = RegionShutdownThread.getRegion();
+            return shuttingDown != null ? shuttingDown : blast.gate.CompatGate.foreignRegion(); // Blast - compatibility gate
         }
         return tickThreadRunner.currentTickingRegion;
     }
@@ -181,7 +199,8 @@ public final class TickRegionScheduler {
     public static RegionizedWorldData getCurrentRegionizedWorldData() {
         final Thread currThread = Thread.currentThread();
         if (!(currThread instanceof TickThreadRunner tickThreadRunner)) {
-            return RegionShutdownThread.getWorldData();
+            final RegionizedWorldData shuttingDown = RegionShutdownThread.getWorldData();
+            return shuttingDown != null ? shuttingDown : blast.gate.CompatGate.foreignData(); // Blast - compatibility gate
         }
         return tickThreadRunner.currentTickingWorldRegionizedData;
     }
@@ -270,11 +289,28 @@ public final class TickRegionScheduler {
         private ThreadedRegionizer.ThreadedRegion<TickRegions.TickRegionData, TickRegions.TickRegionSectionData> currentTickingRegion;
         private RegionizedWorldData currentTickingWorldRegionizedData;
         private SchedulableTick currentTickingTask;
+        private net.minecraft.world.entity.Entity followedEntity; // Blast - compatibility gate
 
         public TickThreadRunner(final ThreadGroup group, final Runnable run, final String name) {
             super(group, run, name);
         }
     }
+
+    // Blast start - compatibility gate
+    /** The entity that the current thread is ticking, see {@link blast.gate.CompatGate#follow}. */
+    public static net.minecraft.world.entity.Entity getFollowedEntity() {
+        return Thread.currentThread() instanceof TickThreadRunner runner ? runner.followedEntity : null;
+    }
+
+    public static net.minecraft.world.entity.Entity setFollowedEntity(final net.minecraft.world.entity.Entity entity) {
+        if (!(Thread.currentThread() instanceof TickThreadRunner runner)) {
+            return null;
+        }
+        final net.minecraft.world.entity.Entity previous = runner.followedEntity;
+        runner.followedEntity = entity;
+        return previous;
+    }
+    // Blast end - compatibility gate
 
     public static abstract class RegionScheduleHandle extends SchedulableTick {
 
@@ -320,6 +356,14 @@ public final class TickRegionScheduler {
             this.setScheduledStart(to);
             this.tickSchedule.setLastPeriod(to == TimeUtil.DEADLINE_NOT_SET ? to : to - TIME_BETWEEN_TICKS);
         }
+
+        // Blast start - compatibility gate
+        public final Thread getTickingThread() {
+            synchronized (this) {
+                return this.currentTickingThread;
+            }
+        }
+        // Blast end - compatibility gate
 
         public final void markNonSchedulable() {
             this.cancelled.set(true);
@@ -381,6 +425,7 @@ public final class TickRegionScheduler {
                 // don't release region for another tick
                 return false;
             } finally {
+                blast.gate.CompatGate.endTick(); // Blast - compatibility gate
                 WATCHDOG_THREAD.removeTick(runningTick); // Folia - watchdog
                 final long tickEnd = System.nanoTime();
                 final long cpuEnd = MEASURE_CPU_TIME ? THREAD_MX_BEAN.getCurrentThreadCpuTime() : 0L;
@@ -465,6 +510,7 @@ public final class TickRegionScheduler {
                 // regionFailed will schedule a shutdown, so we should avoid letting this region tick further
                 return false;
             } finally {
+                blast.gate.CompatGate.endTick(); // Blast - compatibility gate
                 WATCHDOG_THREAD.removeTick(runningTick); // Folia - region threading
                 final long tickEnd = System.nanoTime();
                 final long cpuEnd = MEASURE_CPU_TIME ? THREAD_MX_BEAN.getCurrentThreadCpuTime() : 0L;

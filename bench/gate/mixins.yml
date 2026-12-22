@@ -1,0 +1,23 @@
+rules:
+  - mod: gatemod
+    mixin: gatemod.mixin.PlayerMixin
+    handler: gatemod$disabled
+    action: disable
+    reason: 메서드 하나만 비활성화
+  - mod: gatemod
+    mixin: gatemod.mixin.PlayerMixin
+    handler: gatemod$parallel
+    action: parallel
+  - mod: gatemod
+    mod-version: "[1.0,2.0)"
+    mixin: gatemod.mixin.PlayerMixin
+    handler: gatemod$serialized   # 직렬 실행 강제
+    action: serialize
+  - mod: gatemod
+    mixin: gatemod.mixin.DisabledMixin
+    action: disable
+  - mod: gatemod
+    mod-version: "[2.0,)"
+    mixin: gatemod.mixin.VersionMixin
+    action: disable
+    reason: 버전이 달라서 적용되지 않아야 함

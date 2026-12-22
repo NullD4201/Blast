@@ -471,7 +471,7 @@ public class CraftScheduler implements BukkitScheduler {
             if (task.isSync()) {
                 this.currentTask = task;
                 try {
-                    task.run();
+                    blast.gate.CompatGate.run(blast.gate.GateOwners.of(task.getOwner()), task); // Blast - compatibility gate
                 } catch (final Throwable throwable) {
                     // Paper start
                     final String logMessage = String.format(

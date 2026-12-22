@@ -331,7 +331,7 @@ public final class FoliaRegionScheduler implements RegionScheduler {
             }
 
             try {
-                this.run.accept(this);
+                blast.gate.CompatGate.run(blast.gate.GateOwners.of(this.plugin), () -> this.run.accept(this)); // Blast - compatibility gate
             } catch (final Throwable throwable) {
                 this.plugin.getLogger().log(Level.WARNING, "Location task for " + this.plugin.getDescription().getFullName()
                     + " in world " + world + " at " + chunkX + ", " + chunkZ + " generated an exception", throwable);

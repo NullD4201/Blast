@@ -1,19 +1,327 @@
 --- a/net/minecraft/world/scores/Scoreboard.java
 +++ b/net/minecraft/world/scores/Scoreboard.java
-@@ -267,6 +_,7 @@
+@@ -27,7 +_,9 @@
+ import org.jspecify.annotations.Nullable;
+ import org.slf4j.Logger;
+ 
++// Blast start - region threading - regions share the scoreboard, so everything except the lookup of a team is synchronized
+ public class Scoreboard {
++    // Blast end - region threading
+     public static final String HIDDEN_SCORE_PREFIX = "#";
+     private static final Logger LOGGER = LogUtils.getLogger();
+     private final Object2ObjectMap<String, Objective> objectivesByName = new Object2ObjectOpenHashMap<>(16, 0.5F);
+@@ -35,13 +_,13 @@
+     private final Map<String, PlayerScores> playerScores = new Object2ObjectOpenHashMap<>(16, 0.5F);
+     private final Map<DisplaySlot, Objective> displayObjectives = new EnumMap<>(DisplaySlot.class);
+     private final Object2ObjectMap<String, PlayerTeam> teamsByName = new Object2ObjectOpenHashMap<>();
+-    private final Object2ObjectMap<String, PlayerTeam> teamsByPlayer = new Object2ObjectOpenHashMap<>();
++    private final Map<String, PlayerTeam> teamsByPlayer = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
+ 
+-    public @Nullable Objective getObjective(@Nullable String name) {
++    public synchronized @Nullable Objective getObjective(@Nullable String name) {
+         return this.objectivesByName.get(name);
+     }
+ 
+-    public Objective addObjective(
++    public synchronized Objective addObjective(
+         String name,
+         ObjectiveCriteria criteria,
+         Component displayName,
+@@ -60,19 +_,19 @@
+         return objective;
+     }
+ 
+-    public final void forAllObjectives(ObjectiveCriteria criteria, ScoreHolder name, Consumer<ScoreAccess> operation) {
++    public final synchronized void forAllObjectives(ObjectiveCriteria criteria, ScoreHolder name, Consumer<ScoreAccess> operation) {
+         this.objectivesByCriteria.getOrDefault(criteria, Collections.emptyList()).forEach(o -> operation.accept(this.getOrCreatePlayerScore(name, o, true)));
+     }
+ 
+-    private PlayerScores getOrCreatePlayerInfo(String name) {
++    private synchronized PlayerScores getOrCreatePlayerInfo(String name) {
+         return this.playerScores.computeIfAbsent(name, k -> new PlayerScores());
+     }
+ 
+-    public ScoreAccess getOrCreatePlayerScore(ScoreHolder holder, Objective objective) {
++    public synchronized ScoreAccess getOrCreatePlayerScore(ScoreHolder holder, Objective objective) {
+         return this.getOrCreatePlayerScore(holder, objective, false);
+     }
+ 
+-    public ScoreAccess getOrCreatePlayerScore(ScoreHolder scoreHolder, Objective objective, boolean forceWritable) {
++    public synchronized ScoreAccess getOrCreatePlayerScore(ScoreHolder scoreHolder, Objective objective, boolean forceWritable) {
+         final boolean canModify = forceWritable || !objective.getCriteria().isReadOnly();
+         PlayerScores playerScore = this.getOrCreatePlayerInfo(scoreHolder.getScoreboardName());
+         final MutableBoolean requiresSync = new MutableBoolean();
+@@ -158,12 +_,12 @@
+         };
+     }
+ 
+-    public @Nullable ReadOnlyScoreInfo getPlayerScoreInfo(ScoreHolder name, Objective objective) {
++    public synchronized @Nullable ReadOnlyScoreInfo getPlayerScoreInfo(ScoreHolder name, Objective objective) {
+         PlayerScores playerScore = this.playerScores.get(name.getScoreboardName());
+         return playerScore != null ? playerScore.get(objective) : null;
+     }
+ 
+-    public Collection<PlayerScoreEntry> listPlayerScores(Objective objective) {
++    public synchronized Collection<PlayerScoreEntry> listPlayerScores(Objective objective) {
+         List<PlayerScoreEntry> result = new ArrayList<>();
+         this.playerScores.forEach((player, scores) -> {
+             Score score = scores.get(objective);
+@@ -174,26 +_,26 @@
+         return result;
+     }
+ 
+-    public Collection<Objective> getObjectives() {
+-        return this.objectivesByName.values();
+-    }
+-
+-    public Collection<String> getObjectiveNames() {
+-        return this.objectivesByName.keySet();
+-    }
+-
+-    public Collection<ScoreHolder> getTrackedPlayers() {
++    public synchronized Collection<Objective> getObjectives() {
++        return List.copyOf(this.objectivesByName.values()); // Blast - region threading
++    }
++
++    public synchronized Collection<String> getObjectiveNames() {
++        return List.copyOf(this.objectivesByName.keySet()); // Blast - region threading
++    }
++
++    public synchronized Collection<ScoreHolder> getTrackedPlayers() {
+         return this.playerScores.keySet().stream().map(ScoreHolder::forNameOnly).toList();
+     }
+ 
+-    public void resetAllPlayerScores(ScoreHolder player) {
++    public synchronized void resetAllPlayerScores(ScoreHolder player) {
+         PlayerScores removed = this.playerScores.remove(player.getScoreboardName());
+         if (removed != null) {
+             this.onPlayerRemoved(player);
+         }
+     }
+ 
+-    public void resetSinglePlayerScore(ScoreHolder player, Objective objective) {
++    public synchronized void resetSinglePlayerScore(ScoreHolder player, Objective objective) {
+         PlayerScores scores = this.playerScores.get(player.getScoreboardName());
+         if (scores != null) {
+             boolean hasRemoved = scores.remove(objective);
+@@ -208,12 +_,12 @@
+         }
+     }
+ 
+-    public Object2IntMap<Objective> listPlayerScores(ScoreHolder player) {
++    public synchronized Object2IntMap<Objective> listPlayerScores(ScoreHolder player) {
+         PlayerScores scores = this.playerScores.get(player.getScoreboardName());
+         return scores != null ? scores.listScores() : Object2IntMaps.emptyMap();
+     }
+ 
+-    public void removeObjective(Objective objective) {
++    public synchronized void removeObjective(Objective objective) {
+         this.objectivesByName.remove(objective.getName());
+ 
+         for (DisplaySlot value : DisplaySlot.values()) {
+@@ -234,19 +_,19 @@
+         this.onObjectiveRemoved(objective);
+     }
+ 
+-    public void setDisplayObjective(DisplaySlot slot, @Nullable Objective objective) {
++    public synchronized void setDisplayObjective(DisplaySlot slot, @Nullable Objective objective) {
+         this.displayObjectives.put(slot, objective);
+     }
+ 
+-    public @Nullable Objective getDisplayObjective(DisplaySlot slot) {
++    public synchronized @Nullable Objective getDisplayObjective(DisplaySlot slot) {
+         return this.displayObjectives.get(slot);
+     }
+ 
+-    public @Nullable PlayerTeam getPlayerTeam(String name) {
++    public synchronized @Nullable PlayerTeam getPlayerTeam(String name) {
+         return this.teamsByName.get(name);
+     }
+ 
+-    public PlayerTeam addPlayerTeam(String name) {
++    public synchronized PlayerTeam addPlayerTeam(String name) {
+         PlayerTeam team = this.getPlayerTeam(name);
+         if (team != null) {
+             LOGGER.warn("Requested creation of existing team '{}'", name);
+@@ -259,7 +_,7 @@
+         }
+     }
+ 
+-    public void removePlayerTeam(PlayerTeam team) {
++    public synchronized void removePlayerTeam(PlayerTeam team) {
+         this.teamsByName.remove(team.getName());
+ 
+         for (String player : team.getPlayers()) {
+@@ -267,9 +_,10 @@
          }
  
          this.onTeamRemoved(team);
 +        team.getPlayers().clear(); // Paper - Clear scoreboard team entries on unregister
      }
  
-     public boolean addPlayerToTeam(String player, PlayerTeam team) {
-@@ -373,7 +_,7 @@
+-    public boolean addPlayerToTeam(String player, PlayerTeam team) {
++    public synchronized boolean addPlayerToTeam(String player, PlayerTeam team) {
+         if (this.getPlayersTeam(player) != null) {
+             this.removePlayerFromTeam(player);
+         }
+@@ -278,7 +_,7 @@
+         return team.getPlayers().add(player);
      }
  
-     protected List<PlayerTeam.Packed> packPlayerTeams() {
+-    public boolean removePlayerFromTeam(String player) {
++    public synchronized boolean removePlayerFromTeam(String player) {
+         PlayerTeam team = this.getPlayersTeam(player);
+         if (team != null) {
+             this.removePlayerFromTeam(player, team);
+@@ -288,7 +_,7 @@
+         }
+     }
+ 
+-    public void removePlayerFromTeam(String player, PlayerTeam team) {
++    public synchronized void removePlayerFromTeam(String player, PlayerTeam team) {
+         if (this.getPlayersTeam(player) != team) {
+             throw new IllegalStateException("Player is either on another team or not on any team. Cannot remove from team '" + team.getName() + "'.");
+         }
+@@ -297,56 +_,56 @@
+         team.getPlayers().remove(player);
+     }
+ 
+-    public Collection<String> getTeamNames() {
+-        return this.teamsByName.keySet();
++    public synchronized Collection<String> getTeamNames() {
++        return List.copyOf(this.teamsByName.keySet()); // Blast - region threading
+     }
+ 
+-    public Collection<PlayerTeam> getPlayerTeams() {
+-        return this.teamsByName.values();
++    public synchronized Collection<PlayerTeam> getPlayerTeams() {
++        return List.copyOf(this.teamsByName.values()); // Blast - region threading
+     }
+ 
+     public @Nullable PlayerTeam getPlayersTeam(String name) {
+-        return this.teamsByPlayer.get(name);
+-    }
+-
+-    public void onObjectiveAdded(Objective objective) {
+-    }
+-
+-    public void onObjectiveChanged(Objective objective) {
+-    }
+-
+-    public void onObjectiveRemoved(Objective objective) {
+-    }
+-
+-    protected void onScoreChanged(ScoreHolder owner, Objective objective, Score score) {
+-    }
+-
+-    protected void onScoreLockChanged(ScoreHolder owner, Objective objective) {
+-    }
+-
+-    public void onPlayerRemoved(ScoreHolder player) {
+-    }
+-
+-    public void onPlayerScoreRemoved(ScoreHolder player, Objective objective) {
+-    }
+-
+-    public void onTeamAdded(PlayerTeam team) {
+-    }
+-
+-    public void onTeamChanged(PlayerTeam team) {
+-    }
+-
+-    public void onTeamRemoved(PlayerTeam team) {
+-    }
+-
+-    public void entityRemoved(Entity entity) {
++        return name == null ? null : this.teamsByPlayer.get(name); // Blast - region threading
++    }
++
++    public synchronized void onObjectiveAdded(Objective objective) {
++    }
++
++    public synchronized void onObjectiveChanged(Objective objective) {
++    }
++
++    public synchronized void onObjectiveRemoved(Objective objective) {
++    }
++
++    protected synchronized void onScoreChanged(ScoreHolder owner, Objective objective, Score score) {
++    }
++
++    protected synchronized void onScoreLockChanged(ScoreHolder owner, Objective objective) {
++    }
++
++    public synchronized void onPlayerRemoved(ScoreHolder player) {
++    }
++
++    public synchronized void onPlayerScoreRemoved(ScoreHolder player, Objective objective) {
++    }
++
++    public synchronized void onTeamAdded(PlayerTeam team) {
++    }
++
++    public synchronized void onTeamChanged(PlayerTeam team) {
++    }
++
++    public synchronized void onTeamRemoved(PlayerTeam team) {
++    }
++
++    public synchronized void entityRemoved(Entity entity) {
+         if (!(entity instanceof Player) && !entity.isAlive()) {
+             this.resetAllPlayerScores(entity);
+             this.removePlayerFromTeam(entity.getScoreboardName());
+         }
+     }
+ 
+-    protected List<Scoreboard.PackedScore> packPlayerScores() {
++    protected synchronized List<Scoreboard.PackedScore> packPlayerScores() {
+         return this.playerScores
+             .entrySet()
+             .stream()
+@@ -363,7 +_,7 @@
+             .toList();
+     }
+ 
+-    protected void loadPlayerScore(Scoreboard.PackedScore score) {
++    protected synchronized void loadPlayerScore(Scoreboard.PackedScore score) {
+         Objective objective = this.getObjective(score.objective);
+         if (objective == null) {
+             LOGGER.error("Unknown objective {} for name {}, ignoring", score.objective, score.owner);
+@@ -372,11 +_,11 @@
+         }
+     }
+ 
+-    protected List<PlayerTeam.Packed> packPlayerTeams() {
 -        return this.getPlayerTeams().stream().map(PlayerTeam::pack).toList();
++    protected synchronized List<PlayerTeam.Packed> packPlayerTeams() {
 +        return this.getPlayerTeams().stream().filter(p -> io.papermc.paper.configuration.GlobalConfiguration.get().scoreboards.saveEmptyScoreboardTeams || !p.getPlayers().isEmpty()).map(PlayerTeam::pack).toList(); // Paper - Don't save empty scoreboard teams to scoreboard.dat
      }
  
-     protected void loadPlayerTeam(PlayerTeam.Packed packed) {
+-    protected void loadPlayerTeam(PlayerTeam.Packed packed) {
++    protected synchronized void loadPlayerTeam(PlayerTeam.Packed packed) {
+         PlayerTeam team = this.addPlayerTeam(packed.name());
+         packed.displayName().ifPresent(team::setDisplayName);
+         team.setColor(packed.color());
+@@ -393,11 +_,11 @@
+         }
+     }
+ 
+-    protected List<Objective.Packed> packObjectives() {
++    protected synchronized List<Objective.Packed> packObjectives() {
+         return this.getObjectives().stream().map(Objective::pack).toList();
+     }
+ 
+-    protected void loadObjective(Objective.Packed objective) {
++    protected synchronized void loadObjective(Objective.Packed objective) {
+         this.addObjective(
+             objective.name(),
+             objective.criteria(),
+@@ -408,7 +_,7 @@
+         );
+     }
+ 
+-    protected Map<DisplaySlot, String> packDisplaySlots() {
++    protected synchronized Map<DisplaySlot, String> packDisplaySlots() {
+         Map<DisplaySlot, String> displaySlots = new EnumMap<>(DisplaySlot.class);
+ 
+         for (DisplaySlot slot : DisplaySlot.values()) {

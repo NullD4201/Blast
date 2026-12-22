@@ -13,6 +13,6 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 public record MainThreadPayloadHandler<T extends CustomPacketPayload>(IPayloadHandler<T> handler) implements IPayloadHandler<T> {
     @Override
     public void handle(T payload, IPayloadContext context) {
-        context.enqueueWork(() -> this.handler().handle(payload, context));
+        context.enqueueWork(() -> blast.gate.CompatGate.run(blast.gate.GateOwners.of(this.handler().getClass()), () -> this.handler().handle(payload, context)));
     }
 }

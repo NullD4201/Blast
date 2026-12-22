@@ -7,7 +7,7 @@ Blast의 자동 직렬화로 보호하기 어려운 모드 Mixin을 찾아 분�
 - 시험 대상: `neotransit-0.1.21.jar`의 사본
 
 > **현재 상태**
-> 분석 절차(2~3절)는 실제 jar로 실행해 확인했습니다. Blast 규칙 파일과 API(5~6절)는 **아직 구현되지 않은 설계**입니다. Blast가 완성되기 전에는 4절의 MixinSquared 방식을 사용할 수 있지만, 이 방식도 26.3 서버에서 실행해 보지는 않았습니다.
+> 분석 절차(2~3절)는 실제 jar로, 규칙 파일(5절)은 시험용 모드로 서버에서 실행해 확인했습니다. API(6절)는 **아직 구현되지 않은 설계**입니다. 4절의 MixinSquared 방식은 Blast가 아닌 서버에서 사용하기 위한 참고 자료이며, 26.3 서버에서 실행해 보지는 않았습니다.
 
 ## 1. 어떤 방법을 사용할지 결정하기
 
@@ -104,7 +104,7 @@ java -jar F:\Minecraft\NEOProject\Axiom\tools\vineflower-1.12.0.jar classes\live
 
 ### 3.5 비활성화하기 전 확인
 
-다음 중 하나라도 해당하면 Mixin 클래스 전체를 비활성화하지 않습니다. 모드의 다른 코드가 이 Mixin에 의존하므로 `ClassCastException`이나 `AbstractMethodError`가 발생할 수 있습니다.
+다음 중 하나라도 해당하면 MixinSquared 등으로 Mixin 클래스 전체를 비활성화하지 않습니다. 모드의 다른 코드가 이 Mixin에 의존하므로 `ClassCastException`이나 `AbstractMethodError`가 발생할 수 있습니다. Blast의 `disable`은 앞의 세 항목을 그대로 남기므로 뒤의 두 항목만 확인하면 됩니다(5절).
 
 - `@Accessor` 또는 `@Invoker`가 있습니다.
 - Mixin 클래스가 인터페이스를 구현합니다(`implements`, `@Implements`).
@@ -112,7 +112,7 @@ java -jar F:\Minecraft\NEOProject\Axiom\tools\vineflower-1.12.0.jar classes\live
 - 저장 데이터나 네트워크 패킷의 형식을 변경합니다. 비활성화하면 월드 데이터가 유실되거나 클라이언트와 통신하지 못할 수 있습니다.
 - 권한, 보호 구역, 아이템 복제 방지처럼 보안에 관련된 검사를 수행합니다.
 
-## 4. 현재 사용할 수 있는 방법: MixinSquared
+## 4. Blast가 아닌 서버에서 사용할 수 있는 방법: MixinSquared
 
 [MixinSquared](https://github.com/Bawnorton/MixinSquared)(MIT 라이선스)는 다른 모드의 Mixin을 취소하거나 수정하는 라이브러리입니다. NeoForge용 모듈이 있으며, 보조 모드를 제작해 사용합니다.
 
@@ -169,28 +169,43 @@ public AdjustableAnnotationNode adjust(List<String> targets, String mixin,
 }
 ```
 
-## 5. Blast 규칙 파일(예정)
+## 5. Blast 규칙 파일
 
-코드를 작성하지 않고 서버 관리자가 사용하는 방법입니다. 파일 위치는 `blast-config/mixins.yml`입니다.
+코드를 작성하지 않고 서버 관리자가 사용하는 방법입니다. 파일 위치는 `blast-config/mixins.yml`이며, 없으면 서버를 시작할 때 예시가 포함된 파일이 만들어집니다.
 
 ```yaml
 rules:
   - mod: othermod
-    mod-version: "[2.1.0,2.2.0)"
+    mod-version: "[2.1.0,2.2.0)"   # 생략하면 모든 버전에 적용
     mixin: com.example.othermod.mixin.UnsafeMixin
     handler: othermod$onTick   # 생략하면 Mixin 클래스 전체에 적용
     action: disable            # disable | serialize | parallel
     reason: "틱마다 static 변수를 공유함"
 ```
 
-- `disable`: 적용하지 않습니다.
-- `serialize`: 호환 게이트 안에서 실행합니다. 별도 규칙이 없는 서버용 Mixin의 기본값입니다.
+- `disable`: 바닐라 코드에 삽입하는 메서드와 `@Overwrite`를 적용하지 않습니다. `@Accessor`, `@Invoker`, 인터페이스, 새로 추가한 필드와 메서드는 그대로 남으므로 모드의 다른 코드에서 오류가 발생하지 않습니다.
+- `serialize`: 호환 게이트 안에서 실행합니다. region 지원을 선언하지 않은 모드의 기본값이며, 규칙으로 지정하면 region 지원을 선언한 모드에도 적용됩니다.
 - `parallel`: 직렬화하지 않습니다. 안전성을 확인한 코드에만 사용합니다.
 - `mod-version`이 맞지 않으면 규칙을 적용하지 않고 경고합니다. 모드가 갱신되면 다시 분석해야 하기 때문입니다.
-- 3.5절의 `@Accessor`, `@Invoker`, 인터페이스가 있는 Mixin 전체를 비활성화하려고 하면 시작할 때 경고합니다.
+- 규칙에 잘못된 항목이 있으면 해당 규칙만 무시하고 파일의 줄 번호를 로그에 남깁니다.
+- 게이트를 점유한 코드가 이 스레드를 기다리는 것으로 보이면(같은 위치에서 10초 동안 멈춤), 교착 상태를 피하기 위해 게이트 없이 실행하고 경고합니다.
 - Mixin은 클래스를 로드할 때 적용되므로, 규칙을 변경한 뒤에는 서버를 다시 시작해야 합니다.
 
-`/blast mixins` 명령어로 모드별 Mixin, 대상 클래스, 적용된 규칙, 게이트 점유 시간을 조회합니다.
+서버는 다음과 같은 Mixin을 발견하면 시작할 때 경고합니다. 경고가 있어도 적용은 하므로, 3.4절의 기준으로 직접 판단해야 합니다.
+
+- 메서드 전체를 바꾸는 `@Overwrite`
+- `static` 변수나 컬렉션에 상태를 저장하는 삽입 메서드
+- Blast가 교체한 부분(청크 시스템, 틱 루프, 접속 처리)을 수정하는 Mixin
+
+### 상태 확인
+
+| 명령어 | 내용 |
+|---|---|
+| `/blast mixins` | 모드별 Mixin, 삽입 메서드, 경고의 개수와 규칙 목록 |
+| `/blast mixins <모드 id>` | 대상 클래스, 삽입 메서드별 실행 방식(비활성화, 직렬, 병렬), 경고 내용 |
+| `/blast threads` | 플러그인·모드별 게이트 점유 비율, 대기 시간, 다른 region을 사용한 횟수 |
+
+Mixin은 대상 클래스를 로드할 때 적용되므로, 아직 사용하지 않은 클래스의 Mixin은 목록에 나타나지 않습니다.
 
 ## 6. Blast Mixin API(예정)
 

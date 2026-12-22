@@ -1,7 +1,26 @@
 --- a/net/minecraft/server/ServerScoreboard.java
 +++ b/net/minecraft/server/ServerScoreboard.java
-@@ -51,17 +_,7 @@
-     protected void onScoreChanged(ScoreHolder owner, Objective objective, Score score) {
+@@ -33,7 +_,7 @@
+         this.server = server;
+     }
+ 
+-    public void load(ScoreboardSaveData.Packed data) {
++    public synchronized void load(ScoreboardSaveData.Packed data) {
+         data.objectives().forEach(x$0 -> this.loadObjective(x$0));
+         data.scores().forEach(x$0 -> this.loadPlayerScore(x$0));
+         data.displaySlots().forEach((slot, name) -> {
+@@ -43,63 +_,50 @@
+         data.teams().forEach(x$0 -> this.loadPlayerTeam(x$0));
+     }
+ 
+-    private ScoreboardSaveData.Packed store() {
++    private synchronized ScoreboardSaveData.Packed store() {
+         return new ScoreboardSaveData.Packed(this.packObjectives(), this.packPlayerScores(), this.packDisplaySlots(), this.packPlayerTeams());
+     }
+ 
+     @Override
+-    protected void onScoreChanged(ScoreHolder owner, Objective objective, Score score) {
++    protected synchronized void onScoreChanged(ScoreHolder owner, Objective objective, Score score) {
          super.onScoreChanged(owner, objective, score);
          if (this.trackedObjectives.contains(objective)) {
 -            this.server
@@ -19,9 +38,18 @@
          }
  
          this.setDirty();
-@@ -76,10 +_,7 @@
+     }
+ 
      @Override
-     public void onPlayerRemoved(ScoreHolder player) {
+-    protected void onScoreLockChanged(ScoreHolder owner, Objective objective) {
++    protected synchronized void onScoreLockChanged(ScoreHolder owner, Objective objective) {
+         super.onScoreLockChanged(owner, objective);
+         this.setDirty();
+     }
+ 
+     @Override
+-    public void onPlayerRemoved(ScoreHolder player) {
++    public synchronized void onPlayerRemoved(ScoreHolder player) {
          super.onPlayerRemoved(player);
 -        if (!this.trackedObjectives.isEmpty()) {
 -            this.server.getPlayerList().broadcastAll(new ClientboundResetScorePacket(player.getScoreboardName(), null));
@@ -31,8 +59,9 @@
          this.setDirty();
      }
  
-@@ -87,7 +_,7 @@
-     public void onPlayerScoreRemoved(ScoreHolder player, Objective objective) {
+     @Override
+-    public void onPlayerScoreRemoved(ScoreHolder player, Objective objective) {
++    public synchronized void onPlayerScoreRemoved(ScoreHolder player, Objective objective) {
          super.onPlayerScoreRemoved(player, objective);
          if (this.trackedObjectives.contains(objective)) {
 -            this.server.getPlayerList().broadcastAll(new ClientboundResetScorePacket(player.getScoreboardName(), objective.getName()));
@@ -40,7 +69,12 @@
          }
  
          this.setDirty();
-@@ -99,7 +_,7 @@
+     }
+ 
+     @Override
+-    public void setDisplayObjective(DisplaySlot slot, @Nullable Objective objective) {
++    public synchronized void setDisplayObjective(DisplaySlot slot, @Nullable Objective objective) {
+         Objective old = this.getDisplayObjective(slot);
          super.setDisplayObjective(slot, objective);
          if (old != objective && old != null) {
              if (this.getObjectiveDisplaySlotCount(old) > 0) {
@@ -58,9 +92,12 @@
              } else {
                  this.startTrackingObjective(objective);
              }
-@@ -119,9 +_,7 @@
+@@ -117,11 +_,9 @@
+     }
+ 
      @Override
-     public boolean addPlayerToTeam(String player, PlayerTeam team) {
+-    public boolean addPlayerToTeam(String player, PlayerTeam team) {
++    public synchronized boolean addPlayerToTeam(String player, PlayerTeam team) {
          if (super.addPlayerToTeam(player, team)) {
 -            this.server
 -                .getPlayerList()
@@ -69,12 +106,12 @@
              this.updatePlayerWaypoint(player);
              this.setDirty();
              return true;
-@@ -130,14 +_,44 @@
+@@ -130,32 +_,62 @@
          }
      }
  
 +    // Paper start - Multiple Entries with Scoreboards
-+    public boolean addPlayersToTeam(java.util.Collection<String> players, PlayerTeam team) {
++    public synchronized boolean addPlayersToTeam(java.util.Collection<String> players, PlayerTeam team) {
 +        boolean anyAdded = false;
 +        for (String playerName : players) {
 +            if (super.addPlayerToTeam(playerName, team)) {
@@ -93,7 +130,8 @@
 +    // Paper end - Multiple Entries with Scoreboards
 +
      @Override
-     public void removePlayerFromTeam(String player, PlayerTeam team) {
+-    public void removePlayerFromTeam(String player, PlayerTeam team) {
++    public synchronized void removePlayerFromTeam(String player, PlayerTeam team) {
          super.removePlayerFromTeam(player, team);
 -        this.server.getPlayerList().broadcastAll(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, player, ClientboundSetPlayerTeamPacket.Action.REMOVE));
 +        this.broadcastAll(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, player, ClientboundSetPlayerTeamPacket.Action.REMOVE)); // CraftBukkit
@@ -102,7 +140,7 @@
      }
  
 +    // Paper start - Multiple Entries with Scoreboards
-+    public void removePlayersFromTeam(java.util.Collection<String> players, PlayerTeam team) {
++    public synchronized void removePlayersFromTeam(java.util.Collection<String> players, PlayerTeam team) {
 +        for (String playerName : players) {
 +            super.removePlayerFromTeam(playerName, team);
 +        }
@@ -113,10 +151,15 @@
 +    // Paper end - Multiple Entries with Scoreboards
 +
      @Override
-     public void onObjectiveAdded(Objective objective) {
+-    public void onObjectiveAdded(Objective objective) {
++    public synchronized void onObjectiveAdded(Objective objective) {
          super.onObjectiveAdded(objective);
-@@ -148,7 +_,7 @@
-     public void onObjectiveChanged(Objective objective) {
+         this.setDirty();
+     }
+ 
+     @Override
+-    public void onObjectiveChanged(Objective objective) {
++    public synchronized void onObjectiveChanged(Objective objective) {
          super.onObjectiveChanged(objective);
          if (this.trackedObjectives.contains(objective)) {
 -            this.server.getPlayerList().broadcastAll(new ClientboundSetObjectivePacket(objective, 2));
@@ -124,9 +167,20 @@
          }
  
          this.setDirty();
-@@ -167,14 +_,14 @@
+     }
+ 
      @Override
-     public void onTeamAdded(PlayerTeam team) {
+-    public void onObjectiveRemoved(Objective objective) {
++    public synchronized void onObjectiveRemoved(Objective objective) {
+         super.onObjectiveRemoved(objective);
+         if (this.trackedObjectives.contains(objective)) {
+             this.stopTrackingObjective(objective);
+@@ -165,40 +_,40 @@
+     }
+ 
+     @Override
+-    public void onTeamAdded(PlayerTeam team) {
++    public synchronized void onTeamAdded(PlayerTeam team) {
          super.onTeamAdded(team);
 -        this.server.getPlayerList().broadcastAll(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
 +        this.broadcastAll(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true)); // CraftBukkit
@@ -134,23 +188,49 @@
      }
  
      @Override
-     public void onTeamChanged(PlayerTeam team) {
+-    public void onTeamChanged(PlayerTeam team) {
++    public synchronized void onTeamChanged(PlayerTeam team) {
          super.onTeamChanged(team);
 -        this.server.getPlayerList().broadcastAll(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, false));
 +        this.broadcastAll(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, false)); // CraftBukkit
          this.updateTeamWaypoints(team);
          this.setDirty();
      }
-@@ -182,7 +_,7 @@
+ 
      @Override
-     public void onTeamRemoved(PlayerTeam team) {
+-    public void onTeamRemoved(PlayerTeam team) {
++    public synchronized void onTeamRemoved(PlayerTeam team) {
          super.onTeamRemoved(team);
 -        this.server.getPlayerList().broadcastAll(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
 +        this.broadcastAll(ClientboundSetPlayerTeamPacket.createRemovePacket(team)); // CraftBukkit
          this.updateTeamWaypoints(team);
          this.setDirty();
      }
-@@ -223,6 +_,7 @@
+ 
+-    protected void setDirty() {
++    protected synchronized void setDirty() {
+         this.dirty = true;
+     }
+ 
+-    public void storeToSaveDataIfDirty(ScoreboardSaveData saveData) {
++    public synchronized void storeToSaveDataIfDirty(ScoreboardSaveData saveData) {
+         if (this.dirty) {
+             this.dirty = false;
+             saveData.setData(this.store());
+         }
+     }
+ 
+-    public List<Packet<?>> getStartTrackingPackets(Objective objective) {
++    public synchronized List<Packet<?>> getStartTrackingPackets(Objective objective) {
+         List<Packet<?>> packets = Lists.newArrayList();
+         packets.add(new ClientboundSetObjectivePacket(objective, 0));
+ 
+@@ -219,10 +_,11 @@
+         return packets;
+     }
+ 
+-    public void startTrackingObjective(Objective objective) {
++    public synchronized void startTrackingObjective(Objective objective) {
          List<Packet<?>> packets = this.getStartTrackingPackets(objective);
  
          for (ServerPlayer player : this.server.getPlayerList().getPlayers()) {
@@ -158,7 +238,21 @@
              for (Packet<?> packet : packets) {
                  player.connection.send(packet);
              }
-@@ -248,6 +_,7 @@
+@@ -231,7 +_,7 @@
+         this.trackedObjectives.add(objective);
+     }
+ 
+-    public List<Packet<?>> getStopTrackingPackets(Objective objective) {
++    public synchronized List<Packet<?>> getStopTrackingPackets(Objective objective) {
+         List<Packet<?>> packets = Lists.newArrayList();
+         packets.add(new ClientboundSetObjectivePacket(objective, 1));
+ 
+@@ -244,10 +_,11 @@
+         return packets;
+     }
+ 
+-    public void stopTrackingObjective(Objective objective) {
++    public synchronized void stopTrackingObjective(Objective objective) {
          List<Packet<?>> packets = this.getStopTrackingPackets(objective);
  
          for (ServerPlayer player : this.server.getPlayerList().getPlayers()) {
@@ -166,13 +260,39 @@
              for (Packet<?> packet : packets) {
                  player.connection.send(packet);
              }
+@@ -256,7 +_,7 @@
+         this.trackedObjectives.remove(objective);
+     }
+ 
+-    public int getObjectiveDisplaySlotCount(Objective objective) {
++    public synchronized int getObjectiveDisplaySlotCount(Objective objective) {
+         int count = 0;
+ 
+         for (DisplaySlot slot : DisplaySlot.values()) {
+@@ -268,14 +_,14 @@
+         return count;
+     }
+ 
+-    private void updatePlayerWaypoint(String player) {
++    private synchronized void updatePlayerWaypoint(String player) {
+         ServerPlayer serverPlayer = this.server.getPlayerList().getPlayerByName(player);
+         if (serverPlayer != null) {
+             serverPlayer.level().getWaypointManager().remakeConnections(serverPlayer);
+         }
+     }
+ 
+-    private void updateTeamWaypoints(PlayerTeam team) {
++    private synchronized void updateTeamWaypoints(PlayerTeam team) {
+         for (ServerLevel level : this.server.getAllLevels()) {
+             team.getPlayers()
+                 .stream()
 @@ -284,4 +_,14 @@
                  .forEach(player -> level.getWaypointManager().remakeConnections(player));
          }
      }
 +
 +    // CraftBukkit start - Send to players
-+    private void broadcastAll(Packet packet) {
++    private synchronized void broadcastAll(Packet packet) {
 +        for (ServerPlayer serverplayer : this.server.getPlayerList().players) {
 +            if (serverplayer.getBukkitEntity().getScoreboard().getHandle() == this) {
 +                serverplayer.connection.send(packet);

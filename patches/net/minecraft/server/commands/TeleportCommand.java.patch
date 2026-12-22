@@ -41,7 +41,7 @@
          float newXRot = Mth.wrapDegrees(relativeOrAbsoluteXRot);
 -        if (victim.teleportTo(level, relativeOrAbsoluteX, relativeOrAbsoluteY, relativeOrAbsoluteZ, relatives, newYRot, newXRot, true)) {
 +        // Folia start - region threading
-+        if (true) {
++        if (!blast.gate.CompatGate.isHeld() || !blast.gate.CompatGate.claim(victim)) { // Blast - compatibility gate
 +            Vec3 posFinal = new Vec3(x, y, z);
 +            Float yawFinal = Float.valueOf(newYRot);
 +            Float pitchFinal = Float.valueOf(newXRot);

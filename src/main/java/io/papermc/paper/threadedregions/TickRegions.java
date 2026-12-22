@@ -199,6 +199,12 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
             this.regionStats = new RegionStats();
         }
 
+        // Blast start - compatibility gate
+        public RegionizedWorldData getWorldData() {
+            return this.getOrCreateRegionizedData(this.world.worldRegionData);
+        }
+        // Blast end - compatibility gate
+
         public void setHasTasks() {
             TickRegions.getScheduler().setHasTasks(this.tickHandle);
         }
@@ -217,7 +223,7 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
             final RegionizedWorldData worldData = this.world.getCurrentWorldData();
             boolean hasPacketsNew = false;
 
-            for (final ServerPlayer player : worldData.getLocalPlayers()) {
+            for (final ServerPlayer player : new java.util.ArrayList<>(worldData.getLocalPlayers())) { // Blast - compatibility gate - players may leave while a packet is handled
                 final PacketProcessor packetProcessor = player.getBukkitEntity().packetProcessor;
                 if (!packetProcessor.hasPackets()) {
                     continue;
@@ -225,9 +231,12 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
                 if (!TickThread.isTickThreadFor(player)) {
                     continue;
                 }
+                final net.minecraft.world.entity.Entity followed = blast.gate.CompatGate.follow(player); // Blast - compatibility gate
+                try { // Blast - compatibility gate
                 if (packetProcessor.executeSinglePacket()) {
                     hasPacketsNew |= packetProcessor.hasPackets();
                 }
+                } finally { blast.gate.CompatGate.unfollow(followed); } // Blast - compatibility gate
             }
 
             if (!hasPacketsNew) {
@@ -443,12 +452,16 @@ public final class TickRegions implements ThreadedRegionizer.RegionCallbacks<Tic
 
         @Override
         protected boolean tryMarkTicking() {
-            return this.region.region.tryMarkTicking(ConcreteRegionTickHandle.this::isMarkedAsNonSchedulable);
+            return blast.gate.CompatGate.tryStartTick(this.region.region, ConcreteRegionTickHandle.this::isMarkedAsNonSchedulable); // Blast - compatibility gate
         }
 
         @Override
         protected boolean markNotTicking() {
-            return this.region.region.markNotTicking();
+            // Blast start - compatibility gate
+            final boolean ret = this.region.region.markNotTicking();
+            blast.gate.CompatGate.onTickEnd();
+            return ret;
+            // Blast end - compatibility gate
         }
 
         @Override

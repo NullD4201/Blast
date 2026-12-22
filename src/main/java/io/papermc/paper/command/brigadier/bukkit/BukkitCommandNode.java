@@ -80,7 +80,7 @@ public class BukkitCommandNode extends LiteralCommandNode<CommandSourceStack> {
             String[] args = org.apache.commons.lang3.StringUtils.split(content, ' '); // fix adjacent spaces (from console/plugins) causing empty array elements
 
             // Note: we don't return the result of target.execute as thats success / failure, we return handled (true) or not handled (false)
-            this.command.execute(sender, this.literal, Arrays.copyOfRange(args, 1, args.length));
+            blast.gate.CompatGate.run(blast.gate.GateOwners.of(this.command), () -> this.command.execute(sender, this.literal, Arrays.copyOfRange(args, 1, args.length))); // Blast - compatibility gate
 
             // return true as command was handled
             return 1;

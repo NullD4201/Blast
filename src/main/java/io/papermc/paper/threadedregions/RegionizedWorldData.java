@@ -368,6 +368,11 @@ public final class RegionizedWorldData {
     // tile entity ticking
     private final List<TickingBlockEntity> pendingBlockEntityTickers = new ArrayList<>();
     private final List<TickingBlockEntity> blockEntityTickers = new ArrayList<>();
+    // Blast start
+    public int getTickingBlockEntityCount() {
+        return this.blockEntityTickers.size();
+    }
+    // Blast end
     private boolean tickingBlockEntities;
     private List<BlockEntity> freshBlockEntities = new ArrayList<>(); // Blast - NeoForge BlockEntity#onLoad
 
@@ -405,6 +410,42 @@ public final class RegionizedWorldData {
     // From Level
     public boolean populating;
     public final CollectingNeighborUpdater neighborUpdater;
+    // Blast start - compatibility gate
+    /** Stops recording changes until {@link Captures#restore()} is called. */
+    public Captures suspendCaptures() {
+        final Captures ret = new Captures(
+            this, this.captureBlockStates, this.captureTreeGeneration, this.captureBlockSnapshots, this.capturedBlockSnapshots, this.captureDrops,
+            new java.util.LinkedHashMap<>(this.capturedBlockStates), new java.util.LinkedHashMap<>(this.capturedTileEntities)
+        );
+        this.captureBlockStates = false;
+        this.captureTreeGeneration = false;
+        this.captureBlockSnapshots = false;
+        this.capturedBlockSnapshots = new java.util.ArrayList<>();
+        this.captureDrops = null;
+        this.capturedBlockStates.clear();
+        this.capturedTileEntities.clear();
+        return ret;
+    }
+
+    public record Captures(
+        RegionizedWorldData data, boolean blockStates, boolean treeGeneration, boolean blockSnapshots,
+        java.util.ArrayList<net.neoforged.neoforge.common.util.BlockSnapshot> capturedBlockSnapshots, List<ItemEntity> drops,
+        Map<BlockPos, CraftBlockState> capturedBlockStates, Map<BlockPos, BlockEntity> capturedTileEntities
+    ) {
+        public void restore() {
+            this.data.captureBlockStates = this.blockStates;
+            this.data.captureTreeGeneration = this.treeGeneration;
+            this.data.captureBlockSnapshots = this.blockSnapshots;
+            this.data.capturedBlockSnapshots = this.capturedBlockSnapshots;
+            this.data.captureDrops = this.drops;
+            this.data.capturedBlockStates.clear();
+            this.data.capturedBlockStates.putAll(this.capturedBlockStates);
+            this.data.capturedTileEntities.clear();
+            this.data.capturedTileEntities.putAll(this.capturedTileEntities);
+        }
+    }
+    // Blast end - compatibility gate
+
     public boolean captureBlockStates = false;
     public boolean captureTreeGeneration = false;
     public final Map<BlockPos, CraftBlockState> capturedBlockStates = new java.util.LinkedHashMap<>(); // Paper
@@ -552,6 +593,7 @@ public final class RegionizedWorldData {
                 continue;
             }
 
+            final net.minecraft.world.entity.Entity followed = blast.gate.CompatGate.follow(conn.getPlayer()); // Blast - compatibility gate
             try {
                 conn.tick();
             } catch (final Exception exception) {
@@ -567,7 +609,7 @@ public final class RegionizedWorldData {
                 }));
                 conn.setReadOnly();
                 continue;
-            }
+            } finally { blast.gate.CompatGate.unfollow(followed); } // Blast - compatibility gate
         }
     }
 

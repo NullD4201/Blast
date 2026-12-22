@@ -37,7 +37,7 @@
              Predicate<CommandSourceStack> requirement = node.getRequirement();
              return !requirement.test(this.noPermissionSource);
          }
-@@ -190,19 +_,24 @@
+@@ -190,6 +_,11 @@
      private final CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
  
      public Commands(Commands.CommandSelection commandSelection, CommandBuildContext context) {
@@ -49,82 +49,17 @@
          AdvancementCommands.register(this.dispatcher);
          AttributeCommand.register(this.dispatcher, context);
          ExecuteCommand.register(this.dispatcher, context);
--        BossBarCommands.register(this.dispatcher, context);
-+        //BossBarCommands.register(this.dispatcher, context); // Folia - region threading - TODO
-         ClearInventoryCommands.register(this.dispatcher, context);
--        CloneCommands.register(this.dispatcher, context);
--        ComputeCommand.register(this.dispatcher, context);
-+        //CloneCommands.register(this.dispatcher, context); // Folia - region threading - TODO
-+        //ComputeCommand.register(this.dispatcher, context); // Folia - region threading - TODO
+@@ -200,7 +_,7 @@
          DamageCommand.register(this.dispatcher, context);
--        DataCommands.register(this.dispatcher, context);
--        DataPackCommand.register(this.dispatcher, context);
+         DataCommands.register(this.dispatcher, context);
+         DataPackCommand.register(this.dispatcher, context);
 -        DebugCommand.register(this.dispatcher);
-+        //DataCommands.register(this.dispatcher, context); // Folia - region threading - TODO
-+        //DataPackCommand.register(this.dispatcher, context); // Folia - region threading - TODO
 +        //DebugCommand.register(this.dispatcher); // Folia - region threading - TODO
          DefaultGameModeCommands.register(this.dispatcher);
--        DialogCommand.register(this.dispatcher, context);
-+        //DialogCommand.register(this.dispatcher, context); // Folia - region threading - TODO
+         DialogCommand.register(this.dispatcher, context);
          DifficultyCommand.register(this.dispatcher);
-         EffectCommands.register(this.dispatcher, context);
-         EmoteCommands.register(this.dispatcher);
-@@ -211,17 +_,17 @@
-         FillCommand.register(this.dispatcher, context);
-         FillBiomeCommand.register(this.dispatcher, context);
-         ForceLoadCommand.register(this.dispatcher);
--        FunctionCommand.register(this.dispatcher);
-+        //FunctionCommand.register(this.dispatcher); // Folia - region threading - TODO
-         GameModeCommand.register(this.dispatcher);
-         GameRuleCommand.register(this.dispatcher, context);
-         GiveCommand.register(this.dispatcher, context);
-         HelpCommand.register(this.dispatcher);
--        ItemCommands.register(this.dispatcher, context);
-+        //ItemCommands.register(this.dispatcher, context); // Folia - region threading - TODO later
-         KickCommand.register(this.dispatcher);
-         KillCommand.register(this.dispatcher);
-         ListPlayersCommand.register(this.dispatcher);
-         LocateCommand.register(this.dispatcher, context);
--        LootCommand.register(this.dispatcher, context);
-+        //LootCommand.register(this.dispatcher, context); // Folia - region threading - TODO later
-         MsgCommand.register(this.dispatcher);
-         SwingCommand.register(this.dispatcher);
-         ParticleCommand.register(this.dispatcher, context);
-@@ -229,47 +_,47 @@
-         PlaySoundCommand.register(this.dispatcher);
-         PostEffectCommand.register(this.dispatcher);
-         RandomCommand.register(this.dispatcher);
--        ReloadCommand.register(this.dispatcher);
-+        //ReloadCommand.register(this.dispatcher); // Folia - region threading
-         RecipeCommand.register(this.dispatcher);
-         FetchProfileCommand.register(this.dispatcher);
--        ReturnCommand.register(this.dispatcher);
-+        //ReturnCommand.register(this.dispatcher); // Folia - region threading
-         RideCommand.register(this.dispatcher);
-         RotateCommand.register(this.dispatcher);
-         SayCommand.register(this.dispatcher);
--        ScheduleCommand.register(this.dispatcher);
--        ScoreboardCommand.register(this.dispatcher, context);
-+        //ScheduleCommand.register(this.dispatcher); // Folia - region threading
-+        //ScoreboardCommand.register(this.dispatcher, context); // Folia - region threading
-         SeedCommand.register(this.dispatcher, commandSelection != Commands.CommandSelection.INTEGRATED);
-         VersionCommand.register(this.dispatcher, commandSelection != Commands.CommandSelection.INTEGRATED);
-         SetBlockCommand.register(this.dispatcher, context);
-         SetSpawnCommand.register(this.dispatcher);
-         SetWorldSpawnCommand.register(this.dispatcher);
--        SpectateCommand.register(this.dispatcher);
--        SpreadPlayersCommand.register(this.dispatcher);
-+        //SpectateCommand.register(this.dispatcher); // Folia - region threading - TODO later
-+        //SpreadPlayersCommand.register(this.dispatcher); // Folia - region threading - TODO later
-         StopSoundCommand.register(this.dispatcher);
-         StopwatchCommand.register(this.dispatcher);
-         SummonCommand.register(this.dispatcher, context);
--        TagCommand.register(this.dispatcher);
--        TeamCommand.register(this.dispatcher, context);
--        TeamMsgCommand.register(this.dispatcher);
-+        //TagCommand.register(this.dispatcher); // Folia - region threading - TODO later
-+        //TeamCommand.register(this.dispatcher, context); // Folia - region threading - TODO later
-+        //TeamMsgCommand.register(this.dispatcher); // Folia - region threading - TODO later
+@@ -253,8 +_,8 @@
+         TeamMsgCommand.register(this.dispatcher);
          TeleportCommand.register(this.dispatcher);
          TellRawCommand.register(this.dispatcher, context);
 -        TestCommand.register(this.dispatcher, context);
@@ -133,13 +68,8 @@
 +        //TickCommand.register(this.dispatcher); // Folia - region threading - TODO later
          TimeCommand.register(this.dispatcher, context);
          TitleCommand.register(this.dispatcher, context);
--        TriggerCommand.register(this.dispatcher);
--        WaypointCommand.register(this.dispatcher, context);
-+        //TriggerCommand.register(this.dispatcher); // Folia - region threading - TODO later
-+        //WaypointCommand.register(this.dispatcher, context); // Folia - region threading - TODO later
-         WeatherCommand.register(this.dispatcher);
-         WorldBorderCommand.register(this.dispatcher);
-         if (JvmProfiler.INSTANCE.isAvailable()) {
+         TriggerCommand.register(this.dispatcher);
+@@ -265,11 +_,11 @@
              JfrCommand.register(this.dispatcher);
          }
  
@@ -153,19 +83,18 @@
              RaidCommand.register(this.dispatcher, context);
              DebugPathCommand.register(this.dispatcher);
              DebugMobSpawningCommand.register(this.dispatcher);
-@@ -289,21 +_,69 @@
+@@ -289,7 +_,9 @@
              OpCommand.register(this.dispatcher);
              PardonCommand.register(this.dispatcher);
              PardonIpCommand.register(this.dispatcher);
 -            PerfCommand.register(this.dispatcher);
--            SaveAllCommand.register(this.dispatcher);
 +            UnbanCommand.register(this.dispatcher);
 +            UnBanIpCommand.register(this.dispatcher);
 +            //PerfCommand.register(this.dispatcher); // Folia - region threading - TODO later
-+            //SaveAllCommand.register(this.dispatcher); // Folia - region threading - TODO later
+             SaveAllCommand.register(this.dispatcher);
              SaveOffCommand.register(this.dispatcher);
              SaveOnCommand.register(this.dispatcher);
-             SetPlayerIdleTimeoutCommand.register(this.dispatcher);
+@@ -297,13 +_,59 @@
              StopCommand.register(this.dispatcher);
              TransferCommand.register(this.dispatcher);
              WhitelistCommand.register(this.dispatcher);
@@ -226,7 +155,7 @@
          this.dispatcher.setConsumer(ExecutionCommandSource.resultConsumer());
      }
  
-@@ -323,7 +_,24 @@
+@@ -323,7 +_,40 @@
      }
  
      public void performCommand(ParseResults<CommandSourceStack> command, String commandString) {
@@ -235,6 +164,22 @@
 +    }
 +
 +    public void performCommand(ParseResults<CommandSourceStack> command, String commandString, boolean throwCommandError) {
++        // Blast start - compatibility gate
++        final blast.gate.GateOwner owner = blast.gate.CommandGate.owner(command);
++        if (owner.parallel()) {
++            this.performCommand0(command, commandString, throwCommandError);
++            return;
++        }
++        blast.gate.CompatGate.enter(owner);
++        try {
++            this.performCommand0(command, commandString, throwCommandError);
++        } finally {
++            blast.gate.CompatGate.exit();
++        }
++    }
++
++    private void performCommand0(ParseResults<CommandSourceStack> command, String commandString, boolean throwCommandError) {
++        // Blast end - compatibility gate
 +        org.spigotmc.AsyncCatcher.catchOp("Cannot perform command async");
 +        // Paper end
          CommandSourceStack sender = command.getContext().getSource();

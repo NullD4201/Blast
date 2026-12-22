@@ -325,6 +325,7 @@ public class YouerConfig {
         getBoolean("keepinventory.world.inventory", false);
         getBoolean("keepinventory.world.exp", false);
         blast.BlastConfig.read(config);
+        blast.gate.GateOwners.load();
     }
 
     public static boolean isCN() {

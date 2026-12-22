@@ -168,7 +168,19 @@ public class SimpleCommandMap implements CommandMap {
         try {
             //try (co.aikar.timings.Timing ignored = target.timings.startTiming()) { // Paper - use try with resources // Purpur - Remove Timings
             // Note: we don't return the result of target.execute as thats success / failure, we return handled (true) or not handled (false)
-            target.execute(sender, sentCommandLabel, parsedArgs); // Purpur - ExecuteCommandEvent
+            // Blast start - compatibility gate
+            final blast.gate.GateOwner owner = blast.gate.GateOwners.of(target);
+            if (owner.parallel()) {
+                target.execute(sender, sentCommandLabel, parsedArgs); // Purpur - ExecuteCommandEvent
+            } else {
+                blast.gate.CompatGate.enter(owner);
+                try {
+                    target.execute(sender, sentCommandLabel, parsedArgs); // Purpur - ExecuteCommandEvent
+                } finally {
+                    blast.gate.CompatGate.exit();
+                }
+            }
+            // Blast end - compatibility gate
             //} // target.timings.stopTiming(); // Spigot // Paper // Purpur - Remove Timings
         } catch (CommandException ex) {
             server.getPluginManager().callEvent(new com.destroystokyo.paper.event.server.ServerExceptionEvent(new com.destroystokyo.paper.exception.ServerCommandException(ex, target, sender, args))); // Paper

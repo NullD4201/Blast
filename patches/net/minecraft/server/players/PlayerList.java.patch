@@ -207,7 +207,7 @@
                  reducedDebugInfo,
                  !immediateRespawn,
                  doLimitedCrafting,
-@@ -186,17 +_,20 @@
+@@ -186,13 +_,16 @@
                  this.server.enforceSecureProfile()
              )
          );
@@ -224,11 +224,6 @@
          this.sendPlayerPermissionLevel(player);
          player.getStats().markAllDirty();
          player.getRecipeBook().sendInitialRecipeBook(player);
--        this.updateEntireScoreboard(level.getScoreboard(), player);
-+        //this.updateEntireScoreboard(level.getScoreboard(), player); // Folia - region threading
-         this.server.invalidateStatus();
-         MutableComponent component;
-         if (player.getGameProfile().name().equalsIgnoreCase(oldName)) {
 @@ -205,25 +_,133 @@
              component = Component.translatable("multiplayer.player.joined.renamed", player.getDisplayName(), oldName);
          }
@@ -335,7 +330,7 @@
 +        // Paper start - Configurable player collision; Add to collideRule team if needed
 +        final net.minecraft.world.scores.Scoreboard scoreboard = this.getServer().getLevel(Level.OVERWORLD).getScoreboard();
 +        final PlayerTeam collideRuleTeam = scoreboard.getPlayerTeam(this.collideRuleTeamName);
-+        if (false && this.collideRuleTeamName != null && collideRuleTeam != null && player.getTeam() == null) { // Folia - region threading
++        if (this.collideRuleTeamName != null && collideRuleTeam != null && player.getTeam() == null) {
 +            scoreboard.addPlayerToTeam(player.getScoreboardName(), collideRuleTeam);
 +        }
 +        // Paper end - Configurable player collision
@@ -428,7 +423,7 @@
 +        // CraftBukkit end
 +
 +        // Paper start - Configurable player collision; Remove from collideRule team if needed
-+        if (false && this.collideRuleTeamName != null) { // Folia - region threading
++        if (this.collideRuleTeamName != null) {
 +            final net.minecraft.world.scores.Scoreboard scoreBoard = this.server.getLevel(Level.OVERWORLD).getScoreboard();
 +            final PlayerTeam team = scoreBoard.getPlayersTeam(this.collideRuleTeamName);
 +            if (player.getTeam() == team && team != null) {
@@ -587,7 +582,7 @@
                  dupes.add(player);
              }
          }
-@@ -384,24 +_,31 @@
+@@ -384,24 +_,32 @@
              dupes.add(serverPlayer);
          }
  
@@ -602,6 +597,7 @@
 +
      public ServerPlayer respawn(ServerPlayer serverPlayer, boolean keepAllPlayerData, Entity.RemovalReason removalReason) {
 -        TeleportTransition respawnInfo = serverPlayer.findRespawnPositionAndUseSpawnBlock(!keepAllPlayerData, TeleportTransition.DO_NOTHING);
++        if (true) return this.respawn(serverPlayer, keepAllPlayerData, removalReason, PlayerRespawnEvent.RespawnReason.DEATH); // Blast - region threading
 +        TeleportTransition respawnInfo = serverPlayer.findRespawnPositionAndUseSpawnBlock(!keepAllPlayerData, TeleportTransition.DO_NOTHING, PlayerRespawnEvent.RespawnReason.DEATH); // CraftBukkit
          this.players.remove(serverPlayer);
 +        this.playersByName.remove(serverPlayer.getScoreboardName().toLowerCase(java.util.Locale.ROOT)); // Spigot
@@ -637,16 +633,19 @@
          ServerPlayer.RespawnConfig respawnConfig = player.getRespawnConfig();
          if (!keepAllPlayerData && respawnConfig != null) {
              LevelData.RespawnData respawnData = respawnConfig.respawnData();
-@@ -464,34 +_,202 @@
+@@ -464,34 +_,205 @@
          return player;
      }
  
 +    public ServerPlayer respawn(ServerPlayer serverPlayer, boolean keepAllPlayerData, Entity.RemovalReason removalReason, PlayerRespawnEvent.RespawnReason respawnReason) {
-+        // Folia start - region threading
++        // Blast start - compatibility gate
 +        if (true) {
-+            throw new UnsupportedOperationException("Must use teleportAsync while in region threading");
++            // the player is added to the world again once the chunks around the spawn position are loaded
++            blast.gate.CompatGate.require(serverPlayer, "Cannot respawn player off main");
++            serverPlayer.respawn(null, respawnReason, serverPlayer.isAlive());
++            return serverPlayer;
 +        }
-+        // Folia end - region threading
++        // Blast end - compatibility gate
 +        ServerPlayer.RespawnResult result = serverPlayer.findRespawnPositionAndUseSpawnBlock0(!keepAllPlayerData, TeleportTransition.DO_NOTHING, respawnReason);
 +        if (result == null) { // disconnected player during the respawn event
 +            return serverPlayer;
@@ -1046,7 +1045,7 @@
 +            final long timeInterval = (long)interval * io.papermc.paper.threadedregions.TickRegionScheduler.TIME_BETWEEN_TICKS; // Folia - region threading
 +            for (final ServerPlayer player : this.players) {
 +            // Folia start - region threading
-+            if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player)) {
++            if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player) && !(interval == -1 && blast.gate.CompatGate.isHeld() && blast.gate.CompatGate.claim(player))) { // Blast - compatibility gate
 +                continue;
 +            }
 +            // Folia end - region threading
@@ -1148,7 +1147,7 @@
 +        // CraftBukkit end
 +
 +        // Paper start - Configurable player collision; Remove collideRule team if it exists
-+        if (false && this.collideRuleTeamName != null) { // Folia - region threading
++        if (this.collideRuleTeamName != null) {
 +            final net.minecraft.world.scores.Scoreboard scoreboard = this.getServer().getLevel(Level.OVERWORLD).getScoreboard();
 +            final PlayerTeam team = scoreboard.getPlayersTeam(this.collideRuleTeamName);
 +            if (team != null) scoreboard.removePlayerTeam(team);

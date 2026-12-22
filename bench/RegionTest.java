@@ -25,6 +25,7 @@ import java.util.concurrent.locks.LockSupport;
  *   <li>한 region 을 두 스레드가 동시에 틱하지 않는다.</li>
  *   <li>틱하는 동안 region 이 소유한 구역은 바뀌지 않는다.</li>
  *   <li>분할과 병합을 거쳐도 region 데이터가 없어지거나 중복되지 않는다.</li>
+ *   <li>호환 게이트처럼 병합을 기다리는 region 까지 함께 점유했다가 놓아도 위 조건이 유지된다.</li>
  *   <li>작업이 끝나면 가까운 구역은 같은 region 에, 떨어진 무리는 다른 region 에 속한다.</li>
  * </ul>
  *
@@ -44,6 +45,8 @@ public final class RegionTest {
     static final AtomicInteger MERGES = new AtomicInteger();
     static final AtomicInteger SPLITS = new AtomicInteger();
     static final AtomicInteger MAX_REGIONS = new AtomicInteger();
+    static final AtomicLong BORROWED = new AtomicLong();
+    static final AtomicLong BORROWED_TRANSIENT = new AtomicLong();
     static volatile Throwable failure;
 
     static final class Section implements ThreadedRegionizer.ThreadedRegionSectionData {}
@@ -137,6 +140,57 @@ public final class RegionTest {
         check(data.busy.compareAndSet(true, false), "틱이 끝나기 전에 상태가 바뀜");
         data.region.markNotTicking();
         return true;
+    }
+
+    /** 호환 게이트처럼 여러 region 을 점유한다. 병합을 기다리는 region 은 병합 대상을 모두 점유해야 점유할 수 있다. */
+    static void borrow(final ThreadedRegionizer<Data, Section> regions) {
+        final List<ThreadedRegion<Data, Section>> held = new ArrayList<>();
+        final List<ThreadedRegion<Data, Section>> waiting = new ArrayList<>();
+        for (int round = 0; round < 3; ++round) {
+            for (final Data data : LIVE) {
+                final ThreadedRegion<Data, Section> region = data.region;
+                if (held.contains(region) || waiting.contains(region)) {
+                    continue;
+                }
+                if (region.tryMarkTicking(() -> false)) {
+                    hold(region, held);
+                    continue;
+                }
+                final List<ThreadedRegion<Data, Section>> targets = regions.getMergeTargets(region);
+                boolean all = !targets.isEmpty();
+                for (final ThreadedRegion<Data, Section> target : targets) {
+                    if (!held.contains(target) && !waiting.contains(target)) {
+                        if (target.tryMarkTicking(() -> false)) {
+                            hold(target, held);
+                        } else {
+                            all = false;
+                        }
+                    }
+                }
+                if (all && regions.tryMarkTransientTicking(region, targets)) {
+                    hold(region, waiting);
+                }
+            }
+            LockSupport.parkNanos(ThreadLocalRandom.current().nextInt(100_000));
+        }
+        BORROWED.addAndGet(held.size());
+        BORROWED_TRANSIENT.addAndGet(waiting.size());
+        held.forEach(region -> check(region.getData().busy.compareAndSet(true, false), "놓기 전에 상태가 바뀜"));
+        waiting.forEach(region -> check(region.getData().busy.compareAndSet(true, false), "놓기 전에 상태가 바뀜"));
+        if (!waiting.isEmpty()) {
+            regions.releaseTransient(waiting);
+        }
+        held.forEach(ThreadedRegion::markNotTicking);
+    }
+
+    static void hold(final ThreadedRegion<Data, Section> region, final List<ThreadedRegion<Data, Section>> list) {
+        final Data data = region.getData();
+        check(data.busy.compareAndSet(false, true), "틱하는 region 을 점유함");
+        list.add(region);
+        for (final LongIterator it = region.getOwnedSectionsUnsynchronised(); it.hasNext();) {
+            data.counters.addTo(it.nextLong(), 1L);
+            TICKED.incrementAndGet();
+        }
     }
 
     /** 플레이어처럼 이동하며 주변 청크를 추가하고 제거한다. 같은 구역의 변경은 구역 잠금으로 직렬화한다. */
@@ -234,6 +288,12 @@ public final class RegionTest {
                 }
             }));
         }
+        tickers.add(start(() -> {
+            while (moving.get() && failure == null) {
+                borrow(regions);
+                LockSupport.parkNanos(200_000);
+            }
+        }));
         // 움직이는 동안의 최종 배치도 검사할 수 있도록 고정 청크를 따로 둔다.
         for (int i = 0; i < 6; ++i) regions.addChunk(2000 + i * 200, 2000);
         for (final Thread mover : movers) mover.join();
@@ -247,6 +307,7 @@ public final class RegionTest {
             check(live + gone + RETIRED.get() == TICKED.get(), "region 데이터 합계가 다름: " + (live + gone + RETIRED.get()) + " / " + TICKED.get());
         }
         System.out.printf("구역 틱 %,d회, 병합 %,d회, 분할 %,d회, 동시에 존재한 region 최대 %d개%n", TICKED.get(), MERGES.get(), SPLITS.get(), MAX_REGIONS.get());
+        System.out.printf("점유한 region %,d개, 병합을 기다리는 도중에 점유한 region %,d개%n", BORROWED.get(), BORROWED_TRANSIENT.get());
         if (failure != null) {
             failure.printStackTrace();
             System.exit(1);

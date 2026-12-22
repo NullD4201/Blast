@@ -507,7 +507,7 @@
          BlockState state = blockEntity.getBlockState();
          BlockEntityTicker<T> ticker = state.getTicker(this.level, (BlockEntityType<T>)blockEntity.getType());
          if (ticker == null) {
-@@ -724,6 +_,19 @@
+@@ -724,15 +_,43 @@
          return new LevelChunk.BoundTickingBlockEntity<>(blockEntity, ticker);
      }
  
@@ -527,10 +527,18 @@
      private class BoundTickingBlockEntity<T extends BlockEntity> implements TickingBlockEntity {
          private final T blockEntity;
          private final BlockEntityTicker<T> ticker;
-@@ -734,6 +_,17 @@
-             this.ticker = ticker;
-         }
++        private final Class<?> gateType; // Blast - compatibility gate
+         private boolean loggedInvalidBlockState;
  
+         private BoundTickingBlockEntity(T blockEntity, BlockEntityTicker<T> ticker) {
+             this.blockEntity = blockEntity;
+             this.ticker = ticker;
+-        }
++            // Blast start - compatibility gate
++            this.gateType = blast.gate.GateOwners.of(ticker.getClass()) == blast.gate.GateOwner.PLATFORM ? blockEntity.getClass() : ticker.getClass();
++            // Blast end - compatibility gate
++        }
++
 +        // DivineMC start - Lag compensation
 +        private <T extends BlockEntity> void lagCompensation(Runnable original) {
 +            original.run();
@@ -541,11 +549,10 @@
 +            }
 +        }
 +        // DivineMC end - Lag compensation
-+
+ 
          @Override
          public void tick() {
-             if (!this.blockEntity.isRemoved() && this.blockEntity.hasLevel()) {
-@@ -741,28 +_,42 @@
+@@ -741,28 +_,45 @@
                  if (LevelChunk.this.isTicking(pos)) {
                      try {
                          ProfilerFiller profiler = Profiler.get();
@@ -554,11 +561,14 @@
                          BlockState blockState = LevelChunk.this.getBlockState(pos);
                          if (this.blockEntity.getType().isValid(blockState)) {
 -                            this.ticker.tick(LevelChunk.this.level, this.blockEntity.getBlockPos(), blockState, this.blockEntity);
++                            final boolean gate = blast.gate.CompatGate.begin(this.gateType); // Blast - compatibility gate
++                            try { // Blast - compatibility gate
 +                            // DivineMC start - Lag compensation
 +                            lagCompensation(() -> {
 +                                this.ticker.tick(LevelChunk.this.level, this.blockEntity.getBlockPos(), blockState, this.blockEntity);
 +                            });
 +                            // DivineMC end - Lag compensation
++                            } finally { blast.gate.CompatGate.end(gate); } // Blast - compatibility gate
                              this.loggedInvalidBlockState = false;
 -                        } else if (!this.loggedInvalidBlockState) {
 -                            this.loggedInvalidBlockState = true;

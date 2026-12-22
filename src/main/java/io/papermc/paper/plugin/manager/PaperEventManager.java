@@ -41,12 +41,16 @@ class PaperEventManager {
     public void callEvent(@NotNull Event event) {
         if (!YouerConfig.fakeplayer_callbukkitevent && event instanceof PlayerEvent playerEvent && playerEvent.getPlayer() instanceof CraftFakePlayer) return; // Youer
         YouerPlugin.registerListener(event); // Youer
-        if (event.isAsynchronous() && this.server.isPrimaryThread()) {
-            throw new IllegalStateException(event.getEventName() + " may only be triggered asynchronously.");
-        } else if (!event.isAsynchronous() && !this.server.isPrimaryThread() && !this.server.isStopping()) {
-            throw new IllegalStateException(event.getEventName() + " may only be triggered synchronously.");
+        // Blast start - accept events that are called on the wrong thread
+        if (!event.isAsynchronous() && !this.server.isPrimaryThread() && !this.server.isStopping()) {
+            blast.gate.AsyncEvents.call(event, () -> this.fireEvent(event));
+            return;
         }
+        this.fireEvent(event);
+    }
 
+    private void fireEvent(@NotNull Event event) {
+        // Blast end - accept events that are called on the wrong thread
         HandlerList handlers = event.getHandlers();
         RegisteredListener[] listeners = handlers.getRegisteredListeners();
 

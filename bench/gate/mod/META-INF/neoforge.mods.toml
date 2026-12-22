@@ -1,0 +1,11 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "GPL-3.0"
+
+[[mods]]
+modId = "gatemod"
+version = "1.2.0"
+displayName = "Gate Test"
+
+[[mixins]]
+config = "gatemod.mixins.json"

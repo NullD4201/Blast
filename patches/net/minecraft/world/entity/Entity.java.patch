@@ -2478,7 +2478,7 @@
          try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(this.problemPath(), LOGGER)) {
              TagValueOutput entityData = TagValueOutput.createWithContext(reporter, oldEntity.registryAccess());
              oldEntity.saveWithoutId(entityData);
-@@ -3145,8 +_,852 @@
+@@ -3145,13 +_,858 @@
          this.portalProcess = oldEntity.portalProcess;
      }
  
@@ -3263,11 +3263,7 @@
 +    // Folia end - region threading
 +
      public @Nullable Entity teleport(TeleportTransition transition) {
-+        // Folia start - region threading
-+        if (true) {
-+            throw new UnsupportedOperationException("Must use teleportAsync while in region threading");
-+        }
-+        // Folia end - region threading
++        blast.gate.CompatGate.require(this, "Must use teleportAsync while in region threading"); // Blast - compatibility gate
 +        // Paper start - Fix item duplication and teleport issues
 +        if ((!this.isAlive() || !this.valid) && (transition.newLevel() != this.level)) {
 +            LOGGER.warn("Illegal Entity Teleport {} to {}:{}", this, transition.newLevel(), transition.position(), new Throwable());
@@ -3331,6 +3327,81 @@
              ServerLevel newLevel = transition.newLevel();
              boolean otherDimension = newLevel.dimension() != serverLevel.dimension();
              if (!transition.asPassenger()) {
+                 this.stopRiding();
+             }
++            // Blast start - compatibility gate
++            if (!this.isInRegionOf(newLevel, transition)) {
++                return this.teleportToRegion(serverLevel, transition);
++            }
++            // Blast end - compatibility gate
+ 
+             return otherDimension ? this.teleportCrossDimension(serverLevel, newLevel, transition) : this.teleportSameDimension(serverLevel, transition);
+         } else {
+@@ -3159,6 +_,64 @@
+         }
+     }
+ 
++    // Blast start - compatibility gate
++    /** Whether the target of the teleport is in the region of this entity, and that region stays the current one. */
++    protected final boolean isInRegionOf(ServerLevel newLevel, TeleportTransition transition) {
++        blast.gate.CompatGate.require(this, "Must use teleportAsync while in region threading");
++        Vec3 pos = PositionMoveRotation.calculateAbsolute(PositionMoveRotation.of(this), PositionMoveRotation.of(transition), transition.relatives()).position();
++        return newLevel == this.level && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(
++            newLevel, ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkX(pos), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkZ(pos), 8
++        );
++    }
++
++    /**
++     * Moves this entity and its passengers to another region or dimension before returning, like
++     * {@link #teleportAsync(TeleportTransition, long, java.util.function.Consumer)} does later.
++     */
++    protected final @Nullable Entity teleportToRegion(ServerLevel origin, TeleportTransition transition) {
++        ServerLevel destination = transition.newLevel();
++        PositionMoveRotation move = PositionMoveRotation.calculateAbsolute(PositionMoveRotation.of(this), PositionMoveRotation.of(transition), transition.relatives());
++        Vec3 pos = move.position();
++        int chunkX = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkX(pos);
++        int chunkZ = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkZ(pos);
++
++        // load the target while the entity is still in the world
++        for (ChunkPos chunk : ChunkPos.rangeClosed(new ChunkPos(chunkX, chunkZ), 1).toList()) {
++            destination.getChunk(chunk.x(), chunk.z());
++            destination.moonrise$getChunkTaskScheduler().chunkHolderManager.addTicketAtLevel(
++                TicketType.POST_TELEPORT, chunk, ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.FULL_LOADED_TICKET_LEVEL, null
++            );
++        }
++
++        blast.gate.CompatGate.require(this, "Must use teleportAsync while in region threading");
++        for (Entity entity : this.getIndirectPassengers()) {
++            entity.getBukkitEntity(); // force bukkit entity to be created before TPing
++        }
++        this.getBukkitEntity();
++
++        EntityTreeNode tree = this.detachPassengers();
++        List<EntityTreeNode> nodes = tree.getFullTree();
++        for (EntityTreeNode node : nodes) {
++            node.root.preChangeDimension();
++        }
++        for (EntityTreeNode node : nodes) {
++            node.root = node.root.transformForAsyncTeleport(destination, pos, Float.valueOf(move.yRot()), Float.valueOf(move.xRot()), move.deltaMovement());
++        }
++
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(destination, chunkX, chunkZ, "Cannot place entity off main");
++        for (EntityTreeNode node : nodes) {
++            node.root.placeSingleSync(origin, destination, node, 0L);
++        }
++        tree.restore();
++        tree.adjustRiders(true);
++        for (EntityTreeNode node : nodes) {
++            node.root.postChangeDimension();
++        }
++        transition.postTeleportTransition().onTransition(tree.root);
++        return tree.root;
++    }
++    // Blast end - compatibility gate
++
+     private Entity teleportSameDimension(ServerLevel level, TeleportTransition transition) {
+         for (Entity passenger : this.getPassengers()) {
+             passenger.teleport(this.calculatePassengerTransition(transition, passenger));
 @@ -3196,10 +_,16 @@
              return null;
          }

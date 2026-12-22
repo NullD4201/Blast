@@ -282,7 +282,7 @@ public final class CraftServer implements Server {
     private final StructureManager structureManager;
     final DedicatedServer console;
     private final DedicatedPlayerList playerList;
-    private final Map<String, World> worlds = new LinkedHashMap<>();
+    private final Map<String, World> worlds = java.util.Collections.synchronizedMap(new LinkedHashMap<>()); // Blast - region threading
     private YamlConfiguration configuration;
     private YamlConfiguration commandsConfiguration;
     private final Yaml yaml = new Yaml(new SafeConstructor(new LoaderOptions()));
@@ -970,7 +970,7 @@ public final class CraftServer implements Server {
                 || rawSender instanceof org.bukkit.craftbukkit.command.CraftRemoteConsoleCommandSender
                 || rawSender instanceof io.papermc.paper.commands.FeedbackForwardingSender) {
             io.papermc.paper.threadedregions.RegionizedServer.ensureGlobalTickThread("Dispatching command async");
-        } else {
+        } else if (!blast.gate.CompatGate.claimGlobal()) { // Blast - compatibility gate
             // huh?
             throw new UnsupportedOperationException("Dispatching command for " + rawSender);
         }
@@ -1223,7 +1223,7 @@ public final class CraftServer implements Server {
 
     @Override
     public World createWorld(WorldCreator creator) {
-        if (true) throw new UnsupportedOperationException(); // Folia - not implemented properly yet
+        io.papermc.paper.threadedregions.RegionizedServer.ensureGlobalTickThread("Cannot create worlds off of the global region"); // Blast - compatibility gate
         Preconditions.checkState(this.console.getAllLevels().iterator().hasNext(), "Cannot create additional worlds on STARTUP");
         //Preconditions.checkState(!this.console.isIteratingOverLevels, "Cannot create a world while worlds are being ticked"); // Paper - Cat - Temp disable. We'll see how this goes.
         Preconditions.checkArgument(creator != null, "WorldCreator cannot be null");
@@ -1381,12 +1381,12 @@ public final class CraftServer implements Server {
 
     @Override
     public boolean unloadWorld(World world, boolean save) {
-        if (true) throw new UnsupportedOperationException(); // Folia - not implemented properly yet
         //Preconditions.checkState(!this.console.isIteratingOverLevels, "Cannot unload a world while worlds are being ticked"); // Paper - Cat - Temp disable. We'll see how this goes.
         if (world == null) {
             return false;
         }
 
+        io.papermc.paper.threadedregions.RegionizedServer.ensureGlobalTickThread("Cannot unload worlds off of the global region"); // Blast - compatibility gate
         ServerLevel handle = ((CraftWorld) world).getHandle();
 
         if (this.console.getLevel(handle.dimension()) == null) {
@@ -1407,17 +1407,13 @@ public final class CraftServer implements Server {
         }
 
         try {
-            if (save) {
-                handle.save(null, true, false); // Paper - Fix saving in unloadWorld
-            }
-
-            handle.getChunkSource().close(save);
-            io.papermc.paper.FeatureHooks.closeEntityManager(handle, save); // SPIGOT-6722: close entityManager // Paper - chunk system
+            blast.gate.WorldUnloader.unload(handle, save); // Blast - compatibility gate
         } catch (Exception ex) {
             this.getLogger().log(Level.SEVERE, null, ex);
         }
 
         this.worlds.remove(world.getName().toLowerCase(Locale.ROOT));
+        io.papermc.paper.threadedregions.RegionizedServer.getInstance().removeWorld(handle); // Blast - unload worlds
         this.console.removeLevel(handle);
         return true;
     }
@@ -1448,7 +1444,7 @@ public final class CraftServer implements Server {
 
     @Override
     public World getWorld(UUID uid) {
-        for (World world : this.worlds.values()) {
+        for (World world : this.getWorlds()) { // Blast - region threading
             if (world.getUID().equals(uid)) {
                 return world;
             }
@@ -2436,7 +2432,7 @@ public final class CraftServer implements Server {
 
     @Override
     public boolean isPrimaryThread() {
-        return ca.spottedleaf.moonrise.common.util.TickThread.isTickThread(); // Paper - rewrite chunk system
+        return ca.spottedleaf.moonrise.common.util.TickThread.isTickThread() || blast.gate.CompatGate.isHeld(); // Paper - rewrite chunk system // Blast - compatibility gate
     }
 
     @Override

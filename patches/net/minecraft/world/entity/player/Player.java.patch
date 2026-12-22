@@ -466,7 +466,7 @@
          }
      }
  
-@@ -811,6 +_,10 @@
+@@ -811,14 +_,28 @@
  
              return InteractionResult.PASS;
          } else {
@@ -476,8 +476,16 @@
 +            }
              ItemStack itemStack = this.getItemInHand(hand);
              ItemStack itemStackClone = itemStack.copy();
-             InteractionResult interact = entity.interact(this, hand, location);
-@@ -819,6 +_,10 @@
+-            InteractionResult interact = entity.interact(this, hand, location);
++            final boolean gate = blast.gate.CompatGate.begin(entity.getClass()); // Blast - compatibility gate
++            InteractionResult interact;
++            try {
++                interact = entity.interact(this, hand, location);
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+             if (interact.consumesAction()) {
+                 if (this.hasInfiniteMaterials() && itemStack == this.getItemInHand(hand) && itemStack.getCount() < itemStackClone.getCount()) {
                      itemStack.setCount(itemStackClone.getCount());
                  }
  

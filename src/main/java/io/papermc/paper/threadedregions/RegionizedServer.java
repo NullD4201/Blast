@@ -64,6 +64,12 @@ public final class RegionizedServer {
         this.worlds.add(world);
     }
 
+    // Blast start - unload worlds
+    public void removeWorld(final ServerLevel world) {
+        this.worlds.remove(world);
+    }
+    // Blast end - unload worlds
+
     public void init() {
         // call init event _before_ scheduling anything
         new RegionizedServerInitEvent().callEvent();
@@ -139,7 +145,7 @@ public final class RegionizedServer {
     }
 
     public static void ensureGlobalTickThread(final String reason) {
-        if (!isGlobalTickThread()) {
+        if (!isGlobalTickThread() && !blast.gate.CompatGate.claimGlobal()) { // Blast - compatibility gate
             throw new IllegalStateException(reason);
         }
     }
@@ -172,11 +178,18 @@ public final class RegionizedServer {
 
         @Override
         protected boolean tryMarkTicking() {
-            return !this.ticking.getAndSet(true);
+            // Blast start - compatibility gate
+            if (this.ticking.getAndSet(true)) {
+                return false;
+            }
+            blast.gate.CompatGate.startGlobalTick();
+            return true;
+            // Blast end - compatibility gate
         }
 
         @Override
         protected boolean markNotTicking() {
+            blast.gate.CompatGate.endGlobalTick(); // Blast - compatibility gate
             return this.ticking.getAndSet(false);
         }
 
@@ -270,6 +283,7 @@ public final class RegionizedServer {
 
         // tick worlds
         for (final ServerLevel world : this.worlds) {
+            if (!this.worlds.contains(world)) continue; // Blast - unload worlds
             net.neoforged.neoforge.event.EventHooks.fireLevelTickPre(world, haveTime); // Blast - NeoForge tick events
             this.globalTick(world, tickCount);
             net.neoforged.neoforge.event.EventHooks.fireLevelTickPost(world, haveTime); // Blast - NeoForge tick events
@@ -429,6 +443,7 @@ public final class RegionizedServer {
     private void tickTime(final ServerLevel world, final long tickCount) {
         if (world.tickTime) {
             world.serverLevelData.setGameTime(world.serverLevelData.getGameTime() + tickCount);
+            blast.gate.CommandGate.tickScheduledFunctions(world); // Blast - compatibility gate
         }
     }
 

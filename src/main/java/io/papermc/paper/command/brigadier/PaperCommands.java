@@ -173,12 +173,12 @@ public class PaperCommands implements Commands, PaperRegistrar<LifecycleEventOwn
                         return offsetSuggestionsBuilder.buildFuture();
                     })
                     .executes((stack) -> {
-                        basicCommand.execute(stack.getSource(), StringUtils.split(stack.getArgument("args", String.class), ' '));
+                        blast.gate.CommandGate.run(basicCommand, stack.getSource(), StringUtils.split(stack.getArgument("args", String.class), ' ')); // Blast - compatibility gate
                         return com.mojang.brigadier.Command.SINGLE_SUCCESS;
                     })
             )
             .executes((stack) -> {
-                basicCommand.execute(stack.getSource(), new String[0]);
+                blast.gate.CommandGate.run(basicCommand, stack.getSource(), new String[0]); // Blast - compatibility gate
                 return com.mojang.brigadier.Command.SINGLE_SUCCESS;
             });
 

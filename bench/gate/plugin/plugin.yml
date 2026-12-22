@@ -1,0 +1,8 @@
+name: GateTest
+main: gatetest.GateTest
+version: 1.0
+api-version: '1.21'
+load: POSTWORLD
+commands:
+  gatetest:
+    description: 시험 결과 출력

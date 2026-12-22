@@ -1,5 +1,72 @@
 --- a/net/minecraft/world/entity/ai/goal/WrappedGoal.java
 +++ b/net/minecraft/world/entity/ai/goal/WrappedGoal.java
+@@ -19,12 +_,22 @@
+ 
+     @Override
+     public boolean canUse() {
+-        return this.goal.canUse();
++        final boolean gate = blast.gate.CompatGate.begin(this.goal.getClass()); // Blast - compatibility gate
++        try {
++            return this.goal.canUse();
++        } finally {
++            blast.gate.CompatGate.end(gate);
++        }
+     }
+ 
+     @Override
+     public boolean canContinueToUse() {
+-        return this.goal.canContinueToUse();
++        final boolean gate = blast.gate.CompatGate.begin(this.goal.getClass()); // Blast - compatibility gate
++        try {
++            return this.goal.canContinueToUse();
++        } finally {
++            blast.gate.CompatGate.end(gate);
++        }
+     }
+ 
+     @Override
+@@ -36,7 +_,12 @@
+     public void start() {
+         if (!this.isRunning) {
+             this.isRunning = true;
+-            this.goal.start();
++            final boolean gate = blast.gate.CompatGate.begin(this.goal.getClass()); // Blast - compatibility gate
++            try {
++                this.goal.start();
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+         }
+     }
+ 
+@@ -44,7 +_,12 @@
+     public void stop() {
+         if (this.isRunning) {
+             this.isRunning = false;
+-            this.goal.stop();
++            final boolean gate = blast.gate.CompatGate.begin(this.goal.getClass()); // Blast - compatibility gate
++            try {
++                this.goal.stop();
++            } finally {
++                blast.gate.CompatGate.end(gate);
++            }
+         }
+     }
+ 
+@@ -60,7 +_,12 @@
+ 
+     @Override
+     public void tick() {
+-        this.goal.tick();
++        final boolean gate = blast.gate.CompatGate.begin(this.goal.getClass()); // Blast - compatibility gate
++        try {
++            this.goal.tick();
++        } finally {
++            blast.gate.CompatGate.end(gate);
++        }
+     }
+ 
+     @Override
 @@ -69,7 +_,7 @@
      }
  

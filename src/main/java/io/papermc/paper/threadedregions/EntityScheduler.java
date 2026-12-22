@@ -169,7 +169,7 @@ public final class EntityScheduler {
 
         final Entity handle = this.entity.getHandleRaw();
 
-        if (!TickThread.isTickThreadFor(handle)) {
+        if (!TickThread.isTickThreadFor(handle) && !(blast.gate.CompatGate.isHeld() && blast.gate.CompatGate.claim(handle))) { // Blast - compatibility gate
             return Boolean.valueOf(this.schedule(run, null, 1L));
         }
 

@@ -353,11 +353,7 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
     }
 
     protected boolean teleport0(Location location, TeleportCause cause, TeleportFlag... flags) {
-        // Folia start - region threading
-        if (true) {
-            throw new UnsupportedOperationException("Must use teleportAsync while in region threading");
-        }
-        // Folia end - region threading
+        blast.gate.CompatGate.require(this.entity, "Must use teleportAsync while in region threading"); // Blast - compatibility gate
         Entity entity = this.getHandle();
         if (!entity.isAlive() || !entity.valid) {
             return false;
