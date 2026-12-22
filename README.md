@@ -1,48 +1,116 @@
 <div align="center">
-  <h1 align="center">Youer 26.3</h1>
-  <h3 align="center">Minecraft NeoForge Hybrid server implementing the Paper/Purpur API</h3>
 
-  <p align="center">
-    <a href="https://github.com/MohistMC/Youer/stargazers">
-      <img alt="GitHub Stars" src="https://img.shields.io/github/stars/MohistMC/Youer?logo=github">
-    </a>
-    <a href="https://neoforged.net/">
-      <img alt="NeoForge" src="https://img.shields.io/badge/NeoForge-26.3.0.119-FF8B00">
-    </a>
-    <a href="https://www.azul.com/downloads/?version=java-25-lts#zulu">
-      <img alt="JDK" src="https://img.shields.io/badge/JDK-25.0.4.1+1-007396?logo=java&logoColor=white">
-    </a>
-    <a href="https://docs.gradle.org/9.8.1/release-notes.html">
-      <img alt="Gradle" src="https://img.shields.io/badge/Gradle-9.8.1-02303A?logo=gradle&logoColor=white">
-    </a>
-    <a href="https://discord.gg/mohistmc">
-      <img alt="Discord" src="https://img.shields.io/discord/311256119005937665?color=5865F2&logo=discord&logoColor=white">
-    </a>
-  </p>
+# Blast
+
+**NeoForge 모드와 Paper 플러그인을 함께 실행하는 멀티스레드 Minecraft 서버**
+
+Minecraft 26.3 · NeoForge 26.3.0.119 · Java 25
+
+**한국어** | [English](README.en.md)
+
 </div>
 
-## 🚀 Features
+> [!WARNING]
+> 개발 초기 단계입니다. 아직 배포용 jar가 없으며, 아래 기능 중 상당수는 구현 예정입니다.
+> 실제 운영 중인 서버에는 사용하지 마세요.
 
-- Hybrid server combining NeoForge mod support with Paper/Purpur API compatibility
-- Seamless plugin support from Paper/Purpur ecosystem
-- Optimized performance and stability for modded environments
+## 한눈에 보기
 
-## 📊 Progress Status
+```mermaid
+flowchart TB
+    MOD["NeoForge 모드"] --> GATE
+    PLUGIN["Paper · Bukkit · NMS 플러그인"] --> GATE
+    API["Blast API"] --> GATE
+    GATE["호환 게이트<br/>병렬 미지원 코드를 직렬화"] --> REGION
 
-✅ **Core Integration**
-- [x] NeoForge ([4dfee609d](https://github.com/neoforged/NeoForge/commit/4dfee609d))
-- [x] Paper ([d03ab77e91](https://github.com/PaperMC/Paper/commit/d03ab77e91))
-- [x] Purpur ([e48fed001](https://github.com/PurpurMC/Purpur/commit/e48fed001))
+    subgraph CORE["Blast 서버"]
+        REGION["region 스레드<br/>월드를 나누어 동시에 틱 처리"]
+        CHUNK["청크 워커<br/>가까운 청크부터 생성"]
+        SEND["청크 전송<br/>한 번 직렬화해 공유"]
+        CHUNK --> REGION --> SEND
+    end
 
-## 📚 Documentation
+    SEND --> PLAYER["플레이어"]
+```
 
-- [English Documentation](https://mohistmc.com/youer/docs)
-- [中文文档](https://www.mohistmc.cn/docs/youer)
+| 구분 | 일반적인 하이브리드 서버 | Blast의 목표 |
+|---|---|---|
+| 게임 틱 | 스레드 하나가 모든 월드를 처리 | 월드를 region으로 나누어 여러 스레드가 동시에 처리 |
+| 청크 생성 | 일부 코어만 사용 | 프로세서 수 − 1개 스레드가 가까운 청크부터 처리 |
+| 청크 전송 | 플레이어마다 직렬화 | 한 번 직렬화해 여러 플레이어가 공유 |
+| 빛 계산 | 방식 고정 | region 스레드 또는 별도 스레드 중 선택 |
+| 기존 플러그인·모드 | 메인 스레드에서 실행 | 자동으로 직렬화해 실행 |
+| 비동기 이벤트 호출 | 예외 발생 | 오류 없이 처리 |
 
-## ⚙️ Technical Stack
+## 진행 상황
 
-| Component | Source                                              | Purpose        | Status |
-|-----------|-----------------------------------------------------|----------------|--------|
-| NeoForge  | [GitHub](https://github.com/neoforged/NeoForge.git) | Mod support    | ✅     |
-| Paper     | [GitHub](https://github.com/PaperMC/Paper.git)      | Plugin support | ✅     |
-| PurPur    | [GitHub](https://github.com/PurpurMC/Purpur.git)    | Plugin support | ✅     |
+| 단계 | 내용 | 상태 |
+|:---:|---|:---:|
+| 0 | 기반 구축, 기준 성능 측정 | 진행 중 |
+| 1 | Blast 전환, 청크 생성·전송·빛 처리 개선 | 예정 |
+| 2 | region 스레딩 이식 | 예정 |
+| 3 | 호환 게이트, Mixin 제어, 비동기 이벤트 | 예정 |
+| 4 | NMS 커스텀 몹·GUI 검증, Blast API | 예정 |
+| 5 | 실사용 검증, 최적화, 배포 | 예정 |
+
+## Blast API (예정)
+
+NMS를 사용하지 않고 다음 기능을 제공합니다.
+
+| API | 기능 |
+|---|---|
+| `PlayerView` | 플레이어마다 다르게 보이는 블록, 엔티티 숨기기 |
+| `MobAI` | 몹의 목표, 두뇌, 길찾기 변경 |
+| `DamagePipeline` | 데미지 계산 단계별 값 변경 |
+| `EventCause` | 이벤트를 누가, 무엇으로 일으켰는지 확인 |
+| `blast-mixin-api` | 다른 모드의 Mixin 제어, region에 안전한 코드 작성 |
+
+## 저장소 구조
+
+```text
+Blast
+├─ patches/          Minecraft 소스에 적용하는 패치
+├─ src/main/         NeoForge · Bukkit · Paper · Blast 구현 코드
+├─ projects/         Minecraft 디컴파일과 서버 빌드 구성
+├─ youerlauncher/    서버 실행기
+├─ bench/            봇을 이용한 성능 측정 도구
+├─ buildSrc/         Gradle 빌드 로직
+└─ docs/             설계 문서와 안내서
+```
+
+## 빌드
+
+JDK 25와 Git이 필요합니다.
+
+```shell
+./gradlew setup
+./gradlew youerJar
+```
+
+Windows에서는 `./gradlew` 대신 `.\gradlew.bat`을 사용합니다.
+
+## 문서
+
+- [설계 및 구현 계획](docs/superpowers/specs/2026-12-22-blast-design.md)
+- [Mixin 호환 작업 안내서](docs/mixin-compatibility-guide.md)
+
+## 기반 프로젝트와 라이선스
+
+Blast는 [Youer](https://github.com/MohistMC/Youer) 26.3에서 파생되었으며, 다음 프로젝트의 코드를 포함하거나 참고합니다.
+
+| 프로젝트 | 역할 |
+|---|---|
+| [Youer](https://github.com/MohistMC/Youer) | NeoForge와 Paper를 통합한 기반 코드 |
+| [NeoForge](https://github.com/neoforged/NeoForge) | 모드 지원 |
+| [Paper](https://github.com/PaperMC/Paper) · [Purpur](https://github.com/PurpurMC/Purpur) | 플러그인 지원 |
+| [Folia](https://github.com/PaperMC/Folia) | region 스레딩 구조(이식 예정) |
+
+[GNU GPL v3](LICENSE.md)에 따라 배포합니다. Mojang, Microsoft 및 위 프로젝트와 제휴하거나 승인을 받은 프로젝트가 아닙니다.
+
+---
+
+<div align="center">
+
+*Developed with assistance from Claude Opus 5.6.*
+
+</div>
