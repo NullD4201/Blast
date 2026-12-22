@@ -36,7 +36,7 @@ flowchart TB
 | Area | Typical hybrid server | Goal for Blast |
 |---|---|---|
 | Game tick | One thread handles every world | Worlds are split into regions ticked by several threads |
-| Chunk generation | Uses some of the cores | Processor count − 1 threads, nearest chunks first |
+| Chunk generation | Uses some of the cores | Physical core count − 1 threads, nearest chunks first |
 | Chunk sending | Serialized for each player | Serialized once and shared between players |
 | Lighting | Fixed method | Choose between region threads and a separate thread |
 | Existing plugins and mods | Run on the main thread | Serialized automatically |
@@ -47,8 +47,8 @@ flowchart TB
 | Stage | Work | Status |
 |:---:|---|:---:|
 | 0 | Project setup, [baseline benchmarks](docs/benchmarks/2026-12-22-baseline.md) (Korean) | Done |
-| 1 | Move to Blast; chunk generation, sending and lighting | In progress |
-| 2 | Region threading port | Planned |
+| 1 | Move to Blast; chunk generation, sending and lighting ([results](docs/benchmarks/2026-12-22-stage1.md), Korean) | Done |
+| 2 | Region threading port | In progress |
 | 3 | Compatibility gate, Mixin control, off-thread events | Planned |
 | 4 | NMS custom mobs and GUIs, Blast API | Planned |
 | 5 | Real-world testing, optimization, release | Planned |

@@ -404,7 +404,7 @@ public final class BlastBench {
 
     // ------------------------------------------------------------------ 측정
 
-    record Options(String label, Path dir, Path jar, String scenario, int bots, int seconds, String cpu, String heap, int port, Path result, List<String> jvm) {
+    record Options(String label, Path dir, Path jar, String scenario, int bots, int seconds, String cpu, String heap, int port, Path result, String endCommand, List<String> jvm) {
     }
 
     static Options parse(String[] args) {
@@ -422,7 +422,7 @@ public final class BlastBench {
         return new Options(m.get("label"), Path.of(m.get("dir")).toAbsolutePath(), Path.of(m.get("jar")).toAbsolutePath(),
             m.get("scenario").toUpperCase(Locale.ROOT), Integer.parseInt(m.getOrDefault("bots", "60")),
             Integer.parseInt(m.getOrDefault("seconds", "60")), m.getOrDefault("cpu", "16"), m.getOrDefault("heap", "8G"),
-            Integer.parseInt(m.getOrDefault("port", "25599")), Path.of(m.getOrDefault("result", "results.jsonl")).toAbsolutePath(), jvm);
+            Integer.parseInt(m.getOrDefault("port", "25599")), Path.of(m.getOrDefault("result", "results.jsonl")).toAbsolutePath(), m.get("end-command"), jvm);
     }
 
     static void prepare(Options o) throws IOException {
@@ -460,6 +460,8 @@ public final class BlastBench {
         };
         long botMask = 0xFFFF0000L;
         List<String> command = new ArrayList<>(List.of(ProcessHandle.current().info().command().orElse("java"), "-Xms1G", "-Xmx" + o.heap));
+        // JVM 이 이 프로세서 제한을 반영하지 않고 32개로 인식하므로 사용할 수 있는 수를 직접 알려 준다.
+        if (serverMask != 0) command.add("-XX:ActiveProcessorCount=" + Long.bitCount(serverMask));
         command.addAll(o.jvm);
         command.addAll(List.of("-jar", o.jar.toString(), "nogui"));
         ProcessBuilder builder = new ProcessBuilder(command).directory(o.dir.toFile()).redirectErrorStream(true);
@@ -534,7 +536,7 @@ public final class BlastBench {
         long t0 = System.nanoTime();
         int expectedTeleports = 0;
         switch (o.scenario) {
-            case "I" -> { }
+            case "I", "M" -> { }
             case "R" -> { // 한곳에서 출발해 사방으로 초당 20블록씩 퍼진다.
                 for (Bot b : bots) {
                     double a = 2 * Math.PI * b.index / o.bots;
@@ -550,9 +552,10 @@ public final class BlastBench {
                     b.velX = 5.6;
                 }
             }
-            default -> throw new IllegalArgumentException("시나리오는 I, R, L 중 하나입니다");
+            default -> throw new IllegalArgumentException("시나리오는 I, R, L, M 중 하나입니다");
         }
         for (int s = 0; s < o.seconds && server.isAlive(); s++) {
+            if (o.scenario.equals("M")) mutate(console, bots, s);
             Thread.sleep(1000);
             bots.forEach(Bot::sample);
         }
@@ -603,11 +606,31 @@ public final class BlastBench {
             b.close();
         }
         if (alive) {
+            if (o.endCommand != null) console.write((o.endCommand + "\n").getBytes(StandardCharsets.UTF_8)); // 결과는 서버 로그에 남는다
             console.write("stop\n".getBytes(StandardCharsets.UTF_8));
             console.flush();
             if (!server.waitFor(60, TimeUnit.SECONDS)) server.destroyForcibly().waitFor();
         }
         System.exit(0);
+    }
+
+    /** 스폰 주변을 바꾸면서 봇 절반을 번갈아 내보냈다가 불러들여, 바뀐 청크를 다시 받게 한다. */
+    static void mutate(OutputStream console, List<Bot> bots, int second) throws IOException {
+        var random = new java.util.Random(second);
+        String[] blocks = {"glowstone", "stone", "air", "chest", "water", "oak_sign", "light[level=9]", "tinted_glass"};
+        String[] biomes = {"desert", "jungle", "plains", "snowy_plains"};
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 40; i++) {
+            int x = random.nextInt(160) - 80, y = random.nextInt(200) - 40, z = random.nextInt(160) - 80;
+            text.append(String.format("fill %d %d %d %d %d %d %s%n", x, y, z, x + random.nextInt(4), y + random.nextInt(4), z + random.nextInt(4), blocks[random.nextInt(blocks.length)]));
+            if (i % 8 == 0) text.append(String.format("fillbiome %d %d %d %d %d %d %s%n", x, y, z, x + 8, y + 8, z + 8, biomes[random.nextInt(biomes.length)]));
+        }
+        console.write(text.toString().getBytes(StandardCharsets.UTF_8));
+        if (second % 3 == 0) {
+            int away = second / 3 % 2;
+            for (Bot b : bots) teleport(console, b, b.index % 2 == away ? 1000 : b.index % 16 - 8, 0);
+        }
+        console.flush();
     }
 
     static void teleport(OutputStream console, Bot bot, double x, double z) throws IOException {

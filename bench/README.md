@@ -24,6 +24,7 @@
 | I | 봇이 스폰 위 200블록 높이에 정지 |
 | R | 스폰에서 출발해 사방으로 초당 20블록씩 이동 |
 | L | 3,000블록 간격의 새 지역으로 순간이동한 뒤 초당 5.6블록씩 이동 |
+| M | 스폰 주변의 블록과 생물 군계를 계속 변경하면서 봇 절반씩 번갈아 이동 |
 
 I와 R은 접속 후 15초를 기다린 뒤 측정하고, L은 순간이동 시점부터 측정합니다.
 
@@ -42,3 +43,20 @@ I와 R은 접속 후 15초를 기다린 뒤 측정하고, L은 순간이동 시�
 
 `-Cpu 4`는 물리 코어 4개, `-Cpu 16`은 첫 번째 CCD의 논리 프로세서 16개를 서버에 배정합니다.
 봇은 두 번째 CCD에서 실행합니다. 이 배정은 Ryzen 9 9950X3D 기준이므로, 다른 CPU에서는 `BlastBench.java`의 마스크를 수정해야 합니다.
+
+## 공유 패킷 검증
+
+서버에 `-Dblast.verifyChunkPackets=true`를 지정하면, 재사용하는 청크 패킷을 매번 새로 만든 패킷과 바이트 단위로 비교합니다.
+`BlastBench`를 `--scenario=M --jvm=-Dblast.verifyChunkPackets=true "--end-command=blast chunks"`로 실행하면 서버 로그 끝에 `mismatched=` 값이 기록됩니다.
+
+## 월드 생성 시험
+
+`WorldGenTest.java`는 플레이어 없이 청크를 강제로 생성해 속도를 재고, 저장된 두 월드를 비교합니다. `<클래스패스>`는 `run/vanilla` 아래의 jar 전체입니다.
+
+```powershell
+java -cp <클래스패스> bench/WorldGenTest.java gen blast run/gen/blast run/jars/blast.jar 32
+java -cp <클래스패스> bench/WorldGenTest.java compare run/gen/vanilla run/gen/blast
+```
+
+`32`는 청크 반지름이며 오버월드 4,096청크를 생성합니다. 바닐라도 장식(나무, 광물 등)은 생성 순서에 따라 결과가 달라지므로,
+지형을 정확히 비교하려면 `gen` 명령 끝에 `-DMC_DEBUG_ENABLED=true -DMC_DEBUG_DISABLE_FEATURES=true`를 추가합니다.
