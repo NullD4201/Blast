@@ -108,6 +108,10 @@ public final class ChunkTaskScheduler {
 
     public final ServerLevel world;
     public final AreaDependentQueue radiusAwareScheduler;
+    // Blast start
+    public final blast.chunk.LightExecutor lightExecutor;
+    public final blast.chunk.NearestPlayers nearestPlayers = new blast.chunk.NearestPlayers();
+    // Blast end
     public final BalancedPrioritisedThreadPool.OrderedStreamGroup.Queue parallelGenExecutor;
     public final BalancedPrioritisedThreadPool.OrderedStreamGroup.Queue loadExecutor;
     public final BalancedPrioritisedThreadPool.OrderedStreamGroup.Queue ioExecutor;
@@ -276,7 +280,8 @@ public final class ChunkTaskScheduler {
 
         this.parallelGenExecutor = MoonriseCommon.SERVER_GROUP.createExecutor();
         this.loadExecutor = MoonriseCommon.SERVER_GROUP.createExecutor();
-        this.radiusAwareScheduler = new AreaDependentQueue(this.parallelGenExecutor, 4); // 4 -> 16x16 grid
+        this.lightExecutor = new blast.chunk.LightExecutor(this.parallelGenExecutor); // Blast - configurable light thread
+        this.radiusAwareScheduler = new AreaDependentQueue(this.lightExecutor, 4); // 4 -> 16x16 grid // Blast - configurable light thread
         this.ioExecutor = MoonriseCommon.SERVER_IO_GROUP.createExecutor();
         // we need a separate executor here so that on shutdown we can continue to process I/O tasks
         this.compressionExecutor = MoonriseCommon.SERVER_GROUP.createExecutor();
@@ -326,7 +331,7 @@ public final class ChunkTaskScheduler {
 
     public boolean executeMainThreadTask() {
         TickThread.ensureTickThread("Cannot execute main thread task off-main");
-        return this.mainThreadExecutor.executeTask();
+        return this.lightExecutor.executeOnTickThread() | this.mainThreadExecutor.executeTask(); // Blast - configurable light thread
     }
 
     // run only tasks queued before this function was invoked

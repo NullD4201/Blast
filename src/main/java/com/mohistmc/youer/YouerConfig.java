@@ -36,24 +36,17 @@ import org.bukkit.configuration.file.YamlConfiguration;
 public class YouerConfig {
 
     private static final List<String> HEADER = Arrays.asList("""
-        This is the main configuration file for Youer.
+        This is the main configuration file for Blast.
         As you can see, there's tons to configure. Some options may impact gameplay, so use
         with caution, and make sure you know what each option does before configuring.
-        For a reference for any variable inside this file, check out the Youer wiki at
-        - [English Documentation](https://mohistmc.com/youer/docs)
-        - [中文文档](https://www.mohistmc.cn/docs/youer)
-        
-        If you need help with the configuration or have any questions related to Spigot,
-        join us at the Discord or drop by our forums and leave a post.
-        
-        Discord: https://discord.gg/mohistmc
-        Forums: https://mohistmc.com/
-        Forums (中文): https://www.mohistmc.cn/
-        
+
+        Documentation: https://github.com/NullD4201/Blast
+        Issues: https://github.com/NullD4201/Blast/issues
+
         """.split("\\n"));
     /*========================================================================*/
     public static YamlConfiguration config;
-    public static File youeryml = new File("youer-config", "youer.yml");
+    public static File youeryml = new File("blast-config", "blast.yml");
     public static YamlConfiguration yml = YamlConfiguration.loadConfiguration(youeryml);
     public static boolean show_logo;
     public static String youer_lang;
@@ -140,7 +133,7 @@ public class YouerConfig {
             }
             config.load(CONFIG_FILE);
         } catch (IOException | InvalidConfigurationException ex) {
-            Bukkit.getLogger().log(Level.SEVERE, "Could not load youer.yml, please correct your syntax errors", ex);
+            Bukkit.getLogger().log(Level.SEVERE, "Could not load blast.yml, please correct your syntax errors", ex);
             Throwables.throwIfUnchecked(ex);
         }
 
@@ -163,7 +156,7 @@ public class YouerConfig {
         config.options().copyDefaults(true);
 
         commands = new HashMap<>();
-        commands.put("youer", new YouerCommand("youer"));
+        commands.put("blast", new YouerCommand("blast"));
         commands.put("dump", new DumpCommand("dump"));
         commands.put("items", new ItemsCommand("items"));
         commands.put("permission", new PermissionCommand("permission"));
@@ -181,7 +174,7 @@ public class YouerConfig {
             Class.forName("org.sqlite.JDBC");
             Class.forName("com.mysql.cj.jdbc.Driver");
         } catch (Throwable t) {
-            throw new RuntimeException("Error initializing Youer", t);
+            throw new RuntimeException("Error initializing Blast", t);
         }
     }
 
@@ -191,7 +184,7 @@ public class YouerConfig {
 
     public static void registerCommands() {
         for (Map.Entry<String, Command> entry : commands.entrySet()) {
-            MinecraftServer.getServer().server.getCommandMap().register(entry.getKey(), "Youer", entry.getValue());
+            MinecraftServer.getServer().server.getCommandMap().register(entry.getKey(), "Blast", entry.getValue());
         }
     }
 
@@ -248,12 +241,12 @@ public class YouerConfig {
     }
 
     public static String youer_lang() {
-        return yml.getString("youer.lang", Locale.getDefault().toString());
+        return yml.getString("blast.lang", Locale.getDefault().toString());
     }
 
     private static void youer() {
-        show_logo = getBoolean("youer.show_logo", true);
-        youer_lang = getString("youer.lang", Locale.getDefault().toString());
+        show_logo = getBoolean("blast.show_logo", true);
+        youer_lang = getString("blast.lang", Locale.getDefault().toString());
         maximumRepairCost = getInt("anvilfix.maximumrepaircost", 40);
         enchantment_fix = getBoolean("anvilfix.enchantment_fix", false);
         max_enchantment_level = getInt("anvilfix.max_enchantment_level", 32767);
@@ -264,9 +257,9 @@ public class YouerConfig {
         keepinventory_global = getBoolean("keepinventory.global.enable", false);
         keepinventory_permission_enable = getBoolean("keepinventory.permission.enable", false);
         keepinventory_inventory = getBoolean("keepinventory.global.inventory", true);
-        keepinventory_inventory_permission = getString("keepinventory.permission.inventory", "youer.keepinventory.inventory");
+        keepinventory_inventory_permission = getString("keepinventory.permission.inventory", "blast.keepinventory.inventory");
         keepinventory_exp = getBoolean("keepinventory.global.exp", true);
-        keepinventory_exp_permission = getString("keepinventory.permission.exp", "youer.keepinventory.exp");
+        keepinventory_exp_permission = getString("keepinventory.permission.exp", "blast.keepinventory.exp");
         server_thread = getInt("threadpriority.server_thread", 5);
 
         clear_item = getBoolean("entity.clear.item.enable", false);
@@ -331,10 +324,11 @@ public class YouerConfig {
 
         getBoolean("keepinventory.world.inventory", false);
         getBoolean("keepinventory.world.exp", false);
+        blast.BlastConfig.read(config);
     }
 
     public static boolean isCN() {
-        return yml.getString("youer.lang", Locale.getDefault().toString()).contains("CN");
+        return yml.getString("blast.lang", Locale.getDefault().toString()).contains("CN");
     }
 
     public static int getThreadPriority() {

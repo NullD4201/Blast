@@ -51,7 +51,7 @@ public class DumpCommand extends Command {
         super(name);
         this.description = I18n.as("dumpcmd.description");
         this.usageMessage = "/dump [potions|enchants|cbcmds|modscmds|entitytypes|biomes|pattern|worldgen|worldtype|material|channels|advancements]";
-        this.setPermission("youer.command.dump");
+        this.setPermission("blast.command.dump");
     }
 
     @Override

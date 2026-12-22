@@ -1,10 +1,9 @@
 --- a/net/minecraft/server/dedicated/DedicatedServer.java
 +++ b/net/minecraft/server/dedicated/DedicatedServer.java
-@@ -3,6 +_,8 @@
+@@ -3,6 +_,7 @@
  import com.google.common.collect.ImmutableMap;
  import com.google.common.collect.Lists;
  import com.google.common.collect.ImmutableMap.Builder;
-+import com.mohistmc.youer.Metrics;
 +import com.mohistmc.youer.YouerConfig;
  import com.mojang.datafixers.DataFixer;
  import com.mojang.logging.LogUtils;
@@ -147,7 +146,7 @@
          LOGGER.info("Loading properties");
          DedicatedServerProperties properties = this.settings.getProperties();
          if (this.isSingleplayer()) {
-@@ -197,57 +_,155 @@
+@@ -197,57 +_,154 @@
              this.setLocalIp(properties.serverIp);
          }
  
@@ -179,7 +178,6 @@
 +        org.spigotmc.WatchdogThread.doStart(org.spigotmc.SpigotConfig.timeoutTime, org.spigotmc.SpigotConfig.restartOnCrash); // Paper - start watchdog thread
 +        consoleThread.start(); // Paper - Enhance console tab completions for brigadier commands; start console thread after MinecraftServer.console & PaperConfig are initialized
 +        io.papermc.paper.command.PaperCommands.registerCommands(this); // Paper - setup /paper command
-+        com.destroystokyo.paper.Metrics.PaperMetrics.startMetrics(); // Paper - start metrics
 +        com.destroystokyo.paper.VersionHistoryManager.INSTANCE.getClass(); // Paper - load version history now
 +
 +        // this.worldData.setGameType(properties.gameMode.get()); // CraftBukkit - moved to world loading
@@ -256,7 +254,7 @@
 +        // Purpur end - UPnP Port Forwarding
 +
 +        // CraftBukkit start
-+        YouerConfig.init((java.io.File) options.valueOf("youer-settings"));
++        YouerConfig.init((java.io.File) options.valueOf("blast-settings"));
 +        YouerConfig.registerCommands();
 +        server.loadPlugins();
 +        server.enablePlugins(org.bukkit.plugin.PluginLoadOrder.STARTUP);
@@ -327,7 +325,7 @@
              Thread watchdog = new Thread(new ServerWatchdog(this), "Server Watchdog");
              watchdog.setUncaughtExceptionHandler(new DefaultUncaughtExceptionHandlerWithName(LOGGER));
              watchdog.setDaemon(true);
-@@ -272,10 +_,25 @@
+@@ -272,10 +_,24 @@
              LOGGER.info("JMX monitoring enabled");
          }
  
@@ -340,7 +338,6 @@
 +            this.dediLanPinger = new net.neoforged.neoforge.server.dedicated.DedicatedLanServerPinger(this.getMotd(), String.valueOf(this.getServerPort()));
 +            this.dediLanPinger.start();
 +        }
-+        Metrics.MohistMetrics.startMetrics();
 +        net.neoforged.neoforge.server.ServerLifecycleHooks.handleServerStarting(this);
          return true;
      }

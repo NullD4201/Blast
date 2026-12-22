@@ -61,6 +61,40 @@
              this.blockEntitiesData.add(ClientboundLevelChunkPacketData.BlockEntityInfo.create(entry.getValue()));
          }
      }
+@@ -64,6 +_,33 @@
+         this.blockEntitiesData = blockEntitiesData;
+     }
+ 
++    // Blast start - share chunk packets
++    public blast.chunk.@Nullable SharedCompression blast$sharedCompression;
++
++    /** Whether the heightmaps and block entities still equal those of the chunk. Blocks and biomes are not checked. */
++    public boolean blast$matches(final LevelChunk chunk) {
++        int count = 0;
++        for (final Entry<Heightmap.Types, Heightmap> entry : chunk.getHeightmaps()) {
++            if (entry.getKey().sendToClient()) {
++                ++count;
++                if (!java.util.Arrays.equals(this.heightmaps.get(entry.getKey()), entry.getValue().getRawData())) {
++                    return false;
++                }
++            }
++        }
++        if (count != this.heightmaps.size() || chunk.getBlockEntities().size() != this.blockEntitiesData.size()) {
++            return false;
++        }
++        int index = 0;
++        for (final BlockEntity blockEntity : chunk.getBlockEntities().values()) {
++            if (!this.blockEntitiesData.get(index++).equals(ClientboundLevelChunkPacketData.BlockEntityInfo.create(blockEntity))) {
++                return false;
++            }
++        }
++        return true;
++    }
++    // Blast end - share chunk packets
++
+     private static int calculateChunkSize(LevelChunk chunk) {
+         int total = 0;
+ 
 @@ -80,9 +_,17 @@
          return buffer;
      }

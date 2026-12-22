@@ -56,6 +56,11 @@ public abstract class ChunkProgressionTask {
 
     public abstract void raisePriority(final Priority priority);
 
+    // Blast start - generate chunks nearest to players first
+    /** Recalculates the order among tasks of the same priority after a player moved. May be called from any thread. */
+    public void updateOrder() {}
+    // Blast end - generate chunks nearest to players first
+
     public final void onComplete(final BiConsumer<ChunkAccess, Throwable> onComplete) {
         if (!this.waiters.add(onComplete)) {
             try {

@@ -19,7 +19,7 @@ public class VanishCommand extends BukkitCommand {
         super(name);
         this.description = "Invisibility yourself";
         this.usageMessage = "/vanish";
-        this.setPermission("youer.command.vanish");
+        this.setPermission("blast.command.vanish");
     }
 
     @Override

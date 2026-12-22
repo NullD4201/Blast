@@ -14,7 +14,7 @@ import org.jetbrains.annotations.NotNull;
  * {@code @date} 2026/07/01
  * <p>
  * Manages database connections for all feature modules.
- * - SQLite: single shared file youer-config/database/youer.db, each module uses its own table
+ * - SQLite: single shared file blast-config/database/blast.db, each module uses its own table
  * - MySQL: shared connection, differentiated by table names
  */
 public class DatabaseManager {
@@ -30,7 +30,7 @@ public class DatabaseManager {
     public static void init() {
         if (initialized) return;
         initialized = true;
-        LOGGER.info("[Youer-DB] DatabaseManager initialized.");
+        LOGGER.info("[Blast-DB] DatabaseManager initialized.");
     }
 
     /**
@@ -49,7 +49,7 @@ public class DatabaseManager {
     }
 
     /**
-     * Get the shared SQLite connection (single youer.db for all modules).
+     * Get the shared SQLite connection (single blast.db for all modules).
      */
     @NotNull
     static synchronized Connection getSqliteConnection() {
@@ -68,7 +68,7 @@ public class DatabaseManager {
             if (!dbDir.exists()) {
                 dbDir.mkdirs();
             }
-            String dbPath = DatabaseConfig.DB_DIR + File.separator + "youer.db";
+            String dbPath = DatabaseConfig.DB_DIR + File.separator + "blast.db";
             sqliteConnection = DriverManager.getConnection("jdbc:sqlite:" + dbPath);
 
             try (Statement stmt = sqliteConnection.createStatement()) {
@@ -78,10 +78,10 @@ public class DatabaseManager {
                 stmt.execute("PRAGMA wal_autocheckpoint=100");
             }
 
-            LOGGER.info("[Youer-DB] SQLite connection opened: " + dbPath);
+            LOGGER.info("[Blast-DB] SQLite connection opened: " + dbPath);
             return sqliteConnection;
         } catch (SQLException e) {
-            throw new RuntimeException("[Youer-DB] Failed to open SQLite connection", e);
+            throw new RuntimeException("[Blast-DB] Failed to open SQLite connection", e);
         }
     }
 
@@ -104,10 +104,10 @@ public class DatabaseManager {
                 DatabaseConfig.getMysqlUsername(),
                 DatabaseConfig.getMysqlPassword()
             );
-            LOGGER.info("[Youer-DB] MySQL connection opened: " + url);
+            LOGGER.info("[Blast-DB] MySQL connection opened: " + url);
             return mysqlConnection;
         } catch (SQLException e) {
-            throw new RuntimeException("[Youer-DB] Failed to open MySQL connection: " +
+            throw new RuntimeException("[Blast-DB] Failed to open MySQL connection: " +
                 DatabaseConfig.getMysqlUrl(), e);
         }
     }
@@ -123,10 +123,10 @@ public class DatabaseManager {
                         stmt.execute("PRAGMA wal_checkpoint(TRUNCATE)");
                     }
                     sqliteConnection.close();
-                    LOGGER.info("[Youer-DB] SQLite connection closed.");
+                    LOGGER.info("[Blast-DB] SQLite connection closed.");
                 }
             } catch (SQLException e) {
-                LOGGER.warn("[Youer-DB] Error closing SQLite connection: " + e.getMessage());
+                LOGGER.warn("[Blast-DB] Error closing SQLite connection: " + e.getMessage());
             }
             sqliteConnection = null;
         }
@@ -135,10 +135,10 @@ public class DatabaseManager {
             try {
                 if (!mysqlConnection.isClosed()) {
                     mysqlConnection.close();
-                    LOGGER.info("[Youer-DB] MySQL connection closed.");
+                    LOGGER.info("[Blast-DB] MySQL connection closed.");
                 }
             } catch (SQLException e) {
-                LOGGER.warn("[Youer-DB] Error closing MySQL connection: " + e.getMessage());
+                LOGGER.warn("[Blast-DB] Error closing MySQL connection: " + e.getMessage());
             }
             mysqlConnection = null;
         }

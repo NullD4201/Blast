@@ -13,7 +13,7 @@ public class BackCommands extends Command {
     public BackCommands(String name) {
         super(name);
         this.usageMessage = "/back";
-        this.setPermission("youer.command.back");
+        this.setPermission("blast.command.back");
     }
 
     public static void hookTeleport(PlayerTeleportEvent event) {

@@ -568,8 +568,11 @@
                  profiler.push("tickingChunks");
                  this.tickChunks(profiler);
                  profiler.pop();
-@@ -350,7 +_,7 @@
+@@ -348,9 +_,10 @@
+ 
+     private void broadcastChangedChunks(ProfilerFiller profiler) {
          profiler.push("broadcast");
++        while (((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getChunkTaskScheduler().lightExecutor.executeOnTickThread()); // Blast - configurable light thread
  
          for (ChunkHolder chunkHolder : this.chunkHoldersToBroadcast) {
 -            LevelChunk chunk = chunkHolder.getTickingChunk();

@@ -41,16 +41,16 @@ public class YouerCommand extends Command {
         "windows", "mods", "playermods", "reload",
         "channels_incom", "channels_outgo", "speed", "printthreadcost",
         "packetstats", "heal", "help", "cleardropitem", "memoryfix", "showp",
-        "backupworld", "migratedb"
+        "backupworld", "migratedb", "chunks"
     };
 
     private final List<String> params = Arrays.asList(COMMAND_LIST);
 
     public YouerCommand(String name) {
         super(name);
-        this.description = "Youer related commands";
-        this.usageMessage = "/youer [" + String.join("|", COMMAND_LIST) + "]";
-        this.setPermission("youer.command.youer");
+        this.description = "Blast related commands";
+        this.usageMessage = "/blast [" + String.join("|", COMMAND_LIST) + "]";
+        this.setPermission("blast.command.blast");
     }
 
     public static String getJVMUpTime() {
@@ -141,6 +141,7 @@ public class YouerCommand extends Command {
         }
 
         switch (args[0].toLowerCase(Locale.ENGLISH)) {
+            case "chunks" -> sender.sendMessage("Chunk packets: " + blast.chunk.ChunkPacketCache.stats());
             case "mods" -> {
                 // Not recommended for use in games, only test output
                 sender.sendMessage(I18n.as("youercmd.insidemods", ServerAPI.modlists_Inside.size(), ServerAPI.modlists_Inside));
@@ -163,7 +164,7 @@ public class YouerCommand extends Command {
             }
             case "reload" -> {
                 MinecraftServer console = MinecraftServer.getServer();
-                YouerConfig.init((File) console.options.valueOf("youer-settings"));
+                YouerConfig.init((File) console.options.valueOf("blast-settings"));
                 for (ServerLevel world : console.getAllLevels()) {
                     world.spigotConfig.init(); // TODO
                 }

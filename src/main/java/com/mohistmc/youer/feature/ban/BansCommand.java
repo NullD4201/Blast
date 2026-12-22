@@ -40,7 +40,7 @@ public class BansCommand extends Command {
         super(name);
         this.description = I18n.as("banscmd.description");
         this.usageMessage = "/bans [add|show|setmessage] [item|item-moshou|entity|enchantment|recipe|block|world]";
-        this.setPermission("youer.command.bans");
+        this.setPermission("blast.command.bans");
     }
 
     @Override

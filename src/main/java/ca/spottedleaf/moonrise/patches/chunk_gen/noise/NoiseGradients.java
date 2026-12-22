@@ -7,7 +7,8 @@ public final class NoiseGradients {
 
     public static final boolean DEBUG_NOISE = false;
 
-    public static final boolean USE_FMA = FMA.isFMASupported();
+    // Blast - FMA rounds differently, so terrain would differ from vanilla and between CPUs
+    public static final boolean USE_FMA = Boolean.getBoolean("blast.fmaNoise") && FMA.isFMASupported();
 
     public static final int PERM_SHIFT = 8;
     public static final int PERM_SIZE = 1 << PERM_SHIFT;

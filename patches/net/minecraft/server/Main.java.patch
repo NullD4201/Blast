@@ -133,10 +133,10 @@
 +        // Purpur end - Purpur config files
 +
 +        // Youer Start
-+        parser.acceptsAll(Arrays.asList("Y", "youer-settings"), "File for youer settings")
++        parser.acceptsAll(Arrays.asList("Y", "blast-settings"), "File for blast settings")
 +                .withRequiredArg()
 +                .ofType(File.class)
-+                .defaultsTo(new File("youer-config","youer.yml"))
++                .defaultsTo(new File("blast-config","blast.yml"))
 +                .describedAs("Yml file");
 +        // Youer End
 +
@@ -241,11 +241,11 @@
 +            }
 +            // Paper end - Detect headless JRE
 +
-+            File configYmenu = new File("youer-config/menu", "example.yml");
++            File configYmenu = new File("blast-config/menu", "example.yml");
 +            if (!configYmenu.exists()) {
 +                org.bukkit.configuration.file.YamlConfiguration configurationYmenu = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(configYmenu);
 +                configurationYmenu.options().copyDefaults(true);
-+                configurationYmenu.setDefaults(org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(new java.io.InputStreamReader(Main.class.getClassLoader().getResourceAsStream("youer-config/menu/example.yml"), com.google.common.base.Charsets.UTF_8)));
++                configurationYmenu.setDefaults(org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(new java.io.InputStreamReader(Main.class.getClassLoader().getResourceAsStream("blast-config/menu/example.yml"), com.google.common.base.Charsets.UTF_8)));
 +                configurationYmenu.save(configYmenu);
 +            }
 +

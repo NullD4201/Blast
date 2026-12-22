@@ -50,7 +50,7 @@ public class WarpsDatabaseStorage {
             }
             stmt.executeUpdate(ddl);
         } catch (SQLException e) {
-            throw new RuntimeException("[Youer-DB] Failed to init warps table", e);
+            throw new RuntimeException("[Blast-DB] Failed to init warps table", e);
         }
     }
 
@@ -67,7 +67,7 @@ public class WarpsDatabaseStorage {
             ps.setFloat(7, loc.getYaw());
             ps.executeUpdate();
         } catch (SQLException e) {
-            LOGGER.warn("[Youer-DB] Failed to set warp '{}': {}", name, e.getMessage());
+            LOGGER.warn("[Blast-DB] Failed to set warp '{}': {}", name, e.getMessage());
         }
     }
 
@@ -86,7 +86,7 @@ public class WarpsDatabaseStorage {
                 }
             }
         } catch (SQLException e) {
-            LOGGER.warn("[Youer-DB] Failed to get warp '{}': {}", name, e.getMessage());
+            LOGGER.warn("[Blast-DB] Failed to get warp '{}': {}", name, e.getMessage());
         }
         return null;
     }
@@ -98,7 +98,7 @@ public class WarpsDatabaseStorage {
             ps.setString(1, name);
             ps.executeUpdate();
         } catch (SQLException e) {
-            LOGGER.warn("[Youer-DB] Failed to remove warp '{}': {}", name, e.getMessage());
+            LOGGER.warn("[Blast-DB] Failed to remove warp '{}': {}", name, e.getMessage());
         }
     }
 
@@ -122,7 +122,7 @@ public class WarpsDatabaseStorage {
              ResultSet rs = stmt.executeQuery("SELECT name FROM " + tableName)) {
             while (rs.next()) names.add(rs.getString("name"));
         } catch (SQLException e) {
-            LOGGER.warn("[Youer-DB] Failed to get warp names: {}", e.getMessage());
+            LOGGER.warn("[Blast-DB] Failed to get warp names: {}", e.getMessage());
         }
         return names;
     }

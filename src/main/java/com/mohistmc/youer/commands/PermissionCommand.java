@@ -24,7 +24,7 @@ public class PermissionCommand extends Command {
         super(name);
         this.description = I18n.as("permissioncmd.description");
         this.usageMessage = "/permission <check>";
-        this.setPermission("youer.command.permission");
+        this.setPermission("blast.command.permission");
     }
 
     @Override

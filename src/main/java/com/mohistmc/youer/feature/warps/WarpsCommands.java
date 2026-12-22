@@ -41,7 +41,7 @@ public class WarpsCommands extends Command {
             if (args.length == 2) {
                 switch (args[0].toLowerCase(Locale.ENGLISH)) {
                     case "set" -> {
-                        if (!sender.hasPermission("youer.command.warps.set")) {
+                        if (!sender.hasPermission("blast.command.warps.set")) {
                             sender.sendMessage(I18n.as("command.permission.denied"));
                             return false;
                         }
@@ -51,7 +51,7 @@ public class WarpsCommands extends Command {
                         return true;
                     }
                     case "del" -> {
-                        if (!sender.hasPermission("youer.command.warps.del")) {
+                        if (!sender.hasPermission("blast.command.warps.del")) {
                             sender.sendMessage(I18n.as("command.permission.denied"));
                             return false;
                         }
@@ -66,7 +66,7 @@ public class WarpsCommands extends Command {
                         }
                     }
                     case "tp" -> {
-                        if (!sender.hasPermission("youer.command.warps.tp")) {
+                        if (!sender.hasPermission("blast.command.warps.tp")) {
                             sender.sendMessage(I18n.as("command.permission.denied"));
                             return false;
                         }
@@ -82,7 +82,7 @@ public class WarpsCommands extends Command {
                 }
             }
             if (args.length == 1 && args[0].equalsIgnoreCase("gui")) {
-                if (!sender.hasPermission("youer.command.warps.gui")) {
+                if (!sender.hasPermission("blast.command.warps.gui")) {
                     sender.sendMessage(I18n.as("command.permission.denied"));
                     return false;
                 }
@@ -103,7 +103,7 @@ public class WarpsCommands extends Command {
             }
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("tp")) {
-            if (!sender.hasPermission("youer.command.warps.tpothers")) {
+            if (!sender.hasPermission("blast.command.warps.tpothers")) {
                 sender.sendMessage(I18n.as("command.permission.denied"));
                 return false;
             }
@@ -132,11 +132,11 @@ public class WarpsCommands extends Command {
         if (args.length == 1) {
             for (String param : params) {
                 String permissionNode = switch (param) {
-                    case "set" -> "youer.command.warps.set";
-                    case "del" -> "youer.command.warps.del";
-                    case "tp" -> "youer.command.warps.tp";
-                    case "gui" -> "youer.command.warps.gui";
-                    default -> "youer.command.warps";
+                    case "set" -> "blast.command.warps.set";
+                    case "del" -> "blast.command.warps.del";
+                    case "tp" -> "blast.command.warps.tp";
+                    case "gui" -> "blast.command.warps.gui";
+                    default -> "blast.command.warps";
                 };
 
                 if (sender.hasPermission(permissionNode) && param.toLowerCase().startsWith(args[0].toLowerCase())) {
@@ -146,8 +146,8 @@ public class WarpsCommands extends Command {
         } else if (args.length == 2) {
             String subCommand = args[0].toLowerCase();
 
-            if ((subCommand.equals("del") && sender.hasPermission("youer.command.warps.del")) ||
-                (subCommand.equals("tp") && sender.hasPermission("youer.command.warps.tp"))) {
+            if ((subCommand.equals("del") && sender.hasPermission("blast.command.warps.del")) ||
+                (subCommand.equals("tp") && sender.hasPermission("blast.command.warps.tp"))) {
 
                 for (String warpName : WarpsConfig.INSTANCE.getAllWarpNames()) {
                     if (warpName.toLowerCase().startsWith(args[1].toLowerCase())) {

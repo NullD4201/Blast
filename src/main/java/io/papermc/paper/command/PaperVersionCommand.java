@@ -125,7 +125,7 @@ public class PaperVersionCommand {
         final CommandSender sender = context.getSource().getSender();
         // Youer start - report the loader and upstream builds instead of querying the update service
         sender.sendMessage(Component.text(Bukkit.getVersionMessage(), NamedTextColor.WHITE));
-        sender.sendMessage("Youer: " + YouerVersion.getVersion());
+        sender.sendMessage("Blast: " + YouerVersion.getVersion());
         sender.sendMessage("NeoForge: " + NeoForgeVersion.getVersion());
         sender.sendMessage("Paper: " + YouerVersion.getPaperVersion());
         sender.sendMessage("Purpur: " + YouerVersion.getPurpurVersion());

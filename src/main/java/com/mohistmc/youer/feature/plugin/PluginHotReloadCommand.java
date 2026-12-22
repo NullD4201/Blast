@@ -20,7 +20,7 @@ public class PluginHotReloadCommand extends Command {
         super(name);
         this.description = I18n.as("plugin.description");
         this.usageMessage = "/" + name + " reload <plugin> [newJar] | load <jarPath> | unload <plugin> | list";
-        this.setPermission("youer.command.plugin");
+        this.setPermission("blast.command.plugin");
     }
 
     private static File resolveJar(String path) {

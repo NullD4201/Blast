@@ -14,7 +14,7 @@ public class HideAllCommand extends BukkitCommand {
         super(name);
         this.description = I18n.as("hideall.description");
         this.usageMessage = "/hideall";
-        this.setPermission("youer.command.hideall");
+        this.setPermission("blast.command.hideall");
     }
 
     @Override

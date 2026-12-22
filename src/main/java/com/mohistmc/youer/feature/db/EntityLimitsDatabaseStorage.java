@@ -46,7 +46,7 @@ public class EntityLimitsDatabaseStorage {
             }
             stmt.executeUpdate(ddl);
         } catch (SQLException e) {
-            throw new RuntimeException("[Youer-DB] Failed to init entity_limits table", e);
+            throw new RuntimeException("[Blast-DB] Failed to init entity_limits table", e);
         }
     }
 
@@ -73,7 +73,7 @@ public class EntityLimitsDatabaseStorage {
                     rs.getString("world"), rs.getString("entity_type"), rs.getInt("limit_count")));
             }
         } catch (SQLException e) {
-            LOGGER.warn("[Youer-DB] Failed to get entity limits: {}", e.getMessage());
+            LOGGER.warn("[Blast-DB] Failed to get entity limits: {}", e.getMessage());
         }
         return list;
     }
@@ -87,7 +87,7 @@ public class EntityLimitsDatabaseStorage {
             ps.setInt(3, limit);
             ps.executeUpdate();
         } catch (SQLException e) {
-            LOGGER.warn("[Youer-DB] Failed to set entity limit: {}", e.getMessage());
+            LOGGER.warn("[Blast-DB] Failed to set entity limit: {}", e.getMessage());
         }
     }
 
@@ -99,7 +99,7 @@ public class EntityLimitsDatabaseStorage {
             ps.setString(2, entityName);
             ps.executeUpdate();
         } catch (SQLException e) {
-            LOGGER.warn("[Youer-DB] Failed to remove entity limit: {}", e.getMessage());
+            LOGGER.warn("[Blast-DB] Failed to remove entity limit: {}", e.getMessage());
         }
     }
 
@@ -113,7 +113,7 @@ public class EntityLimitsDatabaseStorage {
                 if (rs.next()) return rs.getInt("limit_count");
             }
         } catch (SQLException e) {
-            LOGGER.warn("[Youer-DB] Failed to get entity limit: {}", e.getMessage());
+            LOGGER.warn("[Blast-DB] Failed to get entity limit: {}", e.getMessage());
         }
         return -1;
     }

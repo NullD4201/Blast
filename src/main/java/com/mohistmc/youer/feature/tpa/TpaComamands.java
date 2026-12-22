@@ -16,7 +16,7 @@ public class TpaComamands extends Command {
     public TpaComamands(String name) {
         super(name);
         this.usageMessage = "/tpa <player_name>";
-        this.setPermission("youer.command.tpa");
+        this.setPermission("blast.command.tpa");
     }
 
     @Override

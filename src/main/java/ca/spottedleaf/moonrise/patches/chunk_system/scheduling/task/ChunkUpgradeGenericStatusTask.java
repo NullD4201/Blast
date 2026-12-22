@@ -32,6 +32,7 @@ public final class ChunkUpgradeGenericStatusTask extends ChunkProgressionTask im
     private final StaticCache2D<GenerationChunkHolder> neighbours;
 
     private final PrioritisedExecutor.PrioritisedTask generateTask;
+    private final long order; // Blast - generate chunks nearest to players first
 
     public ChunkUpgradeGenericStatusTask(final ChunkTaskScheduler scheduler, final ServerLevel world, final int chunkX,
                                          final int chunkZ, final ChunkAccess chunk, final StaticCache2D<GenerationChunkHolder> neighbours,
@@ -44,17 +45,26 @@ public final class ChunkUpgradeGenericStatusTask extends ChunkProgressionTask im
         this.fromStatus = chunk.getPersistedStatus();
         this.toStatus = toStatus;
         this.neighbours = neighbours;
+        // Blast start - generate chunks nearest to players first
+        this.order = this.scheduler.parallelGenExecutor.generateNextSubOrder();
+        final long order = this.order + this.scheduler.nearestPlayers.penalty(chunkX, chunkZ);
         if (((ChunkSystemChunkStatus)this.toStatus).moonrise$isParallelCapable()) {
-            this.generateTask = this.scheduler.parallelGenExecutor.createTask(this, priority);
+            this.generateTask = this.scheduler.parallelGenExecutor.createTask(this, priority, order, 0L);
         } else {
             final int writeRadius = ((ChunkSystemChunkStatus)this.toStatus).moonrise$getWriteRadius();
             if (writeRadius < 0) {
                 throw new IllegalStateException("Infinite write radius is not supported");
             } else {
-                this.generateTask = this.scheduler.radiusAwareScheduler.createTask(chunkX, chunkZ, writeRadius, this, priority);
+                this.generateTask = this.scheduler.radiusAwareScheduler.createTask(chunkX, chunkZ, writeRadius, this, priority, order, 0L);
             }
         }
     }
+
+    @Override
+    public void updateOrder() {
+        this.generateTask.setSubOrder(this.order + this.scheduler.nearestPlayers.penalty(this.chunkX, this.chunkZ));
+    }
+    // Blast end - generate chunks nearest to players first
 
     @Override
     public ChunkStatus getTargetStatus() {

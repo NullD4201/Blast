@@ -40,9 +40,9 @@ public class ShowsCommand extends Command {
 
     public ShowsCommand(String name) {
         super(name);
-        this.description = "Youer shows commands";
+        this.description = "Blast shows commands";
         this.usageMessage = "/shows [sound|entitys|blockentitys]";
-        this.setPermission("youer.command.shows");
+        this.setPermission("blast.command.shows");
     }
 
     @Override

@@ -308,13 +308,13 @@ public class NeoDevPlugin implements Plugin<Project> {
                 manifest.attributes(Map.of("FML-System-Mods", "neoforge"));
                 manifest.attributes(Map.of("Build-Time", timestamp));
                 manifest.attributes(Map.of("Git-Commit", abbreviatedId));
-                manifest.attributes(Map.of("Brand-Id", "mohistmc:youer"));
-                manifest.attributes(Map.of("Specification-Title", "Youer"));
-                manifest.attributes(Map.of("Specification-Vendor", "MohistMC"));
+                manifest.attributes(Map.of("Brand-Id", "blast:blast"));
+                manifest.attributes(Map.of("Specification-Title", "Blast"));
+                manifest.attributes(Map.of("Specification-Vendor", "Blast"));
                 manifest.attributes(Map.of("Specification-Version", minecraftVersion));
-                manifest.attributes(Map.of("Implementation-Title", "Youer"));
+                manifest.attributes(Map.of("Implementation-Title", "Blast"));
                 manifest.attributes(Map.of("Implementation-Version", minecraftVersion));
-                manifest.attributes(Map.of("Implementation-Vendor", "MohistMC"));
+                manifest.attributes(Map.of("Implementation-Vendor", "Blast"));
             });
 
             task.from(project.zipTree(joinedJar.flatMap(AbstractArchiveTask::getArchiveFile)));
@@ -743,6 +743,7 @@ public class NeoDevPlugin implements Plugin<Project> {
                 spec.exclude("net/neoforged/**");
                 spec.exclude("org/**");
                 spec.exclude("io/papermc/**");
+                spec.exclude("blast/**"); // Blast
                 spec.exclude("com/mohistmc/**");
                 spec.exclude("com/destroystokyo/**");
                 spec.exclude("ca/spottedleaf/**");

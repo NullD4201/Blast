@@ -12,16 +12,22 @@
          }
      }
  
-@@ -73,14 +_,23 @@
+@@ -73,14 +_,28 @@
          }
      }
  
 -    private static void sendChunk(ServerGamePacketListenerImpl connection, ServerLevel level, LevelChunk chunk) {
+-        connection.send(new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null));
 +    public static void sendChunk(ServerGamePacketListenerImpl connection, ServerLevel level, LevelChunk chunk) {
 +        // Paper start - Anti-Xray
 +        final boolean shouldModify = level.chunkPacketBlockController.shouldModify(connection.player, chunk);
-         connection.send(new ClientboundLevelChunkWithLightPacket(chunk, level.getLightEngine(), null, null));
++        connection.send(blast.chunk.ChunkPacketCache.get(level, chunk, shouldModify)); // Blast - share chunk packets
 +        // Paper end - Anti-Xray
++        // Blast start - restore NeoForge's auxiliary light data
++        if (connection.getConnectionType().isNeoForge()) {
++            connection.send(new net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket(chunk.getAuxLightManager(chunk.getPos()).blast$createPayload()));
++        }
++        // Blast end - restore NeoForge's auxiliary light data
 +        // Paper start - PlayerChunkLoadEvent
 +        if (io.papermc.paper.event.packet.PlayerChunkLoadEvent.getHandlerList().getRegisteredListeners().length > 0) {
 +            new io.papermc.paper.event.packet.PlayerChunkLoadEvent(new org.bukkit.craftbukkit.CraftChunk(chunk), connection.getPlayer().getBukkitEntity()).callEvent();

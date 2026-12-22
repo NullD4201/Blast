@@ -47,7 +47,7 @@ public class ItemsCommand extends Command {
         super(name);
         this.description = I18n.as("itemscmd.description");
         this.usageMessage = "/items [name|save|list|get|give|remove|lore|attribute|unattribute|rarity|modeldata]";
-        this.setPermission("youer.command.items");
+        this.setPermission("blast.command.items");
     }
 
     public static void info(Player player) {

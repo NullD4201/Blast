@@ -23,7 +23,6 @@ import com.mohistmc.launcher.youer.config.YouerConfigUtil;
 import com.mohistmc.launcher.youer.feature.DefaultLibraries;
 import com.mohistmc.launcher.youer.util.DataParser;
 import com.mohistmc.launcher.youer.util.I18n;
-import com.mohistmc.tools.Logo;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,21 +46,15 @@ public class Main {
         DataParser.parseLaunchArgs();
         YouerConfigUtil.init();
         YouerConfigUtil.i18n();
-        if (YouerConfigUtil.aBoolean("youer.show_logo", true)) {
+        if (YouerConfigUtil.aBoolean("blast.show_logo", true)) {
             System.out.printf("%n%s%n%s - %s, Java(%s) %s PID: %s%n",
-                Logo.asYouer(),
+                "Blast",
                 i18n.as("youer.launch.welcomemessage"),
                 getVersion(),
                 System.getProperty("java.class.version"),
                 System.getProperty("java.version"),
                 ManagementFactory.getRuntimeMXBean().getName().split("@")[0]
             );
-            System.out.println("+------------------------------------------------------+");
-            System.out.println("|                                                      |");
-            System.out.println("| Patreon: https://www.patreon.com/c/mohistmc          |");
-            System.out.println("| 爱发电: https://ifdian.net/a/MohistMC                |");
-            System.out.println("|                                                      |");
-            System.out.println("+------------------------------------------------------+");
         }
 
         long startTime = System.currentTimeMillis();

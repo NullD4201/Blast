@@ -16,7 +16,7 @@ import org.bukkit.craftbukkit.inventory.CraftItemStack;
  */
 public class BanItem {
 
-    private static final String moshou_permission = "youer.ban.item.moshou.";
+    private static final String moshou_permission = "blast.ban.item.moshou.";
 
     public static boolean check(UseOnContext use) {
         return check(use.getPlayer(), use.getItemInHand());

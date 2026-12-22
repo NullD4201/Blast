@@ -58,7 +58,7 @@ public class PaperVersionFetcher implements VersionFetcher {
         if (build.buildNumber().isEmpty() && build.gitCommit().isEmpty()) {
             updateMessage = text("You are running a development version without access to version information", color(0xFF5300));
         } else {
-            updateMessage = text("You are running the latest version", NamedTextColor.GREEN);
+            updateMessage = text("Blast does not check for updates", NamedTextColor.GRAY);
         }
 
         return updateMessage;

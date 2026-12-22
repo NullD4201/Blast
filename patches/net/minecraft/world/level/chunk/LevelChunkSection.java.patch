@@ -141,9 +141,16 @@
          return previous;
      }
  
-@@ -119,36 +_,69 @@
+@@ -118,37 +_,76 @@
+         return this.tickingFluidCount > 0;
      }
  
++    // Blast start - share chunk packets - counts written to the packet
++    public int blast$packetCounts() {
++        return (this.nonEmptyBlockCount << 16) | (this.fluidCount & 0xFFFF);
++    }
++    // Blast end - share chunk packets
++
      public void recalcBlockCounts() {
 -        class BlockCounter implements PalettedContainer.CountConsumer<BlockState> {
 -            public int nonEmptyBlockCount;

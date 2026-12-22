@@ -22,7 +22,7 @@ public class OpenInvCommand extends BukkitCommand {
         super(name);
         this.description = "Check out the Player Inventory/Ender chest";
         this.usageMessage = "/openinv";
-        this.setPermission("youer.command.openinv");
+        this.setPermission("blast.command.openinv");
     }
 
     @Override

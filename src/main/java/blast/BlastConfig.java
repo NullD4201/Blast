@@ -1,0 +1,64 @@
+package blast;
+
+import java.util.List;
+import java.util.Locale;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.bukkit.configuration.file.YamlConfiguration;
+
+/** blast-config/blast.yml 가운데 Blast 가 추가한 설정. */
+public final class BlastConfig {
+    private static final Logger LOGGER = LogManager.getLogger("Blast");
+
+    /** 블록 변경으로 생긴 빛 계산을 실행할 스레드. */
+    public enum LightMode {
+        /** 월드를 틱하는 스레드에서 바로 계산한다. */
+        REGION,
+        /** 바닐라처럼 별도의 빛 스레드에서 계산한다. */
+        VANILLA
+    }
+
+    /** 여러 플레이어가 청크 패킷을 공유할지 여부. */
+    public enum PacketSharing {
+        /** 패킷 내용을 직접 수정하는 플러그인(ProtocolLib)이 없을 때만 공유한다. */
+        AUTO, ON, OFF
+    }
+
+    public static volatile LightMode lightMode = LightMode.VANILLA;
+    public static volatile PacketSharing packetSharing = PacketSharing.AUTO;
+    public static volatile long packetCacheBytes = 256L << 20;
+    public static volatile boolean nearestPlayerFirst = true;
+
+    private BlastConfig() {}
+
+    public static void read(final YamlConfiguration config) {
+        // 빛 실행기는 월드를 만들 때 정해지므로 light.mode 는 재시작해야 바뀐다.
+        lightMode = option(config, "light.mode", LightMode.VANILLA, LightMode::valueOf);
+        packetSharing = option(config, "chunk-packets.share", PacketSharing.AUTO, PacketSharing::valueOf);
+        config.addDefault("chunk-packets.cache-megabytes", 256);
+        packetCacheBytes = Math.max(0L, config.getLong("chunk-packets.cache-megabytes", 256L)) << 20;
+        config.addDefault("chunk-generation.nearest-player-first", true);
+        nearestPlayerFirst = config.getBoolean("chunk-generation.nearest-player-first", true);
+        config.setComments("light.mode", List.of("vanilla: 별도의 빛 스레드에서 계산, region: 월드를 틱하는 스레드에서 바로 계산. region 은 틱 시간을 더 사용한다 (재시작 필요)"));
+        config.setComments("chunk-packets.share", List.of("auto: ProtocolLib 이 있으면 공유하지 않음, on: 항상 공유, off: 공유하지 않음"));
+    }
+
+    private static <E extends Enum<E>> E option(final YamlConfiguration config, final String path, final E def,
+                                                final java.util.function.Function<String, E> parser) {
+        final String name = def.name().toLowerCase(Locale.ROOT);
+        config.addDefault(path, name);
+        // YAML 1.1 은 on/off 를 참/거짓으로 읽는다.
+        String value = String.valueOf(config.get(path, name));
+        if (value.equals("true")) {
+            value = "on";
+        } else if (value.equals("false")) {
+            value = "off";
+        }
+        try {
+            return parser.apply(value.toUpperCase(Locale.ROOT));
+        } catch (final IllegalArgumentException ex) {
+            LOGGER.warn("Unknown value '{}' for {}, using '{}'", value, path, name);
+            return def;
+        }
+    }
+}

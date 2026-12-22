@@ -36,7 +36,7 @@
          int uncompressedLength = uncompressed.readableBytes();
          if (uncompressedLength > 8388608) {
              throw new IllegalArgumentException("Packet too big (is " + uncompressedLength + ", should be less than 8388608)");
-@@ -25,18 +_,31 @@
+@@ -25,18 +_,48 @@
              VarInt.write(out, 0);
              out.writeBytes(uncompressed);
          } else {
@@ -52,6 +52,23 @@
 -            }
 -
 -            this.deflater.reset();
++            // Blast start - share chunk packets
++            final blast.chunk.SharedCompression shared = ctx.channel().attr(blast.chunk.SharedCompression.PENDING).getAndSet(null);
++            if (shared != null && shared.tryWrite(uncompressed, out)) {
++                return;
++            }
++            final int inStart = uncompressed.readerIndex();
++            final int outStart = out.writerIndex();
++            this.blast$compress(ctx, uncompressed, out, uncompressedLength);
++            if (shared != null) {
++                shared.store(uncompressed, inStart, uncompressedLength, out, outStart);
++            }
++        }
++    }
++
++    private void blast$compress(final ChannelHandlerContext ctx, final ByteBuf uncompressed, final ByteBuf out, final int uncompressedLength) throws Exception {
++        {
++            // Blast end - share chunk packets
 +            if (this.deflater != null) { // Paper - Use Velocity cipher
 +                byte[] input = new byte[uncompressedLength];
 +                uncompressed.readBytes(input);

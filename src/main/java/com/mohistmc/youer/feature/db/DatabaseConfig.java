@@ -11,17 +11,17 @@ import org.bukkit.configuration.file.YamlConfiguration;
  * @author Mgazul
  * {@code @date} 2026/07/01
  * <p>
- * Reads youer-config/database.yml and provides modular database type switches.
+ * Reads blast-config/database.yml and provides modular database type switches.
  * Each feature can independently choose "sqlite" (default) or "mysql".
  */
 public class DatabaseConfig {
 
-    public static final String DB_DIR = "youer-config" + File.separator + "database";
+    public static final String DB_DIR = "blast-config" + File.separator + "database";
     private static File configFile;
     private static YamlConfiguration yaml;
 
     public static void init() {
-        configFile = new File("youer-config", "database.yml");
+        configFile = new File("blast-config", "database.yml");
         if (!configFile.getParentFile().exists()) {
             configFile.getParentFile().mkdirs();
         }
@@ -94,6 +94,6 @@ public class DatabaseConfig {
     }
 
     public static String getMysqlTablePrefix() {
-        return yaml.getString("database.mysql.table-prefix", "youer");
+        return yaml.getString("database.mysql.table-prefix", "blast");
     }
 }

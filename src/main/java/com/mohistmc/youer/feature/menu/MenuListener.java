@@ -28,7 +28,7 @@ public class MenuListener {
         }
 
         // Scan all menu config files
-        File menuFolder = new File("youer-config/menu");
+        File menuFolder = new File("blast-config/menu");
         if (!menuFolder.exists() || !menuFolder.isDirectory()) {
             return;
         }

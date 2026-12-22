@@ -59,6 +59,14 @@ public final class SWMRNibbleArray {
     private boolean updatingDirty; // only returns whether storageUpdating is dirty
     private volatile byte[] storageVisible;
 
+    // Blast start - share chunk packets - incremented after the visible data has changed
+    private volatile int blast$version;
+
+    public int blast$getVersion() {
+        return this.blast$version;
+    }
+    // Blast end - share chunk packets
+
     public SWMRNibbleArray() {
         this(null, false); // lazy init
     }
@@ -354,6 +362,7 @@ public final class SWMRNibbleArray {
             }
             this.updatingDirty = false;
             this.stateVisible = this.stateUpdating;
+            this.blast$version++; // Blast - share chunk packets - guarded by synchronized
         }
 
         return true;

@@ -19,7 +19,7 @@ public class HatCommand extends BukkitCommand {
         super(name);
         this.description = "Wear the off-hander's belongings on your head";
         this.usageMessage = "/hat";
-        this.setPermission("youer.command.hat");
+        this.setPermission("blast.command.hat");
     }
 
     @Override

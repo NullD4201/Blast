@@ -893,6 +893,7 @@ public final class RegionizedPlayerChunkLoader {
             this.player.connection.send(this.updateClientChunkRadius(sendViewDistance));
             this.player.connection.send(this.updateClientSimulationDistance(tickViewDistance));
 
+            ((ChunkSystemServerLevel)this.world).moonrise$getChunkTaskScheduler().nearestPlayers.set(this, chunkX, chunkZ); // Blast - generate chunks nearest to players first
             // add to distance maps
             this.broadcastMap.add(chunkX, chunkZ, sendViewDistance + 1);
             this.loadTicketCleanup.add(chunkX, chunkZ, loadViewDistance + 1);
@@ -961,6 +962,10 @@ public final class RegionizedPlayerChunkLoader {
                 return;
             }
 
+            // Blast start - generate chunks nearest to players first
+            final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler scheduler = ((ChunkSystemServerLevel)this.world).moonrise$getChunkTaskScheduler();
+            scheduler.nearestPlayers.set(this, currentChunkX, currentChunkZ);
+            // Blast end - generate chunks nearest to players first
             // update distance maps
             this.broadcastMap.update(currentChunkX, currentChunkZ, sendViewDistance + 1);
             this.loadTicketCleanup.update(currentChunkX, currentChunkZ, loadViewDistance + 1);
@@ -1038,6 +1043,12 @@ public final class RegionizedPlayerChunkLoader {
                     }
                     case CHUNK_TICKET_STAGE_GENERATING: {
                         this.generatingQueue.enqueue(chunk);
+                        // Blast start - generate chunks nearest to players first
+                        final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder holder = scheduler.chunkHolderManager.getChunkHolder(chunk);
+                        if (holder != null) {
+                            holder.updateGenerationOrder();
+                        }
+                        // Blast end - generate chunks nearest to players first
                         break;
                     }
                     case CHUNK_TICKET_STAGE_GENERATED: {
@@ -1076,6 +1087,7 @@ public final class RegionizedPlayerChunkLoader {
                 throw new IllegalStateException("Removing removed player chunk loader");
             }
             this.removed = true;
+            ((ChunkSystemServerLevel)this.world).moonrise$getChunkTaskScheduler().nearestPlayers.remove(this); // Blast - generate chunks nearest to players first
             // sends the chunk unload packets
             this.broadcastMap.remove();
             // cleans up loading/generating tickets

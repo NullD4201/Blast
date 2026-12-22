@@ -9,7 +9,7 @@
      private static final Logger LOGGER = LogUtils.getLogger();
      private static final TickingBlockEntity NULL_TICKER = new TickingBlockEntity() {
          @Override
-@@ -87,8 +_,8 @@
+@@ -87,14 +_,62 @@
          }
      };
      private final Map<BlockPos, LevelChunk.RebindableTickingBlockEntityWrapper> tickersInLevel = Maps.newHashMap();
@@ -20,10 +20,11 @@
      private @Nullable Supplier<FullChunkStatus> fullStatus;
      private LevelChunk.@Nullable PostLoadProcessor postLoad;
      private final Int2ObjectMap<GameEventListenerRegistry> gameEventListenerRegistrySections;
-@@ -96,6 +_,53 @@
+     private final LevelChunkTicks<Block> blockTicks;
      private final LevelChunkTicks<Fluid> fluidTicks;
      private LevelChunk.UnsavedListener unsavedListener = chunkPos -> {};
- 
++    public volatile blast.chunk.ChunkPacketCache.@Nullable Entry blast$packetCache; // Blast - share chunk packets
++
 +    // CraftBukkit start
 +    public boolean mustNotSave;
 +    public boolean needsDecoration;
@@ -70,10 +71,9 @@
 +        return this.getFluidState(x, y, z);
 +    }
 +    // Paper end - get block chunk optimisation
-+
+ 
      public LevelChunk(Level level, ChunkPos pos) {
          this(level, pos, UpgradeData.EMPTY, new LevelChunkTicks<>(), new LevelChunkTicks<>(), 0L, null, null, null);
-     }
 @@ -111,8 +_,8 @@
          LevelChunk.@Nullable PostLoadProcessor postLoad,
          @Nullable BlendingData blendingData
@@ -343,7 +343,7 @@
              }
          }
  
-@@ -513,6 +_,92 @@
+@@ -513,6 +_,93 @@
          }
      }
  
@@ -402,6 +402,7 @@
 +        // Paper start
 +        this.loadedTicketLevel = false;
 +        // Paper end
++        blast.chunk.ChunkPacketCache.remove(this); // Blast - share chunk packets
 +    }
 +
 +    @Override

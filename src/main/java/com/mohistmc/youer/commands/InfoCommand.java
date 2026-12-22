@@ -35,9 +35,9 @@ public class InfoCommand extends Command {
 
     public InfoCommand(String name) {
         super(name);
-        this.description = "Youer infos commands";
+        this.description = "Blast infos commands";
         this.usageMessage = "/infos [item|block|entity|cmd|item-component]";
-        this.setPermission("youer.command.infos");
+        this.setPermission("blast.command.infos");
     }
 
     @Override

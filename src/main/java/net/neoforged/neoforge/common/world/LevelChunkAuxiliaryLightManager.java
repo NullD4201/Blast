@@ -76,6 +76,12 @@ public final class LevelChunkAuxiliaryLightManager implements AuxiliaryLightMana
         list.compoundStream().forEach(tag -> lights.put(BlockPos.of(tag.getLongOr("pos", 0)), tag.getByteOr("level", (byte) 0)));
     }
 
+    // Blast start - sent separately, so that the chunk packet keeps its own readiness and extra packets
+    public AuxiliaryLightDataPayload blast$createPayload() {
+        return new AuxiliaryLightDataPayload(owner.getPos(), Map.copyOf(lights));
+    }
+    // Blast end
+
     public Packet<?> sendLightDataTo(ClientboundLevelChunkWithLightPacket chunkPacket) {
         return new ClientboundBundlePacket(List.of(chunkPacket, new ClientboundCustomPayloadPacket(
                 new AuxiliaryLightDataPayload(owner.getPos(), Map.copyOf(lights)))));

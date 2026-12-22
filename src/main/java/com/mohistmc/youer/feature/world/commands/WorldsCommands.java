@@ -37,7 +37,7 @@ public class WorldsCommands extends Command {
         super(name);
         this.description = "World Manager.";
         this.usageMessage = "/worlds";
-        this.setPermission("youer.command.worlds");
+        this.setPermission("blast.command.worlds");
     }
 
     public static void worldNotExists(Player player, String world) {

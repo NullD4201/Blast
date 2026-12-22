@@ -651,7 +651,7 @@ dependencies installerDeps
 task youerJar(type: Jar, dependsOn: [youerJar0, downloadMinecraftJar, project(':youerlauncher').tasks.jar]) {
     archiveClassifier = 'server'
     archiveExtension = 'jar'
-    archiveBaseName = 'youer'
+    archiveBaseName = 'blast'
     archiveVersion = minecraft_version + '-' + gradleutils.gitInfo.abbreviatedId
     destinationDirectory = file('build/libs')
 
@@ -660,11 +660,11 @@ task youerJar(type: Jar, dependsOn: [youerJar0, downloadMinecraftJar, project(':
                 'Premain-Class': 'com.mohistmc.launcher.youer.util.JarLoader',
                 'Launcher-Agent-Class': 'com.mohistmc.launcher.youer.util.JarLoader',
                 'Main-Class': 'com.mohistmc.launcher.youer.Main',
-                'Specification-Title'   : 'Youer',
-                'Specification-Vendor'  : 'MohistMC',
-                'Implementation-Title'  : 'Youer',
+                'Specification-Title'   : 'Blast',
+                'Specification-Vendor'  : 'Blast',
+                'Implementation-Title'  : 'Blast',
                 'Implementation-Version': archiveVersion,
-                'Implementation-Vendor' : 'MohistMC'
+                'Implementation-Vendor' : 'Blast'
         ])
     }
 

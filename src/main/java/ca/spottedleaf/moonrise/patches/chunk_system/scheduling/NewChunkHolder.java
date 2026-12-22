@@ -591,6 +591,15 @@ public final class NewChunkHolder {
         this.setPriority(priority);
     }
 
+    // Blast start - generate chunks nearest to players first
+    public void updateGenerationOrder() {
+        final ChunkProgressionTask task = this.generationTask; // racy read, a missed task only keeps its old order
+        if (task != null) {
+            task.updateOrder();
+        }
+    }
+    // Blast end - generate chunks nearest to players first
+
     private void lockPriority() {
         this.priority = null;
         this.priorityLocked = true;

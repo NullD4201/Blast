@@ -791,7 +791,7 @@ public final class StarLightInterface {
             final ServerChunkTasks ret = this.chunkTasks.compute(CoordinateUtils.getChunkKey(pos), (final long keyInMap, ServerChunkTasks valueInMap) -> {
                 if (valueInMap == null) {
                     valueInMap = new ServerChunkTasks(
-                            keyInMap, ServerLightQueue.this.lightInterface, ServerLightQueue.this
+                            keyInMap, ServerLightQueue.this.lightInterface, ServerLightQueue.this, Priority.HIGHER, blast.chunk.LightExecutor.LIGHT_STREAM // Blast - configurable light thread
                     );
                 }
                 valueInMap.addChangedPosition(pos);
@@ -808,7 +808,7 @@ public final class StarLightInterface {
             final ServerChunkTasks ret = this.chunkTasks.compute(CoordinateUtils.getChunkKey(pos), (final long keyInMap, ServerChunkTasks valueInMap) -> {
                 if (valueInMap == null) {
                     valueInMap = new ServerChunkTasks(
-                            keyInMap, ServerLightQueue.this.lightInterface, ServerLightQueue.this
+                            keyInMap, ServerLightQueue.this.lightInterface, ServerLightQueue.this, Priority.HIGHER, blast.chunk.LightExecutor.LIGHT_STREAM // Blast - configurable light thread
                     );
                 }
 
@@ -890,11 +890,22 @@ public final class StarLightInterface {
 
             public ServerChunkTasks(final long chunkCoordinate, final StarLightInterface lightEngine,
                                     final ServerLightQueue queue, final Priority priority) {
+                // Blast start - configurable light thread
+                this(chunkCoordinate, lightEngine, queue, priority, 0L);
+            }
+
+            public ServerChunkTasks(final long chunkCoordinate, final StarLightInterface lightEngine,
+                                    final ServerLightQueue queue, final Priority priority, final long stream) {
                 super(chunkCoordinate, lightEngine, queue);
-                this.task = ((ChunkSystemServerLevel)(ServerLevel)lightEngine.getWorld()).moonrise$getChunkTaskScheduler().radiusAwareScheduler.createTask(
-                        CoordinateUtils.getChunkX(chunkCoordinate), CoordinateUtils.getChunkZ(chunkCoordinate),
-                        ((ChunkSystemChunkStatus)ChunkStatus.LIGHT).moonrise$getWriteRadius(), this, priority
+                final int chunkX = CoordinateUtils.getChunkX(chunkCoordinate);
+                final int chunkZ = CoordinateUtils.getChunkZ(chunkCoordinate);
+                final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler scheduler = ((ChunkSystemServerLevel)(ServerLevel)lightEngine.getWorld()).moonrise$getChunkTaskScheduler();
+                this.task = scheduler.radiusAwareScheduler.createTask(
+                        chunkX, chunkZ,
+                        ((ChunkSystemChunkStatus)ChunkStatus.LIGHT).moonrise$getWriteRadius(), this, priority,
+                        scheduler.radiusAwareScheduler.generateNextSubOrder() + scheduler.nearestPlayers.penalty(chunkX, chunkZ), stream
                 );
+                // Blast end - configurable light thread
             }
 
             public boolean markTicketAdded() {

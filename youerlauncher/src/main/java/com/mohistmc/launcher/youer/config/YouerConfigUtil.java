@@ -26,7 +26,7 @@ import java.util.Locale;
 
 public class YouerConfigUtil {
 
-    public static final File youer_yml = new File("youer-config", "youer.yml");
+    public static final File youer_yml = new File("blast-config", "blast.yml");
     public static final YamlConfiguration yml = YamlConfiguration.loadConfiguration(youer_yml);
 
     public static void init() {
@@ -57,7 +57,7 @@ public class YouerConfigUtil {
     }
 
     public static boolean CHECK_LIBRARIES() {
-        String key = "youer.libraries.check";
+        String key = "blast.libraries.check";
         if (yml.get(key) == null) {
             yml.set(key, true);
             save();
@@ -85,7 +85,7 @@ public class YouerConfigUtil {
     }
 
     public static String YOUERLANG() {
-        String key = "youer.lang";
+        String key = "blast.lang";
         if (yml.get(key) == null) {
             yml.set(key, Locale.getDefault().toString());
             save();
@@ -94,7 +94,7 @@ public class YouerConfigUtil {
     }
 
     public static boolean AutoDeleteMods() {
-        String key = "youer.auto_delete_mods";
+        String key = "blast.auto_delete_mods";
         if (yml.get(key) == null) {
             yml.set(key, true);
             save();
