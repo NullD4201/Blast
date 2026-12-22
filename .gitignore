@@ -48,3 +48,7 @@ build
 /.workbuddy/
 **/paper-patch/
 /.vscode/
+
+# 로컬 실행 폴더와 측정 결과 원본
+/run/
+/bench/build/
