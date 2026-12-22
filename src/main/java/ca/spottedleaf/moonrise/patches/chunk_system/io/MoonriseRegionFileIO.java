@@ -25,6 +25,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.lang.invoke.VarHandle;
+import java.util.Iterator;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -178,6 +179,8 @@ public final class MoonriseRegionFileIO {
     public static void flush(final ServerLevel world, final RegionFileType type) {
         final RegionDataController taskController = getControllerFor(world, type);
 
+        taskController.raiseAllPriorities(Priority.BLOCKING); // Blast - do not wait behind chunk generation
+
         long failures = 1L; // start at 0.13ms
 
         while (taskController.hasTasks()) {
@@ -187,6 +190,11 @@ public final class MoonriseRegionFileIO {
     }
 
     public static void partialFlush(final ServerLevel world, final int tasksRemaining) {
+        // Blast start - do not wait behind chunk generation
+        for (final RegionFileType regionFileType : CACHED_REGIONFILE_TYPES) {
+            getControllerFor(world, regionFileType).raiseAllPriorities(Priority.BLOCKING);
+        }
+        // Blast end - do not wait behind chunk generation
         for (long failures = 1L;;) { // start at 0.13ms
             long totalTasks = 0L;
             for (final RegionFileType regionFileType : CACHED_REGIONFILE_TYPES) {
@@ -1525,6 +1533,15 @@ public final class MoonriseRegionFileIO {
         final void endTask(final ChunkIOTask task) {
             this.inProgressTasks.getAndDecrement();
         }
+
+        // Blast start - do not wait behind chunk generation
+        /** The tasks share their threads with the chunk generation of all worlds, so raise them before waiting for them. */
+        final void raiseAllPriorities(final Priority priority) {
+            for (final Iterator<ChunkIOTask> iterator = this.chunkTasks.valueIterator(); iterator.hasNext();) {
+                iterator.next().raisePriority(priority);
+            }
+        }
+        // Blast end - do not wait behind chunk generation
 
         public boolean hasTasks() {
             return this.inProgressTasks.get() != 0L;
