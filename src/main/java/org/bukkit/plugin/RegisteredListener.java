@@ -69,24 +69,25 @@ public class RegisteredListener {
             }
         }
         // Blast start - compatibility gate
-        // listeners of asynchronous events already run concurrently with the main thread on other servers
-        if (event.isAsynchronous() || blast.gate.AsyncEvents.isWithoutGate()) {
-            executor.execute(listener, event);
-            return;
-        }
         blast.gate.GateOwner owner = this.gateOwner;
         if (owner == null) {
             this.gateOwner = owner = blast.gate.GateOwners.of(this.plugin);
         }
-        if (owner.parallel()) {
-            executor.execute(listener, event);
-            return;
-        }
-        blast.gate.CompatGate.enter(owner);
+        final blast.impl.CauseNode cause = blast.impl.Causes.enter(owner);
         try {
-            executor.execute(listener, event);
+            // listeners of asynchronous events already run concurrently with the main thread on other servers
+            if (event.isAsynchronous() || blast.gate.AsyncEvents.isWithoutGate() || owner.parallel()) {
+                executor.execute(listener, event);
+                return;
+            }
+            blast.gate.CompatGate.enter(owner);
+            try {
+                executor.execute(listener, event);
+            } finally {
+                blast.gate.CompatGate.exit();
+            }
         } finally {
-            blast.gate.CompatGate.exit();
+            blast.impl.Causes.restore(cause);
         }
     }
     private blast.gate.GateOwner gateOwner;

@@ -471,7 +471,15 @@ public class CraftScheduler implements BukkitScheduler {
             if (task.isSync()) {
                 this.currentTask = task;
                 try {
-                    blast.gate.CompatGate.run(blast.gate.GateOwners.of(task.getOwner()), task); // Blast - compatibility gate
+                    // Blast start - compatibility gate, event causes
+                    final blast.gate.GateOwner owner = blast.gate.GateOwners.of(task.getOwner());
+                    final blast.impl.CauseNode previous = blast.impl.Causes.resume(task.blast$cause, owner);
+                    try {
+                        blast.gate.CompatGate.run(owner, task);
+                    } finally {
+                        blast.impl.Causes.restore(previous);
+                    }
+                    // Blast end - compatibility gate, event causes
                 } catch (final Throwable throwable) {
                     // Paper start
                     final String logMessage = String.format(

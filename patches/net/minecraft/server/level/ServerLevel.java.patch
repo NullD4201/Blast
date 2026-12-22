@@ -960,7 +960,7 @@
              Profiler.get().pop();
          }
      }
-@@ -499,49 +_,91 @@
+@@ -499,49 +_,98 @@
  
      private void wakeUpAllPlayers() {
          this.sleepStatus.removeAllSleepers();
@@ -1018,6 +1018,9 @@
 +                // do not use a mutable pos, as some random tick implementations store the input without calling immutable()!
 +                final BlockPos pos = new BlockPos((location & 15) | offsetX, ((location >>> (4 + 4)) & 15) | offsetY, ((location >>> 4) & 15) | offsetZ);
 +
++                // Blast start - event causes
++                final blast.impl.CauseNode cause = blast.impl.Causes.enter(this, pos, state);
++                try {
 +                state.randomTick(this, pos, simpleRandom);
 +                if (doubleTickFluids) {
 +                    final FluidState fluidState = state.getFluidState();
@@ -1025,6 +1028,10 @@
 +                        fluidState.randomTick(this, pos, simpleRandom);
 +                    }
 +                }
++                } finally {
++                    blast.impl.Causes.restore(cause);
++                }
++                // Blast end - event causes
 +            }
 +        }
 +
@@ -1367,10 +1374,21 @@
      }
  
      public void resetEmptyTime() {
-@@ -821,6 +_,11 @@
+@@ -819,44 +_,131 @@
+         BlockState blockState = this.getBlockState(pos);
+         FluidState fluidState = blockState.getFluidState();
          if (fluidState.is(type)) {
-             fluidState.tick(this, pos, blockState);
-         }
+-            fluidState.tick(this, pos, blockState);
+-        }
++            // Blast start - event causes
++            final blast.impl.CauseNode cause = blast.impl.Causes.enter(this, pos, blockState);
++            try {
++                fluidState.tick(this, pos, blockState);
++            } finally {
++                blast.impl.Causes.restore(cause);
++            }
++            // Blast end - event causes
++        }
 +        // Paper start - rewrite chunk system
 +        if ((++this.tickedBlocksOrFluids & 7L) != 0L) {
 +            ((ca.spottedleaf.moonrise.patches.chunk_system.server.ChunkSystemMinecraftServer)this.server).moonrise$executeMidTickTasks();
@@ -1379,11 +1397,20 @@
      }
  
      private void tickBlock(BlockPos pos, Block type) {
-@@ -828,35 +_,103 @@
+         BlockState state = this.getBlockState(pos);
          if (state.is(type)) {
-             state.tick(this, pos, this.random);
-         }
+-            state.tick(this, pos, this.random);
+-        }
 -    }
++            // Blast start - event causes
++            final blast.impl.CauseNode cause = blast.impl.Causes.enter(this, pos, state);
++            try {
++                state.tick(this, pos, this.random);
++            } finally {
++                blast.impl.Causes.restore(cause);
++            }
++            // Blast end - event causes
++        }
 +        // Paper start - rewrite chunk system
 +        if ((++this.tickedBlocksOrFluids & 7L) != 0L) {
 +            ((ca.spottedleaf.moonrise.patches.chunk_system.server.ChunkSystemMinecraftServer)this.server).moonrise$executeMidTickTasks();
@@ -1635,7 +1662,7 @@
          Entity existing = this.getEntity(player.getUUID());
          if (existing != null) {
              LOGGER.warn("Force-added player with duplicate UUID {}", player.getUUID());
-@@ -993,45 +_,136 @@
+@@ -993,45 +_,137 @@
              this.removePlayerImmediately((ServerPlayer)existing, Entity.RemovalReason.DISCARDED);
          }
  
@@ -1657,6 +1684,7 @@
 +        }
 +        // Paper end - extra debug info
 +        if (entity.spawnReason == null) entity.spawnReason = spawnReason; // Paper - Entity#getEntitySpawnReason
++        blast.impl.Causes.created(entity); // Blast - event causes
          if (entity.isRemoved()) {
 -            LOGGER.warn("Tried to add entity {} but it was marked as removed already", entity.typeHolder().getRegisteredName());
 +            if (Boolean.parseBoolean("false")) LOGGER.warn("Tried to add entity {} but it was marked as removed already", entity.typeHolder().getRegisteredName());

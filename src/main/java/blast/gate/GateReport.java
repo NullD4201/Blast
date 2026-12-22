@@ -56,24 +56,24 @@ public final class GateReport {
                 }
                 sender.sendMessage(mixin.mixin() + " -> " + String.join(", ", mixin.targets()));
                 for (final MixinControl.Handler handler : mixin.handlers()) {
-                    sender.sendMessage("  @" + handler.kind() + " " + handler.name() + ": " + describe(mixin.mod(), handler.action()));
+                    sender.sendMessage("  @" + handler.kind() + " " + handler.name() + ": " + describe(mixin.mod(), handler));
                 }
                 mixin.warnings().forEach(warning -> sender.sendMessage("  경고: " + warning));
             }
         }
         for (final MixinRule rule : MixinControl.rules()) {
             if (mod == null || rule.mod().equalsIgnoreCase(mod)) {
-                sender.sendMessage(String.format("규칙: %s%s %s%s", rule.mixin(), rule.handler() == null ? "" : "#" + rule.handler(),
+                sender.sendMessage(String.format("규칙 (%s): %s%s %s%s", rule.source(), rule.mixin(), rule.handler() == null ? "" : "#" + rule.handler(),
                     rule.action().name().toLowerCase(Locale.ROOT), rule.found() ? "" : " (해당하는 Mixin 이 없거나 아직 로드되지 않음)"));
             }
         }
     }
 
-    private static String describe(final String mod, final MixinControl.Action action) {
-        return switch (action) {
-            case DISABLE -> "비활성화 (mixins.yml)";
-            case SERIALIZE -> "직렬 (mixins.yml)";
-            case PARALLEL -> "병렬 (mixins.yml)";
+    private static String describe(final String mod, final MixinControl.Handler handler) {
+        return switch (handler.action()) {
+            case DISABLE -> "비활성화 (" + handler.source() + ")";
+            case SERIALIZE -> "직렬 (" + handler.source() + ")";
+            case PARALLEL -> "병렬 (" + handler.source() + ")";
             case AUTO -> {
                 final GateOwner owner = GateOwners.mod(mod);
                 yield owner != null && owner.parallel() ? "병렬 (" + owner.reason() + ")" : "직렬 (자동)";

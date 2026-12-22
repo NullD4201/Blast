@@ -79,6 +79,21 @@
          this.jumpControl = new JumpControl(this);
          this.bodyRotationControl = this.createBodyControl();
          this.navigation = this.createNavigation(level);
+@@ -188,6 +_,14 @@
+         return malus == null ? pathType.getMalus() : malus;
+     }
+ 
++    // Blast start - Blast API
++    public volatile blast.impl.MobAIs.@Nullable State blast$ai;
++
++    public void blast$resetPathfindingMalus(PathType pathType) {
++        this.pathfindingMalus.remove(pathType);
++    }
++    // Blast end - Blast API
++
+     public void setPathfindingMalus(PathType pathType, float cost) {
+         this.pathfindingMalus.put(pathType, cost);
+     }
 @@ -206,6 +_,23 @@
          return this.lookControl;
      }

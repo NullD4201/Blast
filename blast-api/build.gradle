@@ -1,0 +1,25 @@
+// The API for plugins and mods. It is compiled against the Paper API only, so it cannot use internal classes by accident.
+// The server contains the same classes, so plugins and mods must not include them.
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+group = 'dev.blast'
+version = project.blast_api_version
+
+java {
+    withSourcesJar()
+}
+
+dependencies {
+    compileOnly "io.papermc.paper:paper-api:${project.paper_version}"
+}
+
+publishing {
+    publications {
+        maven(MavenPublication) {
+            from components.java
+        }
+    }
+}

@@ -445,7 +445,7 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
 
     @Override
     public int getEntityId() {
-        return this.getHandle().getId();
+        return this.entity.getId(); // Blast - the id never changes
     }
 
     @Override

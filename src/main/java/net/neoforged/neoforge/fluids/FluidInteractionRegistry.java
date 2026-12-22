@@ -129,7 +129,16 @@ public final class FluidInteractionRegistry {
          */
         public InteractionInformation(HasFluidInteraction predicate, Function<FluidState, BlockState> getState) {
             this(predicate, (level, currentPos, relativePos, currentState) -> {
-                level.setBlockAndUpdate(currentPos, EventHooks.fireFluidPlaceBlockEvent(level, currentPos, currentPos, getState.apply(currentState)));
+                // Blast start - call BlockFormEvent
+                final BlockState formed = EventHooks.fireFluidPlaceBlockEvent(level, currentPos, currentPos, getState.apply(currentState));
+                if (level instanceof net.minecraft.server.level.ServerLevel) {
+                    if (!org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockFormEvent(level, currentPos, formed, net.minecraft.world.level.block.Block.UPDATE_ALL)) {
+                        return;
+                    }
+                } else {
+                    level.setBlockAndUpdate(currentPos, formed);
+                }
+                // Blast end - call BlockFormEvent
                 level.levelEvent(1501, currentPos, 0);
             });
         }

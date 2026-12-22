@@ -75,7 +75,7 @@
      implements Nameable,
      EntityAccess,
      ScoreHolder,
-@@ -168,7 +_,68 @@
+@@ -168,7 +_,69 @@
      ItemOwner,
      SlotProvider,
      DebugValueSource,
@@ -117,6 +117,7 @@
 +    }
 +    // Paper end - Share random for entities to make them more random
 +    public org.bukkit.event.entity.CreatureSpawnEvent.@Nullable SpawnReason spawnReason; // Paper - Entity#getEntitySpawnReason
++    public blast.impl.@Nullable CauseNode blast$cause; // Blast - event causes
 +
 +    public void spawnReason(org.bukkit.event.entity.CreatureSpawnEvent.@Nullable SpawnReason spawnReason){
 +        this.spawnReason = spawnReason;
@@ -163,7 +164,7 @@
      public double xo;
      public double yo;
      public double zo;
-@@ -247,14 +_,15 @@
+@@ -247,29 +_,30 @@
      public double xOld;
      public double yOld;
      public double zOld;
@@ -181,7 +182,26 @@
 +    public int invulnerableTime;
      protected boolean firstTick = true;
      protected final SynchedEntityData entityData;
-     protected static final EntityDataAccessor<Byte> DATA_SHARED_FLAGS_ID = SynchedEntityData.defineId(Entity.class, EntityDataSerializers.BYTE);
+-    protected static final EntityDataAccessor<Byte> DATA_SHARED_FLAGS_ID = SynchedEntityData.defineId(Entity.class, EntityDataSerializers.BYTE);
++    public static final EntityDataAccessor<Byte> DATA_SHARED_FLAGS_ID = SynchedEntityData.defineId(Entity.class, EntityDataSerializers.BYTE);
+     protected static final int FLAG_ONFIRE = 0;
+     private static final int FLAG_SHIFT_KEY_DOWN = 1;
+     private static final int FLAG_SPRINTING = 3;
+     private static final int FLAG_SWIMMING = 4;
+     public static final int FLAG_INVISIBLE = 5;
+-    protected static final int FLAG_GLOWING = 6;
++    public static final int FLAG_GLOWING = 6;
+     protected static final int FLAG_FALL_FLYING = 7;
+     private static final EntityDataAccessor<Integer> DATA_AIR_SUPPLY_ID = SynchedEntityData.defineId(Entity.class, EntityDataSerializers.INT);
+-    private static final EntityDataAccessor<Optional<Component>> DATA_CUSTOM_NAME = SynchedEntityData.defineId(
++    public static final EntityDataAccessor<Optional<Component>> DATA_CUSTOM_NAME = SynchedEntityData.defineId(
+         Entity.class, EntityDataSerializers.OPTIONAL_COMPONENT
+     );
+-    private static final EntityDataAccessor<Boolean> DATA_CUSTOM_NAME_VISIBLE = SynchedEntityData.defineId(Entity.class, EntityDataSerializers.BOOLEAN);
++    public static final EntityDataAccessor<Boolean> DATA_CUSTOM_NAME_VISIBLE = SynchedEntityData.defineId(Entity.class, EntityDataSerializers.BOOLEAN);
+     private static final EntityDataAccessor<Boolean> DATA_SILENT = SynchedEntityData.defineId(Entity.class, EntityDataSerializers.BOOLEAN);
+     private static final EntityDataAccessor<Boolean> DATA_NO_GRAVITY = SynchedEntityData.defineId(Entity.class, EntityDataSerializers.BOOLEAN);
+     protected static final EntityDataAccessor<Pose> DATA_POSE = SynchedEntityData.defineId(Entity.class, EntityDataSerializers.POSE);
 @@ -280,15 +_,15 @@
      public boolean syncPosition;
      public boolean syncVelocity;
@@ -2464,7 +2484,7 @@
      }
  
      public boolean isInvulnerable() {
-@@ -3135,6 +_,13 @@
+@@ -3135,23 +_,876 @@
      }
  
      public void restoreFrom(Entity oldEntity) {
@@ -2478,7 +2498,11 @@
          try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(this.problemPath(), LOGGER)) {
              TagValueOutput entityData = TagValueOutput.createWithContext(reporter, oldEntity.registryAccess());
              oldEntity.saveWithoutId(entityData);
-@@ -3145,13 +_,858 @@
+             this.load(TagValueInput.create(reporter, this.registryAccess(), entityData.buildResult()));
+         }
+ 
++        blast.impl.Causes.replaced(oldEntity, this); // Blast - event causes
+         this.portalCooldown = oldEntity.portalCooldown;
          this.portalProcess = oldEntity.portalProcess;
      }
  

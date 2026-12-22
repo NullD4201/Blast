@@ -174,7 +174,7 @@
          @Override
          public void dataChanged(AbstractContainerMenu container, int id, int value) {
          }
-@@ -367,10 +_,89 @@
+@@ -367,13 +_,95 @@
          public void sendSystemMessage(Component message) {
              ServerPlayer.this.sendSystemMessage(message);
          }
@@ -261,9 +261,15 @@
 +        return this.viewDistanceHolder;
 +    }
 +    // Paper end - rewrite chunk system
++
++    public volatile blast.impl.@Nullable PlayerViews blast$view; // Blast - player views
  
      public ServerPlayer(MinecraftServer server, ServerLevel level, GameProfile gameProfile, ClientInformation clientInformation) {
          super(level, gameProfile);
++        this.blast$view = blast.impl.PlayerViews.find(gameProfile.id()); // Blast - player views
+         this.server = server;
+         this.textFilter = server.createTextFilterForPlayer(this);
+         this.gameMode = server.createGameModeForPlayer(this);
 @@ -381,14 +_,172 @@
          this.recipeBook = new ServerRecipeBook((id, output) -> server.getRecipeManager().listDisplaysForRecipe(id, output));
          this.stats = server.getPlayerList().getPlayerStats(this);

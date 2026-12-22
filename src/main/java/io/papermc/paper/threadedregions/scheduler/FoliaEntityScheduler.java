@@ -29,7 +29,7 @@ public final class FoliaEntityScheduler implements EntityScheduler {
                 return;
             }
             try {
-                runnable.run();
+                blast.impl.Causes.runTask(plugin, blast.impl.Causes.capture(), runnable); // Blast - compatibility gate, event causes
             } catch (final Throwable throwable) {
                 plugin.getLogger().log(Level.WARNING, "Entity task for " + plugin.getDescription().getFullName() + " generated an exception", throwable);
             }
@@ -164,10 +164,10 @@ public final class FoliaEntityScheduler implements EntityScheduler {
 
             try {
                 if (!retired) {
-                    this.run.accept(this);
+                    blast.impl.Causes.runTask(this.plugin, blast.impl.Causes.capture(), () -> this.run.accept(this)); // Blast - compatibility gate, event causes
                 } else {
                     if (this.retired != null) {
-                        this.retired.run();
+                        blast.impl.Causes.runTask(this.plugin, blast.impl.Causes.capture(), this.retired); // Blast - compatibility gate, event causes
                     }
                 }
             } catch (final Throwable throwable) {

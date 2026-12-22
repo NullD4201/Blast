@@ -40,7 +40,7 @@ public final class EntityScheduler {
      */
     public final CraftEntity entity;
 
-    private static final record ScheduledTask(Consumer<? extends Entity> run, Consumer<? extends Entity> retired) {}
+    private static final record ScheduledTask(Consumer<? extends Entity> run, Consumer<? extends Entity> retired, blast.impl.CauseNode cause) {} // Blast - event causes
 
     private long tickCount = 0L;
     private static final long RETIRED_TICK_COUNT = -1L;
@@ -209,7 +209,7 @@ public final class EntityScheduler {
     public boolean schedule(final Consumer<? extends Entity> run, final Consumer<? extends Entity> retired, final long delay) {
         Objects.requireNonNull(run, "Run task may not be null");
 
-        final ScheduledTask task = new ScheduledTask(run, retired);
+        final ScheduledTask task = new ScheduledTask(run, retired, blast.impl.Causes.capture()); // Blast - event causes
         synchronized (this.stateLock) {
             if (this.tickCount == RETIRED_TICK_COUNT) {
                 return false;
@@ -271,7 +271,14 @@ public final class EntityScheduler {
             final ScheduledTask task = this.currentlyExecuting.pollFirst();
 
             if (this.tickCount != RETIRED_TICK_COUNT) {
-                ((Consumer<Entity>)task.run).accept(thisEntity);
+                // Blast start - event causes
+                final blast.impl.CauseNode previous = blast.impl.Causes.resume(task.cause);
+                try {
+                    ((Consumer<Entity>)task.run).accept(thisEntity);
+                } finally {
+                    blast.impl.Causes.restore(previous);
+                }
+                // Blast end - event causes
             } else {
                 // retired synchronously
                 // note: here task is null

@@ -2,6 +2,9 @@ plugins {
     id 'java-library'
 }
 
+// The part of the Mixin API that is needed before Minecraft is loaded
+sourceSets.main.java.srcDir rootProject.file('blast-mixin-api/src/early/java')
+
 jar {
     manifest {
         attributes(

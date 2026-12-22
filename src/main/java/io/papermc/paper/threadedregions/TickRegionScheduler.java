@@ -290,11 +290,30 @@ public final class TickRegionScheduler {
         private RegionizedWorldData currentTickingWorldRegionizedData;
         private SchedulableTick currentTickingTask;
         private net.minecraft.world.entity.Entity followedEntity; // Blast - compatibility gate
+        private blast.impl.CauseNode cause; // Blast - event causes
 
         public TickThreadRunner(final ThreadGroup group, final Runnable run, final String name) {
             super(group, run, name);
         }
     }
+
+    // Blast start - event causes
+    private static final ThreadLocal<blast.impl.CauseNode> OTHER_CAUSE = new ThreadLocal<>();
+
+    public static blast.impl.CauseNode getCause() {
+        return Thread.currentThread() instanceof TickThreadRunner runner ? runner.cause : OTHER_CAUSE.get();
+    }
+
+    public static void setCause(final blast.impl.CauseNode cause) {
+        if (Thread.currentThread() instanceof TickThreadRunner runner) {
+            runner.cause = cause;
+        } else if (cause == null) {
+            OTHER_CAUSE.remove();
+        } else {
+            OTHER_CAUSE.set(cause);
+        }
+    }
+    // Blast end - event causes
 
     // Blast start - compatibility gate
     /** The entity that the current thread is ticking, see {@link blast.gate.CompatGate#follow}. */

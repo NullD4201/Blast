@@ -79,7 +79,16 @@ public class BukkitDamageHooks {
         float resistanceModifier = resistance.apply((double) damage).floatValue();
         damage += resistanceModifier;
 
-        com.google.common.base.Function<Double, Double> magic = mod -> -(mod - livingEntity.getDamageAfterMagicAbsorb(damagesource, mod.floatValue()));
+        com.google.common.base.Function<Double, Double> magic = mod -> {
+            // Blast start - the resistance is a modifier of its own
+            livingEntity.blast$calculatesMagic = true;
+            try {
+                return -(mod - livingEntity.getDamageAfterMagicAbsorb(damagesource, mod.floatValue()));
+            } finally {
+                livingEntity.blast$calculatesMagic = false;
+            }
+            // Blast end
+        };
         float magicModifier = magic.apply((double) damage).floatValue();
         damage += magicModifier;
 

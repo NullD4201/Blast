@@ -90,7 +90,7 @@
      public boolean moveTo(double x, double y, double z, double speedModifier) {
          return this.moveTo(this.createPath(x, y, z, 1), speedModifier);
      }
-@@ -183,8 +_,23 @@
+@@ -183,11 +_,27 @@
      }
  
      public boolean moveTo(Entity target, int reachRange, double speedModifier) {
@@ -115,6 +115,10 @@
      }
  
      public boolean moveTo(@Nullable Path newPath, double speedModifier) {
++        if (newPath != null) newPath = blast.impl.MobAIs.modify(this.mob, newPath); // Blast - Blast API
+         if (newPath == null) {
+             this.path = null;
+             return false;
 @@ -250,11 +_,14 @@
          Vec3 mobPos = this.getTempMobPos();
          this.maxDistanceToWaypoint = this.mob.getBbWidth() > 0.75F ? this.mob.getBbWidth() / 2.0F : 0.75F - this.mob.getBbWidth() / 2.0F;

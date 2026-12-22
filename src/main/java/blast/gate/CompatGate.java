@@ -175,11 +175,13 @@ public final class CompatGate {
      * @return the value for {@link #unfollow}
      */
     public static @Nullable Entity follow(final @Nullable Entity entity) {
+        blast.impl.Causes.follow(entity);
         return TickRegionScheduler.setFollowedEntity(entity);
     }
 
     public static void unfollow(final @Nullable Entity previous) {
         TickRegionScheduler.setFollowedEntity(previous);
+        blast.impl.Causes.follow(previous);
         if (LOCK.isHeldByCurrentThread() && following) {
             following = false;
             exit();
@@ -534,7 +536,7 @@ public final class CompatGate {
 
     /** Makes sure that the current thread may work on the entity, by borrowing its region if necessary. */
     public static void require(final Entity entity, final String message) {
-        if (!claim(entity)) {
+        if (!TickThread.isTickThreadFor(entity) && !claim(entity)) {
             throw new UnsupportedOperationException(message);
         }
     }

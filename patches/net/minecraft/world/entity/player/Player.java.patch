@@ -416,7 +416,7 @@
      }
  
      @Override
-@@ -736,18 +_,33 @@
+@@ -736,18 +_,36 @@
      @Override
      protected void actuallyHurt(ServerLevel level, DamageSource source, float dmg) {
          if (!this.isInvulnerableTo(level, source)) {
@@ -428,8 +428,11 @@
 -            float absorbedDamage = originalDamage - dmg;
 +            // Neo (ImplNote): Keep this in-sync with the equivalent patches in LivingEntity#actuallyHurt.
 +            // Neo: Primary damage pipeline hooks. Compute the armor and enchantment reductions against the "original" damage, and then fire LivingDamageEvent.Pre
-+            this.damageContainers.peek().setReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ARMOR, this.damageContainers.peek().getNewDamage() - this.getDamageAfterArmorAbsorb(source, this.damageContainers.peek().getNewDamage()));
++            final org.bukkit.event.entity.EntityDamageEvent changedDamage = this.blast$changedDamage(); // Blast - apply the modifiers of EntityDamageEvent
++            this.damageContainers.peek().setReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ARMOR, blast$reduction(changedDamage, org.bukkit.event.entity.EntityDamageEvent.DamageModifier.ARMOR, this.damageContainers.peek().getNewDamage() - this.getDamageAfterArmorAbsorb(source, this.damageContainers.peek().getNewDamage()))); // Blast - apply the modifiers of EntityDamageEvent
++            if (changedDamage != null) this.blast$applyChangedDamage(changedDamage, source); else // Blast - apply the modifiers of EntityDamageEvent
 +            this.getDamageAfterMagicAbsorb(source, this.damageContainers.peek().getNewDamage());
++            blast.impl.DamageHit.skipped(this.damageContainers.peek()); // Blast - damage pipeline
 +
 +            // LivingDamageEvent.Pre is then able to mutate the container to change the reductions and change the "real" damage that will be inflicted.
 +            float damage = net.neoforged.neoforge.common.CommonHooks.onLivingDamagePre(this, this.damageContainers.peek());
@@ -441,10 +444,10 @@
 +
 +            // Next we attribute damage to absorption hearts. We record the amount blocked by absorption in the container for later calculations.
 +            // Mods reduction functions may adjust the split of damage between absorption and health, so we need to first apply the reductions and then compute the amounts that go to each pool.
-+            this.damageContainers.peek().setReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ABSORPTION, Math.min(this.getAbsorptionAmount(), damage));
-+            float absorbed = Math.min(damage, this.damageContainers.peek().getReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ABSORPTION));
++            this.damageContainers.peek().setReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ABSORPTION, blast$reduction(changedDamage, org.bukkit.event.entity.EntityDamageEvent.DamageModifier.ABSORPTION, Math.min(this.getAbsorptionAmount(), damage))); // Blast - apply the modifiers of EntityDamageEvent
++            float absorbed = Math.max(0.0F, Math.min(damage, this.damageContainers.peek().getReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ABSORPTION))); // Blast - damage pipeline
 +            this.setAbsorptionAmount(Math.max(0, this.getAbsorptionAmount() - absorbed));
-+            dmg = this.damageContainers.peek().getNewDamage();
++            dmg = blast.impl.DamageHit.end(this.damageContainers.peek()); // Blast - damage pipeline
 +            float absorbedDamage = absorbed;
              if (absorbedDamage > 0.0F && absorbedDamage < 3.4028235E37F) {
                  this.awardStat(Stats.DAMAGE_ABSORBED, Math.round(absorbedDamage * 10.0F));
@@ -525,11 +528,22 @@
      private boolean isAboveGround(float maxDownStep) {
          return this.onGround() || this.fallDistance < maxDownStep && !this.canFallAtLeast(0.0, 0.0, maxDownStep - this.fallDistance);
      }
-@@ -931,15 +_,26 @@
+@@ -931,15 +_,37 @@
      }
  
      public void attack(Entity entity) {
 -        if (!this.cannotAttack(entity)) {
++        // Blast start - event causes
++        final blast.impl.CauseNode cause = blast.impl.Causes.enter(this.getMainHandItem());
++        try {
++            this.attack0(entity);
++        } finally {
++            blast.impl.Causes.restore(cause);
++        }
++    }
++
++    private void attack0(Entity entity) {
++        // Blast end - event causes
 +        if (!net.neoforged.neoforge.common.CommonHooks.onPlayerAttackTarget(this, entity)) return;
 +        // Paper start - PlayerAttackEntityEvent
 +        boolean willAttack = !this.cannotAttack(entity); // Vanilla logic

@@ -1873,12 +1873,13 @@
 -                Component decorated = this.server.getChatDecorator().decorate(this.player, signedMessage.decoratedContent());
 -                this.chatMessageChain.append(filteredFuture, filtered -> {
 -                    PlayerChatMessage filteredMessage = signedMessage.withUnsignedContent(decorated).filter(filtered.mask());
+-                    this.broadcastChatMessage(filteredMessage);
 +                CompletableFuture<FilteredText> filteredFuture = this.filterTextPacket(signedMessage.signedContent()).thenApplyAsync(Function.identity(), this.server.chatExecutor); // CraftBukkit - async chat
 +                CompletableFuture<Component> decorated = net.neoforged.neoforge.common.CommonHooks.getServerChatSubmittedDecorator().decorate(this.player, signedMessage.decoratedContent()); // Paper - Adventure
 +                this.chatMessageChain.append(CompletableFuture.allOf(filteredFuture, decorated), filtered -> {
 +                    if (decorated.join() == null) return; // Forge: ServerChatEvent was canceled if this is null.
 +                    PlayerChatMessage filteredMessage = signedMessage.withUnsignedContent(decorated.join()).filter(filteredFuture.join().mask());
-                     this.broadcastChatMessage(filteredMessage);
++                    blast.impl.Causes.run(this.player, () -> this.broadcastChatMessage(filteredMessage)); // Blast - event causes
                  });
 -            });
 +            }, false); // CraftBukkit - async chat
@@ -1994,7 +1995,7 @@
 -            this.server.execute(chatHandler);
 +            // CraftBukkit start
 +            if (sync) {
-+                this.player.getBukkitEntity().taskScheduler.schedule((ServerPlayer player) -> chatHandler.run(), null, 1L);
++                this.player.getBukkitEntity().taskScheduler.schedule((ServerPlayer player) -> blast.impl.Causes.run(player, chatHandler), null, 1L); // Blast - event causes
 +            } else {
 +                chatHandler.run();
 +            }
@@ -2083,7 +2084,7 @@
 +            // Blast start - compatibility gate
 +            final String conversationInput = s;
 +            getCraftPlayer().taskScheduler.schedule((ServerPlayer player) -> {
-+                blast.gate.CompatGate.run(blast.gate.ServerTasks.UNKNOWN, () -> player.getBukkitEntity().acceptConversationInput(conversationInput));
++                blast.impl.Causes.run(player, () -> blast.gate.CompatGate.run(blast.gate.ServerTasks.UNKNOWN, () -> player.getBukkitEntity().acceptConversationInput(conversationInput)));
 +            }, null, 1L);
 +            // Blast end - compatibility gate
 +        } else if (this.player.getChatVisibility() == ChatVisiblity.SYSTEM) { // Re-add "Command Only" flag check

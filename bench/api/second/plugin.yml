@@ -1,0 +1,4 @@
+name: ApiSecond
+main: apisecond.ApiSecond
+version: 1.0
+api-version: '1.21'

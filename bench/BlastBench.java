@@ -73,7 +73,7 @@ public final class BlastBench {
 
     // ------------------------------------------------------------------ 봇
 
-    static final class Bot implements Runnable {
+    static class Bot implements Runnable {
         final int index;
         final String name;
         final int port;
@@ -98,7 +98,7 @@ public final class BlastBench {
         private OutputStream out;
         private int threshold = -1;
         volatile boolean reconnect;
-        private volatile int sequence;
+        volatile int sequence;
         private final Object writeLock = new Object();
 
         Bot(int index, int port, CountDownLatch joined) {
@@ -226,6 +226,7 @@ public final class BlastBench {
             while (true) {
                 FriendlyByteBuf p = this.read(in);
                 int id = p.readVarInt();
+                if (this.needsWholePackets()) this.received(id, new FriendlyByteBuf(p.duplicate()));
                 if (id == chunk) {
                     this.loaded.add(key(p.readInt(), p.readInt()));
                     this.chunks.incrementAndGet();
@@ -365,6 +366,15 @@ public final class BlastBench {
             return new IOException(this.closeReason);
         }
 
+        /** 받은 패킷을 모두 확인하는 시험용 봇이 재정의한다. */
+        void received(int id, FriendlyByteBuf packet) throws IOException {
+        }
+
+        /** 패킷 전체가 필요하면 true */
+        boolean needsWholePackets() {
+            return false;
+        }
+
         private FriendlyByteBuf read(DataInputStream in) throws IOException, DataFormatException {
             int length = readVarInt(in);
             byte[] frame = new byte[length];
@@ -375,7 +385,7 @@ public final class BlastBench {
             int size = buf.readVarInt();
             if (size == 0) return buf;
             // 필요한 값은 모두 패킷 앞부분에 있으므로 일부만 압축을 풀어 봇의 CPU 사용량을 줄인다.
-            byte[] head = new byte[Math.min(size, 512)];
+            byte[] head = new byte[this.needsWholePackets() ? size : Math.min(size, 512)];
             Inflater inflater = new Inflater();
             try {
                 inflater.setInput(frame, buf.readerIndex(), buf.readableBytes());
@@ -391,7 +401,7 @@ public final class BlastBench {
             return new FriendlyByteBuf(Unpooled.wrappedBuffer(head));
         }
 
-        private void send(int id, java.util.function.Consumer<FriendlyByteBuf> writer) throws IOException {
+        void send(int id, java.util.function.Consumer<FriendlyByteBuf> writer) throws IOException {
             FriendlyByteBuf body = new FriendlyByteBuf(Unpooled.buffer());
             body.writeVarInt(id);
             writer.accept(body);

@@ -85,6 +85,8 @@ public class CraftTask implements BukkitTask, Runnable { // Spigot
         return this.createdAt;
     }
 
+    final blast.impl.CauseNode blast$cause = blast.impl.Causes.capture(); // Blast - event causes
+
     long getPeriod() {
         return this.period;
     }

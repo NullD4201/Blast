@@ -145,6 +145,7 @@ public class FoliaGlobalRegionScheduler implements GlobalRegionScheduler {
         private final long repeatDelay; // in ticks
         private Consumer<ScheduledTask> run;
         private volatile int state;
+        private final blast.impl.CauseNode cause = blast.impl.Causes.capture(); // Blast - event causes
 
         private static final VarHandle STATE_HANDLE = ConcurrentUtil.getVarHandle(GlobalScheduledTask.class, "state", int.class);
 
@@ -175,7 +176,15 @@ public class FoliaGlobalRegionScheduler implements GlobalRegionScheduler {
             }
 
             try {
-                blast.gate.CompatGate.run(blast.gate.GateOwners.of(this.plugin), () -> this.run.accept(this)); // Blast - compatibility gate
+                // Blast start - compatibility gate, event causes
+                final blast.gate.GateOwner owner = blast.gate.GateOwners.of(this.plugin);
+                final blast.impl.CauseNode previous = blast.impl.Causes.resume(this.cause, owner);
+                try {
+                    blast.gate.CompatGate.run(owner, () -> this.run.accept(this));
+                } finally {
+                    blast.impl.Causes.restore(previous);
+                }
+                // Blast end - compatibility gate, event causes
             } catch (final Throwable throwable) {
                 this.plugin.getLogger().log(Level.WARNING, "Global task for " + this.plugin.getDescription().getFullName() + " generated an exception", throwable);
             } finally {

@@ -49,3 +49,9 @@ tasks.withType(JavaCompile).configureEach {
     options.compilerArgs << '-Xmaxerrs' << '10000'
     options.compilerArgs += "-Xlint:-removal"
 }
+
+// 플러그인과 모드 개발에 사용할 API 를 로컬 Maven 저장소에 배포한다
+tasks.register('publishBlastApis') {
+    group = 'publishing'
+    dependsOn ':blast-api:publishToMavenLocal', ':blast-mixin-api:publishToMavenLocal'
+}

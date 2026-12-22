@@ -64,6 +64,7 @@ public class DamageContainer {
     private int invulnerabilityTicksAfterAttack = 20;
     private boolean damageSideEffects = true;
     private float inflictedDamage = 0;
+    public blast.impl.@org.jspecify.annotations.Nullable DamageHit blast$hit; // Blast - damage pipeline
 
     public DamageContainer(DamageSource source, float originalDamage) {
         this.source = source;
@@ -184,6 +185,7 @@ public class DamageContainer {
     @ApiStatus.Internal
     public void setReduction(Reduction reduction, float amount) {
         float modifiedReduction = modifyReduction(reduction, amount);
+        if (this.blast$hit != null) modifiedReduction = this.blast$hit.reduce(reduction, modifiedReduction); // Blast - damage pipeline
         this.reductions.put(reduction, modifiedReduction);
         this.newDamage = Math.max(this.newDamage - modifiedReduction, 0);
     }

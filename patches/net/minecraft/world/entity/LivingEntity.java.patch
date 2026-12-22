@@ -951,7 +951,7 @@
          if (this.isDeadOrDying()) {
              return false;
          }
-@@ -1189,26 +_,70 @@
+@@ -1189,54 +_,119 @@
          if (source.is(DamageTypeTags.IS_FIRE) && this.hasEffect(MobEffects.FIRE_RESISTANCE)) {
              return false;
          }
@@ -965,6 +965,7 @@
 +            return false;
 +        }
  
++        blast.impl.DamageHit.begin(this, this.damageContainers.peek()); // Blast - damage pipeline
          if (this.isSleeping()) {
              this.stopSleeping();
          }
@@ -994,14 +995,15 @@
  
 +        // Youer start
 +        // Paper - fix invulnerability reduction in EntityDamageEvent - only pass lastHurt when invulnerability ticks actually reduce this hit, otherwise BLOCKING is computed on stale reduced damage
-+        float invulnerabilityRelatedLastDamage = this.damageCooldownTime > 10.0F && !source.is(DamageTypeTags.BYPASSES_COOLDOWN) && damage > this.lastHurt ? this.lastHurt : 0.0F;
++        float invulnerabilityRelatedLastDamage = this.damageCooldownTime > 10.0F && !source.is(DamageTypeTags.BYPASSES_COOLDOWN) && !blast.impl.DamageHit.ignoresInvulnerability(this.damageContainers.peek()) && damage > this.lastHurt ? this.lastHurt : 0.0F;
 +        bukkitEntityDamageEvent = BukkitDamageHooks.handleEntityDamage(this, source, damage, invulnerabilityRelatedLastDamage); // Transmits the mod's modified damage value to the Bukkit event
 +        if (bukkitEntityDamageEvent == null || bukkitEntityDamageEvent.isCancelled()) {
 +            this.damageContainers.pop();
 +            return false;
 +        }
-+        damageContainers.peek().setNewDamage((float) bukkitEntityDamageEvent.getDamage());
-+        damage = (float) bukkitEntityDamageEvent.getDamage();
++        damage = Math.max((float) bukkitEntityDamageEvent.getDamage(), 0.0F); // Blast - plugins can set a negative damage
++        damageContainers.peek().setNewDamage(damage);
++        blast.impl.DamageHit.start(this.damageContainers.peek()); // Blast - damage pipeline
 +        if (source.getEntity() instanceof net.minecraft.world.entity.player.Player player) {
 +            player.resetAttackStrengthTicker();
 +        }
@@ -1013,22 +1015,23 @@
          damage -= damageBlocked;
          boolean blocked = damageBlocked > 0.0F;
          if (source.is(DamageTypeTags.IS_FREEZING) && this.is(EntityTypeTags.FREEZE_HURTS_EXTRA_TYPES)) {
-+            damage = applyBukkitDamageModifier(EntityDamageEvent.DamageModifier.FREEZING, damage);
-             damage *= 5.0F;
+-            damage *= 5.0F;
++            damage = this.blast$changedDamage() instanceof EntityDamageEvent changed ? damage + (float) changed.getDamage(EntityDamageEvent.DamageModifier.FREEZING) : damage * 5.0F; // Blast - apply the modifiers of EntityDamageEvent
          }
  
          if (source.is(DamageTypeTags.DAMAGES_HELMET) && !this.getItemBySlot(EquipmentSlot.HEAD).isEmpty()) {
-+            damage = applyBukkitDamageModifier(EntityDamageEvent.DamageModifier.HARD_HAT, damage);
              this.hurtHelmet(source, damage);
-             damage *= 0.75F;
+-            damage *= 0.75F;
++            damage = this.blast$changedDamage() instanceof EntityDamageEvent changed ? damage + (float) changed.getDamage(EntityDamageEvent.DamageModifier.HARD_HAT) : damage * 0.75F; // Blast - apply the modifiers of EntityDamageEvent
          }
-@@ -1216,27 +_,47 @@
+ 
          if (Float.isNaN(damage) || Float.isInfinite(damage)) {
              damage = Float.MAX_VALUE;
          }
 +        this.damageContainers.peek().setNewDamage(damage); // Neo: Update container with vanilla changes
  
 -        boolean tookFullDamage = true;
+-        if (this.damageCooldownTime > 10.0F && !source.is(DamageTypeTags.BYPASSES_COOLDOWN)) {
 +        boolean performSideEffects = true; // Neo: Rename local variable to be more clear on its behavior
 +        // Paper start - skipVanillaDamageTickWhenShieldBlocked
 +        // Paper's actuallyHurt returns false for a fully shield-blocked hit on a player when this unsupported
@@ -1039,7 +1042,7 @@
 +            return false;
 +        }
 +        // Paper end - skipVanillaDamageTickWhenShieldBlocked
-         if (this.damageCooldownTime > 10.0F && !source.is(DamageTypeTags.BYPASSES_COOLDOWN)) {
++        if (this.damageCooldownTime > 10.0F && !source.is(DamageTypeTags.BYPASSES_COOLDOWN) && !blast.impl.DamageHit.ignoresInvulnerability(this.damageContainers.peek())) {
              if (damage <= this.lastHurt) {
 +                // Neo: Pop the container when vanilla would abort the incoming damage due to the invulnerability ticks.
 +                this.damageContainers.pop();
@@ -1049,6 +1052,7 @@
 +            // Neo: If we are going to do damage despite invulnerability (due to the damage being higher than prior), we need to setup the container differently.
 +            this.damageContainers.peek().setShouldCauseSideEffects(false);
 +            this.damageContainers.peek().setPostAttackInvulnerabilityTicks(this.damageCooldownTime);
++            blast.impl.DamageHit.restoreInvulnerabilityTicks(this.damageContainers.peek()); // Blast - damage pipeline
 +            this.damageContainers.peek().setReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.INVULNERABILITY, this.lastHurt);
  
              this.actuallyHurt(level, source, damage - this.lastHurt);
@@ -1659,47 +1663,88 @@
              damage = CombatRules.getDamageAfterAbsorb(
                  this, damage, damageSource, this.getArmorValue(), (float)this.getAttributeValue(Attributes.ARMOR_TOUGHNESS)
              );
-@@ -1900,7 +_,19 @@
+@@ -1900,12 +_,53 @@
          return damage;
      }
  
 -    protected float getDamageAfterMagicAbsorb(DamageSource damageSource, float damage) {
-+    private float applyBukkitDamageModifier(EntityDamageEvent.DamageModifier modifier, float currentDamage) {
-+        if (bukkitEntityDamageEvent != null && bukkitEntityDamageEvent.isApplicable(modifier)) {
-+            double baseDamage = bukkitEntityDamageEvent.getDamage();
-+            if (bukkitEntityDamageEvent.isStillOriginal(modifier, baseDamage, currentDamage)) {
-+                return (float) (baseDamage + bukkitEntityDamageEvent.getDamage(modifier));
-+            } else {
-+                return (float) (baseDamage + (currentDamage - baseDamage));
++    // Blast start - apply the modifiers of EntityDamageEvent
++    /** True while the MAGIC modifier of the event is calculated, which must neither include the resistance again nor change the damage container. */
++    public boolean blast$calculatesMagic;
++
++    /** The event of the current hit if a plugin changed it. Then all parts of the damage are taken from the event, so that the entity loses getFinalDamage(). */
++    protected final @Nullable EntityDamageEvent blast$changedDamage() {
++        final EntityDamageEvent event = this.bukkitEntityDamageEvent;
++        if (event != null) {
++            for (final EntityDamageEvent.DamageModifier modifier : EntityDamageEvent.DamageModifier.values()) {
++                if (event.isApplicable(modifier) && event.getDamage(modifier) != event.getOriginalDamage(modifier)) {
++                    return event;
++                }
 +            }
 +        }
-+        return currentDamage;
++        return null;
 +    }
++
++    protected static float blast$reduction(final @Nullable EntityDamageEvent changed, final EntityDamageEvent.DamageModifier modifier, final float calculated) {
++        return changed == null || !changed.isApplicable(modifier) ? calculated : (float) -changed.getDamage(modifier);
++    }
++
++    protected final void blast$applyChangedDamage(final EntityDamageEvent changed, final DamageSource source) {
++        final float resisted = blast$reduction(changed, EntityDamageEvent.DamageModifier.RESISTANCE, 0.0F);
++        final float enchantments = blast$reduction(changed, EntityDamageEvent.DamageModifier.MAGIC, 0.0F);
++        if (resisted != 0.0F) {
++            this.damageContainers.peek().setReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.MOB_EFFECTS, resisted);
++            if (resisted > 0.0F && resisted < 3.4028235E37F) {
++                if (this instanceof ServerPlayer serverPlayer) {
++                    serverPlayer.awardStat(Stats.DAMAGE_RESISTED, Math.round(resisted * 10.0F));
++                } else if (source.getEntity() instanceof ServerPlayer serverPlayer) {
++                    serverPlayer.awardStat(Stats.DAMAGE_DEALT_RESISTED, Math.round(resisted * 10.0F));
++                }
++            }
++        }
++        blast.impl.DamageHit.effects(this.damageContainers.peek(), 0.0F);
++        if (enchantments != 0.0F) {
++            this.damageContainers.peek().setReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ENCHANTMENTS, enchantments);
++        }
++    }
++    // Blast end - apply the modifiers of EntityDamageEvent
 +
 +    public float getDamageAfterMagicAbsorb(DamageSource damageSource, float damage) {
          if (damageSource.is(DamageTypeTags.BYPASSES_EFFECTS)) {
              return damage;
          }
-@@ -1911,8 +_,10 @@
+ 
+-        if (this.hasEffect(MobEffects.RESISTANCE) && !damageSource.is(DamageTypeTags.BYPASSES_RESISTANCE)) {
++        if (!this.blast$calculatesMagic && this.hasEffect(MobEffects.RESISTANCE) && !damageSource.is(DamageTypeTags.BYPASSES_RESISTANCE)) { // Blast - apply the modifiers of EntityDamageEvent
+             int absorbValue = (this.getEffect(MobEffects.RESISTANCE).getAmplifier() + 1) * 5;
+             int absorb = 25 - absorbValue;
              float v = damage * absorb;
-             float oldDamage = damage;
+@@ -1913,6 +_,7 @@
              damage = Math.max(v / 25.0F, 0.0F);
-+            damage = applyBukkitDamageModifier(EntityDamageEvent.DamageModifier.RESISTANCE, damage);
              float damageResisted = oldDamage - damage;
              if (damageResisted > 0.0F && damageResisted < 3.4028235E37F) {
 +                this.damageContainers.peek().setReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.MOB_EFFECTS, damageResisted);
                  if (this instanceof ServerPlayer serverPlayer) {
                      serverPlayer.awardStat(Stats.DAMAGE_RESISTED, Math.round(damageResisted * 10.0F));
                  } else if (damageSource.getEntity() instanceof ServerPlayer) {
-@@ -1938,6 +_,7 @@
+@@ -1921,6 +_,7 @@
+             }
+         }
+ 
++        damage = blast.impl.DamageHit.effects(this.damageContainers.peek(), damage); // Blast - damage pipeline
+         if (damage <= 0.0F) {
+             return 0.0F;
+         }
+@@ -1938,6 +_,8 @@
  
          if (enchantmentArmor > 0.0F) {
              damage = CombatRules.getDamageAfterMagicAbsorb(damage, enchantmentArmor);
++            if (!this.blast$calculatesMagic) // Blast - apply the modifiers of EntityDamageEvent
 +            this.damageContainers.peek().setReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ENCHANTMENTS, this.damageContainers.peek().getNewDamage() - damage);
          }
  
          return damage;
-@@ -1945,22 +_,41 @@
+@@ -1945,22 +_,40 @@
  
      protected void actuallyHurt(ServerLevel level, DamageSource source, float dmg) {
          if (!this.isInvulnerableTo(level, source)) {
@@ -1709,14 +1754,13 @@
 -            dmg = Math.max(dmg - this.getAbsorptionAmount(), 0.0F);
 -            this.setAbsorptionAmount(this.getAbsorptionAmount() - (originalDamage - dmg));
 -            float absorbedDamage = originalDamage - dmg;
-+            // Youer start
-+            float armorAbsorb = this.getDamageAfterArmorAbsorb(source, this.damageContainers.peek().getNewDamage());
-+            armorAbsorb = applyBukkitDamageModifier(EntityDamageEvent.DamageModifier.ARMOR, armorAbsorb);
-+            // Youer end
 +            // Neo (ImplNote): Keep this in-sync with the equivalent patches in Player#actuallyHurt.
 +            // Neo: Primary damage pipeline hooks. Compute the armor and enchantment reductions against the "original" damage, and then fire LivingDamageEvent.Pre
-+            this.damageContainers.peek().setReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ARMOR, this.damageContainers.peek().getNewDamage() - this.getDamageAfterArmorAbsorb(source, this.damageContainers.peek().getNewDamage()));
++            final org.bukkit.event.entity.EntityDamageEvent changedDamage = this.blast$changedDamage(); // Blast - apply the modifiers of EntityDamageEvent
++            this.damageContainers.peek().setReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ARMOR, blast$reduction(changedDamage, org.bukkit.event.entity.EntityDamageEvent.DamageModifier.ARMOR, this.damageContainers.peek().getNewDamage() - this.getDamageAfterArmorAbsorb(source, this.damageContainers.peek().getNewDamage()))); // Blast - apply the modifiers of EntityDamageEvent
++            if (changedDamage != null) this.blast$applyChangedDamage(changedDamage, source); else // Blast - apply the modifiers of EntityDamageEvent
 +            this.getDamageAfterMagicAbsorb(source, this.damageContainers.peek().getNewDamage());
++            blast.impl.DamageHit.skipped(this.damageContainers.peek()); // Blast - damage pipeline
 +
 +            // LivingDamageEvent.Pre is then able to mutate the container to change the reductions and change the "real" damage that will be inflicted.
 +            float damage = net.neoforged.neoforge.common.CommonHooks.onLivingDamagePre(this, this.damageContainers.peek());
@@ -1728,10 +1772,10 @@
 +
 +            // Next we attribute damage to absorption hearts. We record the amount blocked by absorption in the container for later calculations.
 +            // Mods reduction functions may adjust the split of damage between absorption and health, so we need to first apply the reductions and then compute the amounts that go to each pool.
-+            this.damageContainers.peek().setReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ABSORPTION, Math.min(this.getAbsorptionAmount(), damage));
-+            float absorbedDamage = Math.min(damage, this.damageContainers.peek().getReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ABSORPTION));
++            this.damageContainers.peek().setReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ABSORPTION, blast$reduction(changedDamage, org.bukkit.event.entity.EntityDamageEvent.DamageModifier.ABSORPTION, Math.min(this.getAbsorptionAmount(), damage))); // Blast - apply the modifiers of EntityDamageEvent
++            float absorbedDamage = Math.max(0.0F, Math.min(damage, this.damageContainers.peek().getReduction(net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ABSORPTION))); // Blast - damage pipeline
 +            this.setAbsorptionAmount(Math.max(0, this.getAbsorptionAmount() - absorbedDamage));
-+            dmg = this.damageContainers.peek().getNewDamage();
++            dmg = blast.impl.DamageHit.end(this.damageContainers.peek()); // Blast - damage pipeline
 +
              if (absorbedDamage > 0.0F && absorbedDamage < 3.4028235E37F && source.getEntity() instanceof ServerPlayer serverPlayer) {
                  serverPlayer.awardStat(Stats.DAMAGE_DEALT_ABSORBED, Math.round(absorbedDamage * 10.0F));

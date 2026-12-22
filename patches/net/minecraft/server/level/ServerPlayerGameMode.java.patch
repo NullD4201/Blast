@@ -265,10 +265,21 @@
      }
  
      public void destroyAndAck(BlockPos pos, int sequence, String exitId) {
-@@ -282,10 +_,38 @@
+@@ -281,11 +_,48 @@
+         }
      }
  
-     public boolean destroyBlock(BlockPos pos) {
+-    public boolean destroyBlock(BlockPos pos) {
++    public boolean destroyBlock(BlockPos pos) { // Blast start - event causes
++        final blast.impl.CauseNode cause = blast.impl.Causes.enter(this.player.getMainHandItem());
++        try {
++            return this.destroyBlock0(pos);
++        } finally {
++            blast.impl.Causes.restore(cause);
++        }
++    }
++
++    private boolean destroyBlock0(BlockPos pos) { // Blast end - event causes
 +        // Neo: Fire the BlockBreakEvent, and ignore the original ItemStack#canDestroyBlock check since the break event manages the status of it.
          BlockState state = this.level.getBlockState(pos);
 -        if (!this.player.getMainHandItem().canDestroyBlock(state, this.level, pos, this.player)) {
@@ -307,7 +318,7 @@
  
          BlockEntity blockEntity = this.level.getBlockEntity(pos);
          Block block = state.getBlock();
-@@ -298,29 +_,72 @@
+@@ -298,32 +_,84 @@
              return false;
          }
  
@@ -378,8 +389,9 @@
          }
  
          return true;
-+    }
-+
+     }
+ 
+-    public InteractionResult useItem(ServerPlayer player, Level level, ItemStack itemStack, InteractionHand hand) {
 +    /**
 +     * Neo: Patched-in method that handles actual removal of blocks for {@link #destroyBlock(BlockPos)}.
 +     *
@@ -394,9 +406,21 @@
 +        if (removed)
 +            state.getBlock().destroy(this.level, pos, state);
 +        return removed;
-     }
- 
-     public InteractionResult useItem(ServerPlayer player, Level level, ItemStack itemStack, InteractionHand hand) {
++    }
++
++    public InteractionResult useItem(ServerPlayer player, Level level, ItemStack itemStack, InteractionHand hand) { // Blast start - event causes
++        final blast.impl.CauseNode cause = blast.impl.Causes.enter(itemStack);
++        try {
++            return this.useItem0(player, level, itemStack, hand);
++        } finally {
++            blast.impl.Causes.restore(cause);
++        }
++    }
++
++    private InteractionResult useItem0(ServerPlayer player, Level level, ItemStack itemStack, InteractionHand hand) { // Blast end - event causes
+         if (this.gameModeForPlayer == GameType.SPECTATOR) {
+             return InteractionResult.PASS;
+         }
 @@ -332,8 +_,12 @@
              return InteractionResult.PASS;
          }
@@ -410,7 +434,7 @@
          InteractionResult result = itemStack.use(level, player, hand);
          ItemStack resultStack;
          if (result instanceof InteractionResult.Success success) {
-@@ -362,48 +_,75 @@
+@@ -362,48 +_,84 @@
          }
  
          if (!player.isUsingItem()) {
@@ -428,6 +452,7 @@
          return result;
      }
  
+-    public InteractionResult useItemOn(ServerPlayer player, Level level, ItemStack itemStack, InteractionHand hand, BlockHitResult hitResult) {
 +
 +    // CraftBukkit start - whole method
 +    public boolean interactResult = false;
@@ -435,7 +460,16 @@
 +    public BlockPos interactPosition;
 +    public InteractionHand interactHand;
 +    public ItemStack interactItemStack;
-     public InteractionResult useItemOn(ServerPlayer player, Level level, ItemStack itemStack, InteractionHand hand, BlockHitResult hitResult) {
++    public InteractionResult useItemOn(ServerPlayer player, Level level, ItemStack itemStack, InteractionHand hand, BlockHitResult hitResult) { // Blast start - event causes
++        final blast.impl.CauseNode cause = blast.impl.Causes.enter(itemStack);
++        try {
++            return this.useItemOn0(player, level, itemStack, hand, hitResult);
++        } finally {
++            blast.impl.Causes.restore(cause);
++        }
++    }
++
++    private InteractionResult useItemOn0(ServerPlayer player, Level level, ItemStack itemStack, InteractionHand hand, BlockHitResult hitResult) { // Blast end - event causes
 +        if (BanItem.checkMoShou(player, itemStack)) {
 +            player.setItemInHand(hand, ItemStack.EMPTY);
 +            return InteractionResult.FAIL;

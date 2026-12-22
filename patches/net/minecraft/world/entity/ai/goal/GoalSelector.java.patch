@@ -67,7 +67,32 @@
              if (!lockedFlags.getOrDefault(flag, NO_GOAL).canBeReplacedBy(goal)) {
                  return false;
              }
-@@ -68,7 +_,7 @@
+@@ -63,12 +_,32 @@
+         return true;
+     }
+ 
++    // Blast start - Blast API
++    private int blast$ticking;
++
++    /** Whether the goals are being iterated, so none may be added or removed. */
++    public boolean blast$isTicking() {
++        return this.blast$ticking > 0;
++    }
++    // Blast end - Blast API
++
+     public void tick() {
++        // Blast start - Blast API
++        this.blast$ticking++;
++        try {
++            this.tick0();
++        } finally {
++            this.blast$ticking--;
++        }
++    }
++
++    private void tick0() {
++        // Blast end - Blast API
+         ProfilerFiller profiler = Profiler.get();
          profiler.push("goalCleanup");
  
          for (WrappedGoal goal : this.availableGoals) {
@@ -93,12 +118,23 @@
                      WrappedGoal currentGoal = this.lockedFlags.getOrDefault(flag, NO_GOAL);
                      currentGoal.stop();
                      this.lockedFlags.put(flag, goal);
-@@ -93,7 +_,7 @@
+@@ -93,7 +_,18 @@
          this.tickRunningGoals(true);
      }
  
 -    public void tickRunningGoals(boolean forceTickAllRunningGoals) {
 +    public void tickRunningGoals(final boolean forceTickAllRunningGoals) {
++        // Blast start - Blast API
++        this.blast$ticking++;
++        try {
++            this.tickRunningGoals0(forceTickAllRunningGoals);
++        } finally {
++            this.blast$ticking--;
++        }
++    }
++
++    private void tickRunningGoals0(final boolean forceTickAllRunningGoals) {
++        // Blast end - Blast API
          ProfilerFiller profiler = Profiler.get();
          profiler.push("goalTick");
  

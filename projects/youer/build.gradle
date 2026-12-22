@@ -25,7 +25,7 @@ gradleutils.setupSigning(project: project, signAllPublications: true)
 sourceSets {
     main {
         java {
-            srcDirs rootProject.file('src/main/java')
+            srcDirs rootProject.file('src/main/java'), rootProject.file('blast-api/src/main/java'), rootProject.file('blast-mixin-api/src/main/java')
         }
         resources {
             srcDirs rootProject.file('src/main/resources'), rootProject.file('src/generated/resources')

@@ -16,6 +16,8 @@ public final class GateOwner {
     public final String version;
 
     private volatile boolean parallel;
+    /** Used by {@link blast.impl.Causes}. */
+    public volatile blast.impl.@org.jspecify.annotations.Nullable CauseNode cause;
     /** Why it is parallel or serial, shown by /blast threads. */
     private volatile String reason = "";
 

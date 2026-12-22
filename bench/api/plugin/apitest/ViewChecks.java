@@ -1,0 +1,153 @@
+package apitest;
+
+import blast.api.BlastApi;
+import blast.api.PlayerView;
+import java.util.HashMap;
+import java.util.Map;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Zombie;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.java.JavaPlugin;
+
+final class ViewChecks extends Checks {
+
+    ViewChecks(final JavaPlugin plugin) {
+        super(plugin);
+    }
+
+    private static String block(final Location at) {
+        return "block " + at.getBlockX() + " " + at.getBlockY() + " " + at.getBlockZ();
+    }
+
+    @Override
+    void run() throws Exception {
+        final BlastApi api = BlastApi.of(this.plugin);
+        final Plugin second = Bukkit.getPluginManager().getPlugin("ApiSecond");
+        final PlayerView view = api.view(bot(0));
+        final PlayerView other = BlastApi.of(second).view(bot(0));
+        final Location home = bot(0).getLocation();
+        final Location at = home.clone().add(5, 3, 5).toBlockLocation();
+
+        this.test("view: fake block for one player", () -> {
+            view.setBlock(at, Material.DIAMOND_BLOCK.createBlockData());
+            this.keepsSeeing(0, block(at), "diamond_block");
+            same("none", this.ask(1, block(at)));
+            same(Material.AIR, this.at(at, () -> at.getBlock().getType()));
+            same(Material.DIAMOND_BLOCK, view.block(at).getMaterial());
+        });
+        this.test("view: real change stays hidden", () -> {
+            this.at(at, () -> {
+                at.getBlock().setType(Material.STONE);
+                return null;
+            });
+            this.sees(1, block(at), "stone");
+            this.keepsSeeing(0, block(at), "diamond_block");
+        });
+        this.test("view: section update", () -> {
+            this.at(at, () -> {
+                for (int i = 0; i < 3; i++) {
+                    at.clone().add(0, i, 0).getBlock().setType(Material.GLASS);
+                }
+                return null;
+            });
+            this.sees(0, block(at.clone().add(0, 1, 0)), "glass");
+            this.keepsSeeing(0, block(at), "diamond_block");
+        });
+        this.test("view: chunk is sent again", () -> {
+            final String chunk = "chunks " + (at.getBlockX() >> 4) + " " + (at.getBlockZ() >> 4);
+            final int before = Integer.parseInt(this.ask(0, chunk));
+            this.teleport(bot(0), home.clone().add(1000, 0, 0));
+            Thread.sleep(500);
+            this.teleport(bot(0), home);
+            this.untilTrue(() -> Integer.parseInt(this.ask(0, chunk)) > before);
+            this.keepsSeeing(0, block(at), "diamond_block");
+        });
+        this.test("view: two plugins", () -> {
+            other.setBlock(at, Material.GOLD_BLOCK.createBlockData());
+            this.sees(0, block(at), "gold_block");
+            other.resetBlock(at);
+            this.keepsSeeing(0, block(at), "diamond_block");
+        });
+        this.test("view: reconnect", () -> {
+            final Player old = bot(0);
+            this.ask(0, "reconnect");
+            this.untilTrue(() -> bot(0) != null && bot(0) != old && bot(0).isConnected());
+            this.keepsSeeing(0, block(at), "diamond_block");
+        });
+        this.test("view: reset shows the real block", () -> {
+            view.resetBlock(at);
+            this.keepsSeeing(0, block(at), "glass");
+            same(null, view.block(at));
+        });
+        this.test("view: many blocks", () -> {
+            final Map<Location, BlockData> many = new HashMap<>();
+            for (int i = 0; i < 4096; i++) {
+                many.put(at.clone().add(i % 16, 10 + i / 256, i / 16 % 16), Material.EMERALD_BLOCK.createBlockData());
+            }
+            view.setBlocks(many);
+            this.sees(0, block(at.clone().add(15, 25, 15)), "emerald_block");
+            view.resetBlocks();
+            this.sees(0, block(at.clone().add(15, 25, 15)), "air");
+            this.sees(0, block(at.clone().add(0, 10, 0)), "air");
+        });
+
+        final Zombie zombie = this.at(home, () -> home.getWorld().spawn(home.clone().add(2, 0, 2), Zombie.class, mob -> mob.setAI(false)));
+        this.test("view: hide entity", () -> {
+            this.sees(0, "entity " + zombie.getEntityId(), "true");
+            view.hide(zombie);
+            this.keepsSeeing(0, "entity " + zombie.getEntityId(), "false");
+            same("true", this.ask(1, "entity " + zombie.getEntityId()));
+            check(view.isHidden(zombie) && !other.isHidden(zombie) && !bot(0).canSee(zombie), "state");
+            other.hide(zombie);
+            view.show(zombie);
+            this.keepsSeeing(0, "entity " + zombie.getEntityId(), "false");
+            other.show(zombie);
+            this.keepsSeeing(0, "entity " + zombie.getEntityId(), "true");
+        });
+        this.test("view: hide player", () -> {
+            final Player target = bot(1);
+            this.sees(0, "entity " + target.getEntityId(), "true");
+            view.hide(target);
+            this.sees(0, "entity " + target.getEntityId(), "false");
+            this.sees(0, "tab " + target.getUniqueId(), "false");
+            final Player old = bot(0);
+            this.ask(0, "reconnect");
+            this.untilTrue(() -> bot(0) != null && bot(0) != old && bot(0).isConnected());
+            this.keepsSeeing(0, "entity " + target.getEntityId(), "false");
+            same("false", this.ask(0, "tab " + target.getUniqueId()));
+            view.show(target);
+            this.sees(0, "tab " + target.getUniqueId(), "true");
+            this.keepsSeeing(0, "entity " + target.getEntityId(), "true");
+        });
+        this.test("view: plugin is disabled", () -> {
+            final PlayerView last = BlastApi.of(second).view(bot(0));
+            last.setBlock(at, Material.GOLD_BLOCK.createBlockData());
+            last.hide(zombie);
+            this.sees(0, block(at), "gold_block");
+            this.sees(0, "entity " + zombie.getEntityId(), "false");
+            final java.util.concurrent.CompletableFuture<Void> done = new java.util.concurrent.CompletableFuture<>();
+            Bukkit.getGlobalRegionScheduler().execute(this.plugin, () -> {
+                Bukkit.getPluginManager().disablePlugin(second);
+                done.complete(null);
+            });
+            done.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            this.sees(0, block(at), "glass");
+            this.sees(0, "entity " + zombie.getEntityId(), "true");
+            try {
+                last.setBlock(at, Material.GOLD_BLOCK.createBlockData());
+                check(false, "a disabled plugin can still use the API");
+            } catch (final IllegalStateException expected) {
+                // 꺼진 플러그인은 등록할 수 없다
+            }
+        });
+        this.on(zombie, () -> {
+            zombie.remove();
+            return null;
+        });
+    }
+}

@@ -360,7 +360,7 @@
              }
  
              return false;
-@@ -157,7 +_,16 @@
+@@ -157,7 +_,23 @@
          this.send(packet, null);
      }
  
@@ -374,10 +374,28 @@
 +            serverGamePacketListener.player.compassTarget = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(defaultSpawnPositionPacket.respawnData().pos(), serverGamePacketListener.getPlayer().level());
 +        }
 +        // CraftBukkit end
++        // Blast start - player views
++        final blast.impl.PlayerViews view = this instanceof ServerGamePacketListenerImpl game ? game.player.blast$view : null;
++        if (view != null) {
++            packet = view.outgoing(packet);
++        }
++        final Packet<?> sent = packet;
++        // Blast end - player views
          if (packet.isTerminal()) {
              this.close();
          }
-@@ -175,14 +_,101 @@
+@@ -166,23 +_,111 @@
+ 
+         try {
+             this.connection.send(packet, listener, flush);
++            if (view != null) view.sent(this, packet); // Blast - player views
+         } catch (Throwable t) {
+             CrashReport report = CrashReport.forThrowable(t, "Sending packet");
+             CrashReportCategory category = report.addCategory("Packet being sent");
+-            category.setDetail("Packet class", () -> packet.getClass().getCanonicalName());
++            category.setDetail("Packet class", () -> sent.getClass().getCanonicalName()); // Blast - player views
+             throw new ReportedException(report);
+         }
      }
  
      public void disconnect(Component reason) {

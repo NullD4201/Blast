@@ -36,11 +36,16 @@ public final class ServerTasks {
     }
 
     public static void schedule(final Runnable task) {
+        final blast.impl.CauseNode cause = blast.impl.Causes.capture();
         RegionizedServer.getInstance().addTask(() -> {
+            final GateOwner owner = owner(task);
+            final blast.impl.CauseNode previous = blast.impl.Causes.resume(cause, owner);
             try {
-                CompatGate.run(owner(task), task);
+                CompatGate.run(owner, task);
             } catch (final Throwable thr) {
                 LOGGER.error("Error executing task on the server", thr);
+            } finally {
+                blast.impl.Causes.restore(previous);
             }
         });
     }

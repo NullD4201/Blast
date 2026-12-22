@@ -2180,11 +2180,20 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
 
     @Override
     public boolean canSee(org.bukkit.entity.Entity entity) {
+        if (this.blast$hides(entity)) return false; // Blast - player views
         return this.equals(entity) || entity.isVisibleByDefault() ^ (!invertedVisibilityEntities.isEmpty() && this.invertedVisibilityEntities.containsKey(entity.getUniqueId())); // SPIGOT-7312: Can always see self // SparklyPaper: Optimize "canSee" checks
     }
 
+    // Blast start - player views
+    private boolean blast$hides(org.bukkit.entity.Entity entity) {
+        final blast.impl.PlayerViews view = this.getHandle().blast$view;
+        return view != null && view.hides(entity.getUniqueId());
+    }
+    // Blast end - player views
+
     // SparklyPaper: Optimize "canSee" checks
     public boolean canSeeChunkMapUpdatePlayer(org.bukkit.entity.Entity entity) {
+        if (this.blast$hides(entity)) return false; // Blast - player views
         return entity.isVisibleByDefault() ^ (!invertedVisibilityEntities.isEmpty() && this.invertedVisibilityEntities.containsKey(entity.getUniqueId()));
     }
     // SparklyPaper: Optimize "canSee" checks

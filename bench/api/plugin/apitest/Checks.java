@@ -1,0 +1,127 @@
+package apitest;
+
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/** 시험은 서버와 별개인 스레드에서 차례로 실행하고, 월드를 사용하는 부분만 담당 region 에서 실행한다. */
+abstract class Checks {
+
+    interface Body {
+        void run() throws Exception;
+    }
+
+    static final Map<Integer, CompletableFuture<String>> QUESTIONS = new ConcurrentHashMap<>();
+    static final AtomicInteger IDS = new AtomicInteger();
+    static int passed, failed;
+    static String mode = "";
+
+    final JavaPlugin plugin;
+
+    Checks(final JavaPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    abstract void run() throws Exception;
+
+    void test(final String name, final Body body) {
+        final long start = System.nanoTime();
+        try {
+            body.run();
+            passed++;
+            this.plugin.getLogger().info("APITEST ok   " + name + " (" + (System.nanoTime() - start) / 1_000_000 + "ms)");
+        } catch (final Throwable thr) {
+            failed++;
+            final Throwable cause = thr instanceof final java.util.concurrent.ExecutionException ex ? ex.getCause() : thr;
+            this.plugin.getLogger().warning("APITEST FAIL " + name + ": " + cause);
+            cause.printStackTrace();
+        }
+    }
+
+    static void check(final boolean condition, final Object message) {
+        if (!condition) {
+            throw new AssertionError(message);
+        }
+    }
+
+    static void same(final Object expected, final Object actual) {
+        check(java.util.Objects.equals(expected, actual), "expected " + expected + " but was " + actual);
+    }
+
+    static void near(final double expected, final double actual) {
+        check(Math.abs(expected - actual) < 0.01, "expected " + expected + " but was " + actual);
+    }
+
+    static Player bot(final int index) {
+        return Bukkit.getPlayerExact("Bot0" + index);
+    }
+
+    /** 접속한 봇이 실제로 받은 것을 묻는다. */
+    String ask(final int bot, final String question) throws Exception {
+        final int id = IDS.incrementAndGet();
+        final CompletableFuture<String> answer = new CompletableFuture<>();
+        QUESTIONS.put(id, answer);
+        this.plugin.getLogger().info("APIASK " + id + " " + bot + " " + question);
+        return answer.get(10, TimeUnit.SECONDS);
+    }
+
+    void sees(final int bot, final String question, final String expected) throws Exception {
+        this.until(expected, () -> this.ask(bot, question));
+    }
+
+    /** 잠시 뒤에도 바뀌지 않아야 하는 값을 확인한다. */
+    void keepsSeeing(final int bot, final String question, final String expected) throws Exception {
+        this.sees(bot, question, expected);
+        Thread.sleep(400);
+        same(expected, this.ask(bot, question));
+    }
+
+    void until(final Object expected, final Callable<?> actual) throws Exception {
+        final long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+        Object last;
+        do {
+            last = actual.call();
+            if (java.util.Objects.equals(expected, last)) {
+                return;
+            }
+            Thread.sleep(50);
+        } while (System.nanoTime() < end);
+        same(expected, last);
+    }
+
+    void untilTrue(final Callable<Boolean> condition) throws Exception {
+        this.until(true, condition);
+    }
+
+    <T> T at(final Location location, final Callable<T> code) throws Exception {
+        final CompletableFuture<T> result = new CompletableFuture<>();
+        Bukkit.getRegionScheduler().execute(this.plugin, location, () -> complete(result, code));
+        return result.get(15, TimeUnit.SECONDS);
+    }
+
+    <T> T on(final Entity entity, final Callable<T> code) throws Exception {
+        final CompletableFuture<T> result = new CompletableFuture<>();
+        entity.getScheduler().execute(this.plugin, () -> complete(result, code), () -> result.completeExceptionally(new IllegalStateException("retired")), 1L);
+        return result.get(15, TimeUnit.SECONDS);
+    }
+
+    private static <T> void complete(final CompletableFuture<T> result, final Callable<T> code) {
+        try {
+            result.complete(code.call());
+        } catch (final Throwable thr) {
+            result.completeExceptionally(thr);
+        }
+    }
+
+    void teleport(final Entity entity, final Location location) throws Exception {
+        check(entity.teleportAsync(location).get(15, TimeUnit.SECONDS), "teleport failed");
+    }
+}

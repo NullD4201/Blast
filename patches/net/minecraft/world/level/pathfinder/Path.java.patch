@@ -1,0 +1,11 @@
+--- a/net/minecraft/world/level/pathfinder/Path.java
++++ b/net/minecraft/world/level/pathfinder/Path.java
+@@ -44,6 +_,8 @@
+     private final float distToTarget;
+     private final boolean reached;
+ 
++    public boolean blast$modified; // Blast - Blast API
++
+     public Path(List<Node> nodes, BlockPos target, boolean reached) {
+         this.nodes = nodes;
+         this.target = target;

@@ -72,7 +72,7 @@ public final class GateOwners {
     }
 
     public static GateOwner of(final Plugin plugin) {
-        return plugin(plugin.getPluginMeta());
+        return plugin instanceof org.purpurmc.purpur.util.MinecraftInternalPlugin ? GateOwner.PLATFORM : plugin(plugin.getPluginMeta());
     }
 
     public static GateOwner of(final Command command) {
@@ -190,6 +190,10 @@ public final class GateOwners {
         final Collection<GateOwner> all = new java.util.ArrayList<>(PLUGINS.values());
         all.addAll(MODS.values());
         return all.stream().sorted(Comparator.comparingLong((GateOwner owner) -> owner.heldNanos.sum()).reversed().thenComparing(o -> o.id)).toList();
+    }
+
+    public static @Nullable GateOwner calling() {
+        return caller();
     }
 
     /** The plugin or mod whose code is closest to the top of the current stack. */

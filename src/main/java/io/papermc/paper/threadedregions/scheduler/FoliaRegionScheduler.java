@@ -29,9 +29,10 @@ import java.util.logging.Level;
 public final class FoliaRegionScheduler implements RegionScheduler {
 
     private static Runnable wrap(final Plugin plugin, final World world, final int chunkX, final int chunkZ, final Runnable run) {
+        final blast.impl.CauseNode cause = blast.impl.Causes.capture(); // Blast - event causes
         return () -> {
             try {
-                run.run();
+                blast.impl.Causes.runTask(plugin, cause, run); // Blast - compatibility gate, event causes
             } catch (final Throwable throwable) {
                 plugin.getLogger().log(Level.WARNING, "Location task for " + plugin.getDescription().getFullName()
                     + " in world " + world + " at " + chunkX + ", " + chunkZ + " generated an exception", throwable);
@@ -293,6 +294,7 @@ public final class FoliaRegionScheduler implements RegionScheduler {
         private Consumer<ScheduledTask> run;
 
         private volatile int state;
+        private final blast.impl.CauseNode cause = blast.impl.Causes.capture(); // Blast - event causes
         private static final VarHandle STATE_HANDLE = ConcurrentUtil.getVarHandle(LocationScheduledTask.class, "state", int.class);
 
         private LocationScheduledTask(final Plugin plugin, final World world, final int chunkX, final int chunkZ,
@@ -331,7 +333,15 @@ public final class FoliaRegionScheduler implements RegionScheduler {
             }
 
             try {
-                blast.gate.CompatGate.run(blast.gate.GateOwners.of(this.plugin), () -> this.run.accept(this)); // Blast - compatibility gate
+                // Blast start - compatibility gate, event causes
+                final blast.gate.GateOwner owner = blast.gate.GateOwners.of(this.plugin);
+                final blast.impl.CauseNode previous = blast.impl.Causes.resume(this.cause, owner);
+                try {
+                    blast.gate.CompatGate.run(owner, () -> this.run.accept(this));
+                } finally {
+                    blast.impl.Causes.restore(previous);
+                }
+                // Blast end - compatibility gate, event causes
             } catch (final Throwable throwable) {
                 this.plugin.getLogger().log(Level.WARNING, "Location task for " + this.plugin.getDescription().getFullName()
                     + " in world " + world + " at " + chunkX + ", " + chunkZ + " generated an exception", throwable);

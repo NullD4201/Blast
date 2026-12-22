@@ -42,7 +42,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Changes the Mixin classes of mods before Mixin reads them, so that the code they add to Minecraft runs inside the
- * compatibility gate, or not at all if {@code blast-config/mixins.yml} says so.
+ * compatibility gate, or not at all if {@code blast-config/mixins.yml} or a
+ * {@link blast.mixin.api.BlastMixinPolicy} says so.
  *
  * <p>Only injected and overwritten methods are affected. Accessors, interfaces and new members stay even when a Mixin is
  * disabled, because other code of the mod may depend on them.</p>
@@ -52,7 +53,10 @@ public final class MixinControl implements ClassProcessor {
     public enum Action { AUTO, SERIALIZE, PARALLEL, DISABLE }
 
     /** A method that a Mixin adds to Minecraft. */
-    public record Handler(String name, String kind, Action action) {}
+    public record Handler(String name, String kind, Action action, String source) {}
+
+    /** What to do with a method, and which rule or annotation says so. */
+    private record Decision(Action action, String source) {}
 
     /** A Mixin that was loaded. Mixins are loaded together with the class they change. */
     public record Applied(String mod, String modVersion, String mixin, List<String> targets, List<Handler> handlers, List<String> warnings) {}
@@ -61,11 +65,14 @@ public final class MixinControl implements ClassProcessor {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Blast");
     private static final Map<String, Applied> APPLIED = new ConcurrentSkipListMap<>();
-    private static final List<MixinRule> RULES = MixinRule.load();
+    private static final List<MixinRule> FILE_RULES = MixinRule.load();
+    /** Rules of mods, the strictest first. */
+    private static volatile List<MixinRule> modRules = List.of();
 
     private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
     private static final String OVERWRITE = "Lorg/spongepowered/asm/mixin/Overwrite;";
     private static final String UNIQUE = "Lorg/spongepowered/asm/mixin/Unique;";
+    private static final String PARALLEL = "Lblast/mixin/api/BlastParallel;";
     private static final String GATE = "blast/gate/MixinGate";
 
     /** Parts of the server that Blast replaced, so code added to them may never run or run on several threads. */
@@ -87,7 +94,9 @@ public final class MixinControl implements ClassProcessor {
     }
 
     public static List<MixinRule> rules() {
-        return RULES;
+        final List<MixinRule> ret = new ArrayList<>(FILE_RULES);
+        ret.addAll(modRules);
+        return ret;
     }
 
     @Override
@@ -139,6 +148,7 @@ public final class MixinControl implements ClassProcessor {
 
     private static Map<String, Mod> findPackages(final LoadingModList mods) {
         final Map<String, Mod> ret = new HashMap<>();
+        modRules = MixinPolicies.load(mods);
         for (final var info : mods.getModFiles()) {
             for (final var config : info.getFile().getMixinConfigs()) {
                 try {
@@ -168,13 +178,13 @@ public final class MixinControl implements ClassProcessor {
                 array.forEach(element -> names.add(packageName + "." + element.getAsString()));
             }
         }
-        for (final MixinRule rule : RULES) {
+        for (final MixinRule rule : rules()) {
             if (!rule.mod().equals(mod.getModId())) {
                 continue;
             }
             if (!rule.matchesVersion(mod.getVersion().toString())) {
-                LOGGER.warn("mixins.yml: the rule for {} is not applied, because it is made for {} {} and not for {}",
-                    rule.mixin(), rule.mod(), rule.versions(), mod.getVersion());
+                LOGGER.warn("{}: the rule for {} is not applied, because it is made for {} {} and not for {}",
+                    rule.source(), rule.mixin(), rule.mod(), rule.versions(), mod.getVersion());
             } else if (names.contains(rule.mixin())) {
                 rule.markFound();
             }
@@ -201,9 +211,10 @@ public final class MixinControl implements ClassProcessor {
             if (injectors.isEmpty() && !overwrite) {
                 continue;
             }
-            final Action action = this.action(mod, name, method.name);
+            final Decision decision = decide(mod, name, node, method);
+            final Action action = decision.action;
             final String kind = overwrite ? "Overwrite" : simpleName(injectors.getFirst().desc);
-            handlers.add(new Handler(method.name, kind, action));
+            handlers.add(new Handler(method.name, kind, action, decision.source));
             if (action != Action.DISABLE) {
                 this.inspect(node, method, targets, injectors, overwrite, warnings);
             }
@@ -229,16 +240,29 @@ public final class MixinControl implements ClassProcessor {
         return changed ? ComputeFlags.COMPUTE_MAXS : ComputeFlags.NO_REWRITE;
     }
 
-    private Action action(final Mod mod, final String mixin, final String handler) {
-        Action ret = Action.AUTO;
-        for (final MixinRule rule : RULES) {
+    private static Decision decide(final Mod mod, final String mixin, final ClassNode node, final MethodNode method) {
+        MixinRule rule = findRule(FILE_RULES, mod, mixin, method.name);
+        if (rule == null) {
+            rule = findRule(modRules, mod, mixin, method.name);
+        }
+        if (rule != null) {
+            return new Decision(rule.action(), rule.source());
+        }
+        final boolean parallel = annotation(method.invisibleAnnotations, PARALLEL) != null || annotation(node.invisibleAnnotations, PARALLEL) != null;
+        return parallel ? new Decision(Action.PARALLEL, "@BlastParallel") : new Decision(Action.AUTO, "");
+    }
+
+    /** Rules about the method come before rules about the whole Mixin, and then the first one is used. */
+    private static MixinRule findRule(final List<MixinRule> rules, final Mod mod, final String mixin, final String handler) {
+        MixinRule ret = null;
+        for (final MixinRule rule : rules) {
             if (rule.mod().equals(mod.id) && rule.mixin().equals(mixin) && rule.matchesVersion(mod.version)) {
                 if (handler.equals(rule.handler())) {
                     rule.markFound();
-                    return rule.action();
+                    return rule;
                 }
-                if (rule.handler() == null) {
-                    ret = rule.action();
+                if (rule.handler() == null && ret == null) {
+                    ret = rule;
                 }
             }
         }

@@ -1,5 +1,52 @@
 --- a/net/minecraft/world/entity/ai/Brain.java
 +++ b/net/minecraft/world/entity/ai/Brain.java
+@@ -382,11 +_,45 @@
+     }
+ 
+     public void tick(ServerLevel level, E body) {
++        this.blast$ticking = true; // Blast - Blast API
++        try { // Blast - Blast API
+         this.forgetOutdatedMemories();
+         this.tickSensors(level, body);
+         this.startEachNonRunningBehavior(level, body);
+         this.tickEachRunningBehavior(level, body);
+-    }
++        } finally { this.blast$ticking = false; } // Blast - Blast API
++    }
++
++    // Blast start - Blast API
++    private boolean blast$ticking;
++
++    /** Whether the behaviours are being iterated, so none may be added or removed. */
++    public boolean blast$isTicking() {
++        return this.blast$ticking;
++    }
++
++    public Map<Integer, Map<Activity, Set<BehaviorControl<? super E>>>> blast$behaviors() {
++        return this.availableBehaviorsByPriority;
++    }
++
++    public Map<SensorType<? extends Sensor<? super E>>, Sensor<? super E>> blast$sensors() {
++        return this.sensors;
++    }
++
++    public void blast$addSensor(SensorType<? extends Sensor<? super E>> type) {
++        if (!this.sensors.containsKey(type)) {
++            Sensor<? super E> sensor = (Sensor<? super E>)type.create();
++            for (MemoryModuleType<?> memory : sensor.requires()) {
++                this.registerMemory(memory);
++            }
++            this.sensors.put(type, sensor);
++        }
++    }
++
++    public void blast$registerMemory(MemoryModuleType<?> type) {
++        this.registerMemory(type);
++    }
++    // Blast end - Blast API
+ 
+     private void tickSensors(ServerLevel level, E body) {
+         for (Sensor<? super E> sensor : this.sensors.values()) {
 @@ -399,9 +_,17 @@
      }
  

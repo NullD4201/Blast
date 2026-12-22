@@ -552,7 +552,7 @@
  
          @Override
          public void tick() {
-@@ -741,28 +_,45 @@
+@@ -741,28 +_,46 @@
                  if (LevelChunk.this.isTicking(pos)) {
                      try {
                          ProfilerFiller profiler = Profiler.get();
@@ -561,6 +561,7 @@
                          BlockState blockState = LevelChunk.this.getBlockState(pos);
                          if (this.blockEntity.getType().isValid(blockState)) {
 -                            this.ticker.tick(LevelChunk.this.level, this.blockEntity.getBlockPos(), blockState, this.blockEntity);
++                            final blast.impl.CauseNode cause = blast.impl.Causes.enter(LevelChunk.this.level, pos, blockState); // Blast - event causes
 +                            final boolean gate = blast.gate.CompatGate.begin(this.gateType); // Blast - compatibility gate
 +                            try { // Blast - compatibility gate
 +                            // DivineMC start - Lag compensation
@@ -568,7 +569,7 @@
 +                                this.ticker.tick(LevelChunk.this.level, this.blockEntity.getBlockPos(), blockState, this.blockEntity);
 +                            });
 +                            // DivineMC end - Lag compensation
-+                            } finally { blast.gate.CompatGate.end(gate); } // Blast - compatibility gate
++                            } finally { blast.gate.CompatGate.end(gate); blast.impl.Causes.restore(cause); } // Blast - compatibility gate, event causes
                              this.loggedInvalidBlockState = false;
 -                        } else if (!this.loggedInvalidBlockState) {
 -                            this.loggedInvalidBlockState = true;

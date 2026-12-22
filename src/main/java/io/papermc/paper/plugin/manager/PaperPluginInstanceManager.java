@@ -237,6 +237,7 @@ class PaperPluginInstanceManager {
             } catch (Throwable ex) {
                 this.server.getLogger().log(Level.SEVERE, "Error occurred while disabling " + pluginName, ex);
             }
+            blast.impl.BlastApis.disabled(plugin); // Blast - Blast API
 
             // Flush async appender before unloading, avoids issues when a log message with class context
             // tries to print after its source has unloaded (i.e., Guice enhanced errors)

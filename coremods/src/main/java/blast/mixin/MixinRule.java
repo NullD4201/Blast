@@ -19,6 +19,7 @@ public final class MixinRule {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Blast");
     private static final Path FILE = Path.of("blast-config", "mixins.yml");
+    static final String FILE_NAME = "mixins.yml";
     private static final String TEMPLATE = """
         # 모드의 Mixin 을 제어하는 규칙 (재시작 필요). 적용 결과는 /blast mixins 로 확인
         #
@@ -39,9 +40,31 @@ public final class MixinRule {
     private final String handler;
     private final MixinControl.Action action;
     private final String reason;
+    private final String source;
     private volatile boolean found;
 
+    /** A rule of a {@link blast.mixin.api.BlastMixinPolicy}. */
+    MixinRule(final String source, final String mod, final String versions, final String mixin, final String handler, final MixinControl.Action action, final String reason) {
+        this.source = source;
+        this.mod = mod;
+        this.versions = versions;
+        this.range = range(versions);
+        this.mixin = mixin;
+        this.handler = handler;
+        this.action = action;
+        this.reason = reason;
+    }
+
+    static VersionRange range(final String versions) {
+        try {
+            return versions == null ? null : VersionRange.createFromVersionSpec(versions);
+        } catch (final InvalidVersionSpecificationException ex) {
+            throw new IllegalArgumentException("Invalid version range '" + versions + "'", ex);
+        }
+    }
+
     private MixinRule(final Map<String, String> values) throws InvalidVersionSpecificationException {
+        this.source = FILE_NAME;
         this.mod = require(values, "mod");
         this.versions = values.get("mod-version");
         this.range = this.versions == null ? null : VersionRange.createFromVersionSpec(this.versions);
@@ -92,6 +115,11 @@ public final class MixinRule {
 
     public String reason() {
         return this.reason;
+    }
+
+    /** {@code mixins.yml}, or the id of the mod that has the rule. */
+    public String source() {
+        return this.source;
     }
 
     /** Whether the mod has the Mixin, or the method once the Mixin was loaded. */

@@ -44,7 +44,7 @@
 +        this.tickQueue.clear();
 +        for (final ScheduledTick<T> entry : queue) {
 +            final ScheduledTick<T> newEntry = new ScheduledTick<>(
-+                entry.type(), entry.pos(), entry.triggerTick() + offset, entry.subTickOrder()
++                entry.type(), entry.pos(), entry.triggerTick() + offset, entry.priority(), entry.subTickOrder(), entry.blast$cause() // Blast - keep the priority, event causes
 +            );
 +            this.tickQueue.add(newEntry);
 +        }

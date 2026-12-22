@@ -1,0 +1,9 @@
+name: ApiTest
+main: apitest.ApiTest
+version: 1.0
+api-version: '1.21'
+commands:
+  apitest:
+    description: Blast API 시험을 시작
+  apianswer:
+    description: 접속한 봇의 답

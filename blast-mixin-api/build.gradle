@@ -1,0 +1,40 @@
+// The API for mods that change how Blast treats Mixins. See docs/mixin-compatibility-guide.md
+// The server contains the same classes: "early" is part of the coremods, because it is used before Minecraft is loaded.
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+evaluationDependsOn(':neoforge')
+
+group = 'dev.blast'
+version = project.blast_api_version
+
+sourceSets {
+    main {
+        java {
+            srcDir 'src/early/java'
+        }
+    }
+}
+
+java {
+    withSourcesJar()
+}
+
+dependencies {
+    compileOnly files(rootProject.project(':neoforge').sourceSets.main.output.classesDirs)
+    compileOnly files(rootProject.project(':neoforge').sourceSets.main.compileClasspath)
+}
+
+tasks.named('compileJava') {
+    dependsOn project(':neoforge').tasks.named('classes')
+}
+
+publishing {
+    publications {
+        maven(MavenPublication) {
+            from components.java
+        }
+    }
+}

@@ -155,7 +155,7 @@
          this.dispatcher.setConsumer(ExecutionCommandSource.resultConsumer());
      }
  
-@@ -323,7 +_,40 @@
+@@ -323,7 +_,36 @@
      }
  
      public void performCommand(ParseResults<CommandSourceStack> command, String commandString) {
@@ -166,15 +166,11 @@
 +    public void performCommand(ParseResults<CommandSourceStack> command, String commandString, boolean throwCommandError) {
 +        // Blast start - compatibility gate
 +        final blast.gate.GateOwner owner = blast.gate.CommandGate.owner(command);
-+        if (owner.parallel()) {
-+            this.performCommand0(command, commandString, throwCommandError);
-+            return;
-+        }
-+        blast.gate.CompatGate.enter(owner);
++        final blast.impl.CauseNode cause = blast.impl.Causes.enter(commandString); // Blast - event causes
 +        try {
-+            this.performCommand0(command, commandString, throwCommandError);
++            blast.gate.CompatGate.run(owner, () -> this.performCommand0(command, commandString, throwCommandError));
 +        } finally {
-+            blast.gate.CompatGate.exit();
++            blast.impl.Causes.restore(cause); // Blast - event causes
 +        }
 +    }
 +

@@ -76,6 +76,15 @@ java -cp <서버 클래스패스> bench/RegionTest.java 25 false
 
 서버 로그 끝에 `GATETEST plugin OK`, `GATETEST parallel OK`, `GATETEST mod OK`가 모두 기록되어야 통과입니다. `gate-parallel.jar`가 일부러 만드는 스레드 검사 오류는 정상입니다.
 
+## Blast API 시험
+
+`ApiBench.java`는 서버와 봇 2명을 실행하고, 시험 플러그인 `api/`가 API와 NMS 상속 몹·GUI를 검사합니다. 플러그인은 서버의 상태와 봇이 실제로 받은 패킷을 함께 확인합니다.
+
+1. `bash bench/api/build.sh <JDK 25 bin 폴더> <클래스 경로 인자 파일> <출력 폴더>`로 빌드하고, 결과물 두 개를 `plugins/`에 복사합니다.
+2. `java -cp <바닐라 클래스패스> bench/ApiBench.java <서버 폴더> <서버 jar> <포트>`로 실행합니다.
+
+로그 끝에 `APITEST DONE passed N, failed 0`이 기록되어야 통과입니다. 기본 설정, 시험 플러그인을 `parallel`로 지정한 설정, 안전 모드에서 각각 실행합니다.
+
 ## 월드 생성 시험
 
 `WorldGenTest.java`는 플레이어 없이 청크를 강제로 생성해 속도를 재고, 저장된 두 월드를 비교합니다. `<클래스패스>`는 `run/vanilla` 아래의 jar 전체입니다.

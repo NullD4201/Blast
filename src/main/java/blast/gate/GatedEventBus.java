@@ -30,15 +30,20 @@ public final class GatedEventBus implements IEventBus {
     private static <T extends Event> Consumer<T> gate(final GateOwner owner, final Consumer<T> listener) {
         return event -> {
             // other threads must not wait for the gate, because its holder may be waiting for them, for example while reloading
-            if (owner.parallel() || !TickThread.isTickThread()) {
-                listener.accept(event);
-                return;
-            }
-            CompatGate.enter(owner);
+            final blast.impl.CauseNode cause = blast.impl.Causes.enter(owner);
             try {
-                listener.accept(event);
+                if (owner.parallel() || !TickThread.isTickThread()) {
+                    listener.accept(event);
+                    return;
+                }
+                CompatGate.enter(owner);
+                try {
+                    listener.accept(event);
+                } finally {
+                    CompatGate.exit();
+                }
             } finally {
-                CompatGate.exit();
+                blast.impl.Causes.restore(cause);
             }
         };
     }
