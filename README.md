@@ -49,7 +49,7 @@ flowchart TB
 | 0 | 기반 구축, [기준 성능 측정](docs/benchmarks/2026-12-22-baseline.md) | 완료 |
 | 1 | Blast 전환, 청크 생성·전송·빛 처리 개선 ([측정 결과](docs/benchmarks/2026-12-22-stage1.md)) | 완료 |
 | 2 | region 스레딩 이식 ([측정 결과](docs/benchmarks/2026-12-22-stage2.md)) | 완료 |
-| 3 | 호환 게이트, Mixin 제어, 비동기 이벤트 | 진행 중 |
+| 3 | 호환 게이트, Mixin 제어, 비동기 이벤트 ([시험 결과](docs/benchmarks/2026-12-22-stage3.md)) | 완료 |
 | 4 | NMS 커스텀 몹·GUI 검증, Blast API | 예정 |
 | 5 | 실사용 검증, 최적화, 배포 | 예정 |
 
