@@ -46,8 +46,8 @@ flowchart TB
 
 | Stage | Work | Status |
 |:---:|---|:---:|
-| 0 | Project setup, baseline benchmarks | In progress |
-| 1 | Move to Blast; chunk generation, sending and lighting | Planned |
+| 0 | Project setup, [baseline benchmarks](docs/benchmarks/2026-12-22-baseline.md) (Korean) | Done |
+| 1 | Move to Blast; chunk generation, sending and lighting | In progress |
 | 2 | Region threading port | Planned |
 | 3 | Compatibility gate, Mixin control, off-thread events | Planned |
 | 4 | NMS custom mobs and GUIs, Blast API | Planned |
