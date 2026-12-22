@@ -18,15 +18,16 @@
              Orientation orientation = null;
              if (level.enabledFeatures().contains(FeatureFlags.REDSTONE_EXPERIMENTS)) {
                  if (this.orientation == null) {
-@@ -149,6 +_,8 @@
+@@ -149,7 +_,9 @@
                  orientation = this.orientation.withFront(direction);
              }
  
 +            NeighborUpdater.setSourcePos(this.sourcePos); // Youer // Paper - Add source block to BlockPhysicsEvent
-+            } // Folia - block updates in unloaded chunks
              NeighborUpdater.executeUpdate(level, state, neighborPos, this.sourceBlock, orientation, false);
++            } // Folia - block updates in unloaded chunks
              if (this.idx < NeighborUpdater.UPDATE_ORDER.length && NeighborUpdater.UPDATE_ORDER[this.idx] == this.skipDirection) {
                  this.idx++;
+             }
 @@ -179,7 +_,9 @@
      ) implements CollectingNeighborUpdater.NeighborUpdates {
          @Override
