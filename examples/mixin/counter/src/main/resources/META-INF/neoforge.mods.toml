@@ -1,0 +1,12 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "GPL-3.0"
+
+[[mods]]
+modId = "counter"
+version = "1.0.0"
+displayName = "Feather Counter"
+description = "Every 100 ticks of any chicken, that chicken drops a feather"
+
+[[mixins]]
+config = "counter.mixins.json"

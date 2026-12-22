@@ -1,0 +1,12 @@
+name: BlastDemo
+version: 1.0.0
+main: blastdemo.BlastDemo
+api-version: '26.3'
+folia-supported: true
+commands:
+  demo:
+    description: Shows the features of the Blast API
+    permission: blastdemo.use
+permissions:
+  blastdemo.use:
+    default: op

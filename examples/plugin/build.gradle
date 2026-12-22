@@ -1,0 +1,22 @@
+// An example of the Blast API. Run "gradlew publishBlastApis" in the folder of Blast first.
+plugins {
+    id 'java'
+}
+
+version = '1.0.0'
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+repositories {
+    mavenLocal() // the API of Blast
+    mavenCentral()
+    maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+}
+
+dependencies {
+    compileOnly 'io.papermc.paper:paper-api:26.3.build.273-stable'
+    compileOnly 'dev.blast:blast-api:26.3-0.1.0' // the server contains it, so it must not be part of the plugin
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

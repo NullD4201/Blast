@@ -1,0 +1,22 @@
+// Replaces the Mixin of "counter" if the server is Blast, and does nothing on other servers
+
+dependencies {
+    // The server contains the API, so it must not be part of the mod
+    compileOnly "dev.blast:blast-mixin-api:${project.blast_api_version}"
+    // Only to test both mods together with "gradlew :counter-blast:runServer"
+    runtimeOnly project(':counter')
+}
+
+neoForge {
+    runs {
+        server {
+            server()
+            programArgument '--nogui'
+        }
+    }
+    mods {
+        counterblast {
+            sourceSet sourceSets.main
+        }
+    }
+}

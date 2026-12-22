@@ -1,0 +1,23 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.148' apply false
+}
+
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'net.neoforged.moddev'
+
+    version = '1.0.0'
+    java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+    repositories {
+        mavenLocal() // the API of Blast
+    }
+
+    neoForge {
+        version = project.neoforge_version
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+}

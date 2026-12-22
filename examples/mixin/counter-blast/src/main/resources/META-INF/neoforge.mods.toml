@@ -1,0 +1,11 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "GPL-3.0"
+
+[[mods]]
+modId = "counterblast"
+version = "1.0.0"
+displayName = "Feather Counter for Blast"
+
+[[mixins]]
+config = "counterblast.mixins.json"
