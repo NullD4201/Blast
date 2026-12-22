@@ -1,0 +1,617 @@
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import java.io.BufferedInputStream;
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.SymbolLookup;
+import java.lang.foreign.ValueLayout;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
+import net.minecraft.SharedConstants;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.ProtocolInfo;
+import net.minecraft.network.protocol.configuration.ConfigurationProtocols;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.GameProtocols;
+import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerAbilitiesPacket;
+import net.minecraft.network.protocol.login.LoginProtocols;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.server.level.ClientInformation;
+import net.minecraft.world.entity.player.Abilities;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * 봇을 접속시켜 서버의 틱 속도와 청크 처리량을 측정한다.
+ *
+ * <p>실행 방법은 bench/README.md 를 참고한다. 바닐라 서버 jar 의 패킷 코덱을 그대로 사용하므로
+ * 클래스패스에 바닐라 서버와 라이브러리가 있어야 한다.
+ */
+public final class BlastBench {
+    static final int VIEW = 10;
+    static final int FLY_Y = 200;
+
+    static final Map<String, Integer> LOGIN_IN = new HashMap<>(), LOGIN_OUT = new HashMap<>();
+    static final Map<String, Integer> CONFIG_IN = new HashMap<>(), CONFIG_OUT = new HashMap<>();
+    static final Map<String, Integer> PLAY_IN = new HashMap<>(), PLAY_OUT = new HashMap<>();
+
+    static void ids(ProtocolInfo.DetailsProvider provider, Map<String, Integer> out) {
+        provider.details().listPackets((type, id) -> out.put(type.id().getPath(), id));
+    }
+
+    // ------------------------------------------------------------------ 봇
+
+    static final class Bot implements Runnable {
+        final int index;
+        final String name;
+        final int port;
+        final CountDownLatch joined;
+        volatile boolean inPlay, closed, stopping;
+        volatile String closeReason = "";
+        volatile double x, y, z;
+        volatile double velX, velZ;
+        final Set<Long> loaded = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        final AtomicLong chunks = new AtomicLong();
+        final AtomicLong bytes = new AtomicLong();
+        final AtomicLong corrections = new AtomicLong();
+        long lastGameTime = Long.MIN_VALUE, lastTimeArrival;
+        final List<long[]> timePackets = java.util.Collections.synchronizedList(new ArrayList<>());
+        double fillSum, footSum;
+        int samples;
+
+        private Socket socket;
+        private OutputStream out;
+        private int threshold = -1;
+        private final Object writeLock = new Object();
+
+        Bot(int index, int port, CountDownLatch joined) {
+            this.index = index;
+            this.name = String.format(Locale.ROOT, "Bot%02d", index);
+            this.port = port;
+            this.joined = joined;
+        }
+
+        @Override
+        public void run() {
+            try {
+                this.socket = new Socket();
+                this.socket.setTcpNoDelay(true);
+                this.socket.setReceiveBufferSize(1 << 20);
+                this.socket.connect(new InetSocketAddress("127.0.0.1", this.port), 10_000);
+                this.out = this.socket.getOutputStream();
+                DataInputStream in = new DataInputStream(new BufferedInputStream(this.socket.getInputStream(), 1 << 18));
+                this.login(in);
+                while (this.configuration(in)) {
+                    this.play(in);
+                }
+            } catch (Throwable t) {
+                if (!this.stopping) {
+                    if (this.closeReason.isEmpty()) this.closeReason = t.toString();
+                }
+            } finally {
+                this.closed = true;
+                this.close();
+            }
+        }
+
+        void close() {
+            try {
+                if (this.socket != null) this.socket.close();
+            } catch (IOException ignored) {
+            }
+        }
+
+        private void login(DataInputStream in) throws Exception {
+            this.send(0, b -> {
+                b.writeVarInt(SharedConstants.getCurrentVersion().protocolVersion());
+                b.writeUtf("127.0.0.1");
+                b.writeShort(this.port);
+                b.writeVarInt(2);
+            });
+            this.send(LOGIN_OUT.get("hello"), b -> {
+                b.writeUtf(this.name);
+                b.writeUUID(UUID.nameUUIDFromBytes(("OfflinePlayer:" + this.name).getBytes(StandardCharsets.UTF_8)));
+            });
+            int compression = LOGIN_IN.get("login_compression"), finished = LOGIN_IN.get("login_finished");
+            int disconnect = LOGIN_IN.get("login_disconnect"), query = LOGIN_IN.get("custom_query");
+            while (true) {
+                FriendlyByteBuf p = this.read(in);
+                int id = p.readVarInt();
+                if (id == compression) {
+                    this.threshold = p.readVarInt();
+                } else if (id == query) {
+                    int transaction = p.readVarInt();
+                    this.send(LOGIN_OUT.get("custom_query_answer"), b -> {
+                        b.writeVarInt(transaction);
+                        b.writeBoolean(false);
+                    });
+                } else if (id == disconnect) {
+                    throw this.kicked(p);
+                } else if (id == finished) {
+                    this.send(LOGIN_OUT.get("login_acknowledged"), b -> { });
+                    return;
+                }
+            }
+        }
+
+        private boolean configuration(DataInputStream in) throws Exception {
+            this.send(CONFIG_OUT.get("client_information"), b -> new ClientInformation(
+                "ko_kr", VIEW, net.minecraft.world.entity.player.ChatVisiblity.FULL, true, 0,
+                net.minecraft.world.entity.HumanoidArm.RIGHT, false, true,
+                net.minecraft.server.level.ParticleStatus.ALL).write(b));
+            int packs = CONFIG_IN.get("select_known_packs"), keepAlive = CONFIG_IN.get("keep_alive");
+            int ping = CONFIG_IN.get("ping"), disconnect = CONFIG_IN.get("disconnect"), finish = CONFIG_IN.get("finish_configuration");
+            while (true) {
+                FriendlyByteBuf p = this.read(in);
+                int id = p.readVarInt();
+                if (id == packs) {
+                    this.send(CONFIG_OUT.get("select_known_packs"), b -> b.writeVarInt(0));
+                } else if (id == keepAlive) {
+                    long key = p.readLong();
+                    this.send(CONFIG_OUT.get("keep_alive"), b -> b.writeLong(key));
+                } else if (id == ping) {
+                    int key = p.readInt();
+                    this.send(CONFIG_OUT.get("pong"), b -> b.writeInt(key));
+                } else if (id == disconnect) {
+                    throw this.kicked(p);
+                } else if (id == finish) {
+                    this.send(CONFIG_OUT.get("finish_configuration"), b -> { });
+                    return true;
+                }
+            }
+        }
+
+        private void play(DataInputStream in) throws Exception {
+            int chunk = PLAY_IN.get("level_chunk_with_light"), forget = PLAY_IN.get("forget_level_chunk");
+            int batch = PLAY_IN.get("chunk_batch_finished"), position = PLAY_IN.get("player_position");
+            int time = PLAY_IN.get("set_time"), keepAlive = PLAY_IN.get("keep_alive"), ping = PLAY_IN.get("ping");
+            int disconnect = PLAY_IN.get("disconnect"), restart = PLAY_IN.get("start_configuration");
+            int respawn = PLAY_IN.get("respawn");
+            while (true) {
+                FriendlyByteBuf p = this.read(in);
+                int id = p.readVarInt();
+                if (id == chunk) {
+                    this.loaded.add(key(p.readInt(), p.readInt()));
+                    this.chunks.incrementAndGet();
+                } else if (id == forget) {
+                    long packed = p.readLong();
+                    this.loaded.remove(key((int) packed, (int) (packed >> 32)));
+                } else if (id == batch) {
+                    this.send(PLAY_OUT.get("chunk_batch_received"), b -> b.writeFloat(64.0F));
+                } else if (id == time) {
+                    // 서버에 따라 20틱마다가 아니라 매 틱 보내기도 하므로 게임 시간이 20틱 이상 지난 것만 센다.
+                    // Folia 는 region 이 20틱을 진행할 때마다 보내고 게임 시간은 전역으로 흐르므로,
+                    // 게임 시간이 덜 지났더라도 패킷이 드문드문 오면 그대로 센다.
+                    long gameTime = p.readLong(), now = System.nanoTime();
+                    boolean sparse = now - this.lastTimeArrival >= 400_000_000L;
+                    this.lastTimeArrival = now;
+                    if (this.lastGameTime == Long.MIN_VALUE || gameTime < this.lastGameTime || gameTime - this.lastGameTime >= 19 || sparse) {
+                        this.lastGameTime = gameTime;
+                        this.timePackets.add(new long[] {now, gameTime});
+                    }
+                } else if (id == position) {
+                    this.teleported(ClientboundPlayerPositionPacket.STREAM_CODEC.decode(p));
+                } else if (id == keepAlive) {
+                    long key = p.readLong();
+                    this.send(PLAY_OUT.get("keep_alive"), b -> b.writeLong(key));
+                } else if (id == ping) {
+                    int key = p.readInt();
+                    this.send(PLAY_OUT.get("pong"), b -> b.writeInt(key));
+                } else if (id == respawn) {
+                    this.loaded.clear();
+                } else if (id == disconnect) {
+                    throw this.kicked(p);
+                } else if (id == restart) {
+                    this.inPlay = false;
+                    this.send(PLAY_OUT.get("configuration_acknowledged"), b -> { });
+                    return;
+                }
+            }
+        }
+
+        private void teleported(ClientboundPlayerPositionPacket packet) throws IOException {
+            Vec3 pos = packet.change().position();
+            this.x = pos.x;
+            this.y = pos.y;
+            this.z = pos.z;
+            this.corrections.incrementAndGet();
+            this.send(PLAY_OUT.get("accept_teleportation"), b -> ServerboundAcceptTeleportationPacket.STREAM_CODEC.encode(b,
+                new ServerboundAcceptTeleportationPacket(packet.id(), pos.x, pos.y, pos.z, packet.change().yRot(), packet.change().xRot())));
+            if (!this.inPlay) {
+                this.send(PLAY_OUT.get("player_loaded"), b -> { });
+                Abilities abilities = new Abilities();
+                abilities.flying = true;
+                abilities.mayfly = true;
+                this.send(PLAY_OUT.get("player_abilities"), b -> ServerboundPlayerAbilitiesPacket.STREAM_CODEC.encode(b, new ServerboundPlayerAbilitiesPacket(abilities)));
+                this.inPlay = true;
+                this.joined.countDown();
+            }
+        }
+
+        /** 클라이언트 틱마다 한 번 호출한다. */
+        void tick() {
+            if (!this.inPlay || this.closed) return;
+            try {
+                this.x += this.velX / 20.0;
+                this.z += this.velZ / 20.0;
+                this.send(PLAY_OUT.get("move_player_pos"), b -> ServerboundMovePlayerPacket.Pos.STREAM_CODEC.encode(b,
+                    new ServerboundMovePlayerPacket.Pos(this.x, this.y, this.z, false, false)));
+                this.send(PLAY_OUT.get("client_tick_end"), b -> { });
+            } catch (IOException e) {
+                this.close();
+            }
+        }
+
+        void sample() {
+            if (this.closed) { // 끊긴 봇은 아무것도 보지 못한 것으로 계산
+                this.samples++;
+                return;
+            }
+            int cx = (int) Math.floor(this.x) >> 4, cz = (int) Math.floor(this.z) >> 4, have = 0, want = 0;
+            for (int dx = -VIEW; dx <= VIEW; dx++) {
+                for (int dz = -VIEW; dz <= VIEW; dz++) {
+                    if (dx * dx + dz * dz > VIEW * VIEW) continue;
+                    want++;
+                    if (this.loaded.contains(key(cx + dx, cz + dz))) have++;
+                }
+            }
+            this.fillSum += (double) have / want;
+            this.footSum += this.loaded.contains(key(cx, cz)) ? 1 : 0;
+            this.samples++;
+        }
+
+        private IOException kicked(FriendlyByteBuf p) {
+            byte[] raw = new byte[Math.min(p.readableBytes(), 300)];
+            p.readBytes(raw);
+            this.closeReason = "서버가 연결을 끊음: " + new String(raw, StandardCharsets.UTF_8).replaceAll("[^\\x20-\\x7e\\uac00-\\ud7a3]", " ").trim();
+            return new IOException(this.closeReason);
+        }
+
+        private FriendlyByteBuf read(DataInputStream in) throws IOException, DataFormatException {
+            int length = readVarInt(in);
+            byte[] frame = new byte[length];
+            in.readFully(frame);
+            this.bytes.addAndGet(length);
+            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(frame));
+            if (this.threshold < 0) return buf;
+            int size = buf.readVarInt();
+            if (size == 0) return buf;
+            // 필요한 값은 모두 패킷 앞부분에 있으므로 일부만 압축을 풀어 봇의 CPU 사용량을 줄인다.
+            byte[] head = new byte[Math.min(size, 512)];
+            Inflater inflater = new Inflater();
+            try {
+                inflater.setInput(frame, buf.readerIndex(), buf.readableBytes());
+                int done = 0;
+                while (done < head.length) {
+                    int n = inflater.inflate(head, done, head.length - done);
+                    if (n == 0 && (inflater.finished() || inflater.needsInput())) break;
+                    done += n;
+                }
+            } finally {
+                inflater.end();
+            }
+            return new FriendlyByteBuf(Unpooled.wrappedBuffer(head));
+        }
+
+        private void send(int id, java.util.function.Consumer<FriendlyByteBuf> writer) throws IOException {
+            FriendlyByteBuf body = new FriendlyByteBuf(Unpooled.buffer());
+            body.writeVarInt(id);
+            writer.accept(body);
+            byte[] raw = new byte[body.readableBytes()];
+            body.readBytes(raw);
+            FriendlyByteBuf inner = new FriendlyByteBuf(Unpooled.buffer());
+            if (this.threshold >= 0) {
+                if (raw.length >= this.threshold) {
+                    inner.writeVarInt(raw.length);
+                    Deflater deflater = new Deflater();
+                    deflater.setInput(raw);
+                    deflater.finish();
+                    ByteArrayOutputStream packed = new ByteArrayOutputStream();
+                    byte[] tmp = new byte[1024];
+                    while (!deflater.finished()) packed.write(tmp, 0, deflater.deflate(tmp));
+                    deflater.end();
+                    inner.writeBytes(packed.toByteArray());
+                } else {
+                    inner.writeVarInt(0);
+                    inner.writeBytes(raw);
+                }
+            } else {
+                inner.writeBytes(raw);
+            }
+            FriendlyByteBuf framed = new FriendlyByteBuf(Unpooled.buffer());
+            framed.writeVarInt(inner.readableBytes());
+            framed.writeBytes((ByteBuf) inner);
+            byte[] data = new byte[framed.readableBytes()];
+            framed.readBytes(data);
+            synchronized (this.writeLock) {
+                this.out.write(data);
+            }
+        }
+
+        static int readVarInt(InputStream in) throws IOException {
+            int value = 0, shift = 0;
+            while (true) {
+                int b = in.read();
+                if (b < 0) throw new EOFException("서버가 연결을 닫음");
+                value |= (b & 127) << shift;
+                if ((b & 128) == 0) return value;
+                shift += 7;
+            }
+        }
+    }
+
+    static long key(int x, int z) {
+        return ((long) z << 32) | (x & 0xFFFFFFFFL);
+    }
+
+    // ------------------------------------------------------------------ 서버 프로세스
+
+    /** Windows 의 자식 프로세스는 부모의 CPU 선호도를 물려받으므로, 서버를 띄우는 동안만 값을 바꾼다. */
+    static void affinity(long mask) throws Throwable {
+        Linker linker = Linker.nativeLinker();
+        SymbolLookup kernel = SymbolLookup.libraryLookup("kernel32", Arena.global());
+        MemorySegment self = (MemorySegment) linker.downcallHandle(kernel.find("GetCurrentProcess").orElseThrow(),
+            FunctionDescriptor.of(ValueLayout.ADDRESS)).invokeExact();
+        int ok = (int) linker.downcallHandle(kernel.find("SetProcessAffinityMask").orElseThrow(),
+            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG)).invokeExact(self, mask);
+        if (ok == 0) throw new IllegalStateException("CPU 선호도를 설정하지 못했습니다: " + Long.toHexString(mask));
+    }
+
+    static void deleteTree(Path root) throws IOException {
+        if (!Files.exists(root)) return;
+        try (var walk = Files.walk(root)) {
+            for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) Files.delete(p);
+        }
+    }
+
+    static long peakMemory(long pid) throws Exception {
+        Process ps = new ProcessBuilder("powershell", "-NoProfile", "-Command", "(Get-Process -Id " + pid + ").PeakWorkingSet64").start();
+        String text = new String(ps.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+        return text.isEmpty() ? 0 : Long.parseLong(text);
+    }
+
+    // ------------------------------------------------------------------ 측정
+
+    record Options(String label, Path dir, Path jar, String scenario, int bots, int seconds, String cpu, String heap, int port, Path result, List<String> jvm) {
+    }
+
+    static Options parse(String[] args) {
+        Map<String, String> m = new HashMap<>();
+        List<String> jvm = new ArrayList<>();
+        for (String a : args) {
+            int eq = a.indexOf('=');
+            if (a.startsWith("--jvm=")) jvm.add(a.substring(6));
+            else if (a.startsWith("--") && eq > 0) m.put(a.substring(2, eq), a.substring(eq + 1));
+            else throw new IllegalArgumentException("알 수 없는 인자: " + a);
+        }
+        for (String required : List.of("label", "dir", "jar", "scenario")) {
+            if (!m.containsKey(required)) throw new IllegalArgumentException("--" + required + "=... 가 필요합니다");
+        }
+        return new Options(m.get("label"), Path.of(m.get("dir")).toAbsolutePath(), Path.of(m.get("jar")).toAbsolutePath(),
+            m.get("scenario").toUpperCase(Locale.ROOT), Integer.parseInt(m.getOrDefault("bots", "60")),
+            Integer.parseInt(m.getOrDefault("seconds", "60")), m.getOrDefault("cpu", "16"), m.getOrDefault("heap", "8G"),
+            Integer.parseInt(m.getOrDefault("port", "25599")), Path.of(m.getOrDefault("result", "results.jsonl")).toAbsolutePath(), jvm);
+    }
+
+    static void prepare(Options o) throws IOException {
+        Files.createDirectories(o.dir);
+        for (String world : List.of("world", "world_nether", "world_the_end")) deleteTree(o.dir.resolve(world));
+        Files.writeString(o.dir.resolve("server.properties"), String.join("\n",
+            "online-mode=false", "server-ip=127.0.0.1", "server-port=" + o.port, "level-seed=20261222",
+            "view-distance=" + VIEW, "simulation-distance=" + VIEW, "gamemode=creative", "force-gamemode=true",
+            "max-players=200", "white-list=false", "enforce-whitelist=false", "spawn-protection=0", "allow-flight=true", "enforce-secure-profile=false",
+            "difficulty=easy", "pause-when-empty-seconds=-1", "") );
+        // 봇이 한꺼번에 접속하므로 접속 간격 제한만 해제하고 나머지는 각 서버의 기본값을 사용한다.
+        if (!Files.exists(o.dir.resolve("bukkit.yml"))) {
+            Files.writeString(o.dir.resolve("bukkit.yml"), "settings:\n  connection-throttle: -1\n");
+        }
+        if (!Files.exists(o.dir.resolve("eula.txt"))) throw new IllegalStateException(o.dir + " 에 동의한 eula.txt 가 필요합니다");
+    }
+
+    public static void main(String[] args) throws Throwable {
+        Options o = parse(args);
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+        ids(LoginProtocols.CLIENTBOUND_TEMPLATE, LOGIN_IN);
+        ids(LoginProtocols.SERVERBOUND_TEMPLATE, LOGIN_OUT);
+        ids(ConfigurationProtocols.CLIENTBOUND_TEMPLATE, CONFIG_IN);
+        ids(ConfigurationProtocols.SERVERBOUND_TEMPLATE, CONFIG_OUT);
+        ids(GameProtocols.CLIENTBOUND_TEMPLATE, PLAY_IN);
+        ids(GameProtocols.SERVERBOUND_TEMPLATE, PLAY_OUT);
+        prepare(o);
+
+        // 9950X3D 기준: 0~15 는 첫 번째 CCD, 16~31 은 두 번째 CCD. 봇과 서버가 코어를 공유하지 않게 한다.
+        long serverMask = switch (o.cpu) {
+            case "4" -> 0x55L;
+            case "16" -> 0xFFFFL;
+            default -> Long.decode(o.cpu);
+        };
+        long botMask = 0xFFFF0000L;
+        List<String> command = new ArrayList<>(List.of(ProcessHandle.current().info().command().orElse("java"), "-Xms1G", "-Xmx" + o.heap));
+        command.addAll(o.jvm);
+        command.addAll(List.of("-jar", o.jar.toString(), "nogui"));
+        ProcessBuilder builder = new ProcessBuilder(command).directory(o.dir.toFile()).redirectErrorStream(true);
+        long started = System.nanoTime();
+        affinity(serverMask);
+        Process server;
+        try {
+            server = builder.start();
+        } finally {
+            affinity(botMask);
+        }
+        Runtime.getRuntime().addShutdownHook(new Thread(server::destroyForcibly));
+
+        CountDownLatch ready = new CountDownLatch(1);
+        AtomicLong errors = new AtomicLong();
+        Path log = o.dir.resolve("bench-" + o.scenario + "-" + o.cpu + ".log");
+        Thread.ofPlatform().daemon().start(() -> {
+            try (var reader = new BufferedReader(new InputStreamReader(server.getInputStream(), StandardCharsets.UTF_8)); var writer = Files.newBufferedWriter(log)) {
+                for (String line; (line = reader.readLine()) != null; ) {
+                    writer.write(line);
+                    writer.newLine();
+                    writer.flush();
+                    if (line.contains("Done (")) ready.countDown();
+                    if (line.contains("ERROR]") || line.contains("/ERROR")) errors.incrementAndGet();
+                }
+            } catch (IOException ignored) {
+            } finally {
+                ready.countDown();
+            }
+        });
+        if (!ready.await(5, TimeUnit.MINUTES) || !server.isAlive()) {
+            server.destroyForcibly();
+            throw new IllegalStateException("서버가 시작되지 않았습니다. 로그: " + log);
+        }
+        double startSeconds = (System.nanoTime() - started) / 1e9;
+        System.out.printf("[%s %s cpu=%s] 서버 시작 %.1f초%n", o.label, o.scenario, o.cpu, startSeconds);
+
+        CountDownLatch joined = new CountDownLatch(o.bots);
+        List<Bot> bots = new ArrayList<>();
+        for (int i = 0; i < o.bots; i++) {
+            Bot bot = new Bot(i, o.port, joined);
+            bots.add(bot);
+            Thread.ofVirtual().start(bot);
+            Thread.sleep(100);
+        }
+        for (int i = 0; i < 600 && joined.getCount() > 0; i++) { // 최대 60초. 남은 봇이 모두 거부되면 바로 끝낸다.
+            if (bots.stream().filter(b -> b.closed && !b.inPlay).count() >= joined.getCount()) break;
+            Thread.sleep(100);
+        }
+        System.out.printf("  접속 %d/%d%n", o.bots - joined.getCount(), o.bots);
+        for (Bot b : bots) if (b.closed) System.out.println("  " + b.name + ": " + b.closeReason);
+        if (joined.getCount() == o.bots) {
+            server.destroyForcibly();
+            throw new IllegalStateException("접속한 봇이 없습니다. 로그: " + log);
+        }
+
+        var ticker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().factory());
+        ticker.scheduleAtFixedRate(() -> bots.forEach(Bot::tick), 0, 50, TimeUnit.MILLISECONDS);
+
+        OutputStream console = server.getOutputStream();
+        if (!o.scenario.equals("L")) { // 지형에 부딪히지 않는 높이로 올린 뒤 스폰 주변 청크가 채워지기를 기다린다.
+            for (Bot b : bots) {
+                double a = 2 * Math.PI * b.index / o.bots;
+                teleport(console, b, 8 * Math.cos(a), 8 * Math.sin(a));
+            }
+            Thread.sleep(15_000);
+        }
+
+        long[] chunks0 = bots.stream().mapToLong(b -> b.chunks.get()).toArray();
+        long[] corrections0 = bots.stream().mapToLong(b -> b.corrections.get()).toArray();
+        long cpu0 = server.info().totalCpuDuration().orElseThrow().toNanos();
+        long t0 = System.nanoTime();
+        int expectedTeleports = 0;
+        switch (o.scenario) {
+            case "I" -> { }
+            case "R" -> { // 한곳에서 출발해 사방으로 초당 20블록씩 퍼진다.
+                for (Bot b : bots) {
+                    double a = 2 * Math.PI * b.index / o.bots;
+                    b.velX = 20 * Math.cos(a);
+                    b.velZ = 20 * Math.sin(a);
+                }
+            }
+            case "L" -> { // 3000블록 간격의 새 지역으로 흩어진 뒤 초당 5.6블록(달리기 속도)으로 이동한다.
+                expectedTeleports = 1;
+                int side = (int) Math.ceil(Math.sqrt(o.bots));
+                for (Bot b : bots) {
+                    teleport(console, b, 3000.0 * (b.index % side + 1), 3000.0 * (b.index / side + 1));
+                    b.velX = 5.6;
+                }
+            }
+            default -> throw new IllegalArgumentException("시나리오는 I, R, L 중 하나입니다");
+        }
+        for (int s = 0; s < o.seconds && server.isAlive(); s++) {
+            Thread.sleep(1000);
+            bots.forEach(Bot::sample);
+        }
+        long t1 = System.nanoTime();
+        double seconds = (t1 - t0) / 1e9;
+        boolean alive = server.isAlive();
+        double cpu = alive ? (server.info().totalCpuDuration().orElseThrow().toNanos() - cpu0) / 1e7 / seconds : Double.NaN;
+        long memory = alive ? peakMemory(server.pid()) : 0;
+
+        long chunks = 0, corrections = 0;
+        double fill = 0, foot = 0;
+        int lost = 0;
+        List<Double> tps = new ArrayList<>();
+        double worst = Double.POSITIVE_INFINITY, gap = 0;
+        for (Bot b : bots) {
+            chunks += b.chunks.get() - chunks0[b.index];
+            corrections += Math.max(0, b.corrections.get() - corrections0[b.index] - expectedTeleports);
+            fill += b.fillSum / Math.max(1, b.samples);
+            foot += b.footSum / Math.max(1, b.samples);
+            if (b.closed) lost++;
+            // 시간 패킷은 20틱마다 한 번 전송된다. 마지막 패킷 이후의 멈춤도 포함하도록 구간 끝을 함께 계산한다.
+            List<Long> times = new ArrayList<>();
+            synchronized (b.timePackets) {
+                for (long[] t : b.timePackets) if (t[0] >= t0 && t[0] <= t1) times.add(t[0]);
+            }
+            tps.add(Math.min(20.0, times.size() * 20.0 / seconds));
+            for (int i = 1; i < times.size(); i++) gap = Math.max(gap, (times.get(i) - times.get(i - 1)) / 1e6);
+            if (times.isEmpty()) gap = Math.max(gap, seconds * 1000);
+            else gap = Math.max(gap, Math.max((times.getFirst() - t0) / 1e6, (t1 - times.getLast()) / 1e6));
+            for (int i = 5; i < times.size(); i++) worst = Math.min(worst, 100e9 / (times.get(i) - times.get(i - 5)));
+        }
+        if (Double.isInfinite(worst)) worst = 0;
+        double meanTps = tps.stream().mapToDouble(Double::doubleValue).average().orElse(0);
+        String json = String.format(Locale.ROOT,
+            "{\"time\":\"%s\",\"label\":\"%s\",\"scenario\":\"%s\",\"cpu\":\"%s\",\"bots\":%d,\"joined\":%d,\"seconds\":%.1f,\"start_s\":%.1f,\"tps\":%.2f,\"tps_min_100t\":%.2f,\"max_time_gap_ms\":%.0f,"
+                + "\"chunks_per_s\":%.1f,\"view_fill\":%.3f,\"foot_fill\":%.3f,\"corrections\":%d,\"lost\":%d,\"cpu_pct\":%s,\"peak_mem_gb\":%.2f,\"log_errors\":%d,\"alive\":%b}",
+            Instant.now(), o.label, o.scenario, o.cpu, o.bots, o.bots - joined.getCount(), seconds, startSeconds, meanTps, Math.min(20, worst), gap,
+            chunks / seconds, fill / o.bots, foot / o.bots, corrections, lost, alive ? String.format(Locale.ROOT, "%.0f", cpu) : "null",
+            memory / 1073741824.0, errors.get(), alive);
+        System.out.println(json);
+        for (Bot b : bots) if (b.closed) System.out.println("  " + b.name + ": " + b.closeReason);
+        Files.createDirectories(o.result.getParent());
+        Files.writeString(o.result, json + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+
+        ticker.shutdownNow();
+        for (Bot b : bots) {
+            b.stopping = true;
+            b.close();
+        }
+        if (alive) {
+            console.write("stop\n".getBytes(StandardCharsets.UTF_8));
+            console.flush();
+            if (!server.waitFor(60, TimeUnit.SECONDS)) server.destroyForcibly().waitFor();
+        }
+        System.exit(0);
+    }
+
+    static void teleport(OutputStream console, Bot bot, double x, double z) throws IOException {
+        console.write(String.format(Locale.ROOT, "minecraft:tp %s %.1f %d %.1f%n", bot.name, x, FLY_Y, z).getBytes(StandardCharsets.UTF_8));
+        console.flush();
+    }
+}
