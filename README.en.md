@@ -63,6 +63,10 @@ These features will be available without using NMS.
 | `MobAI` | Change mob goals, brains and pathfinding |
 | `DamagePipeline` | Change values at each step of damage calculation |
 | `EventCause` | Find out who caused an event, and with what |
+| `RegionTasks`, `RegionInfo` | Run work on the region that owns a location or entity, and inspect regions |
+| `ChunkAccess`, `BlockBatch` | Load chunks asynchronously, change blocks in bulk |
+| `ModBridge` | Use mod items, blocks and energy from plugins |
+| `Menus`, `EventFlow`, `CustomMob` | Build menus, event subscriptions and custom mobs with little code |
 | `blast-mixin-api` | Control other mods' Mixins and write region-safe code |
 
 ## Repository layout

@@ -63,6 +63,10 @@ NMS를 사용하지 않고 다음 기능을 제공합니다.
 | `MobAI` | 몹의 목표, 두뇌, 길찾기 변경 |
 | `DamagePipeline` | 데미지 계산 단계별 값 변경 |
 | `EventCause` | 이벤트를 누가, 무엇으로 일으켰는지 확인 |
+| `RegionTasks`, `RegionInfo` | 위치·엔티티를 담당하는 region에서 작업 실행, region 상태 조회 |
+| `ChunkAccess`, `BlockBatch` | 비동기 청크 사용, 대량 블록 변경 |
+| `ModBridge` | 플러그인에서 모드의 아이템·블록·에너지 사용 |
+| `Menus`, `EventFlow`, `CustomMob` | 메뉴, 이벤트 구독, 커스텀 몹을 간단하게 제작 |
 | `blast-mixin-api` | 다른 모드의 Mixin 제어, region에 안전한 코드 작성 |
 
 ## 저장소 구조
