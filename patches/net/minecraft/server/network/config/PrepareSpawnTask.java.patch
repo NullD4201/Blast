@@ -1,6 +1,6 @@
 --- a/net/minecraft/server/network/config/PrepareSpawnTask.java
 +++ b/net/minecraft/server/network/config/PrepareSpawnTask.java
-@@ -36,29 +_,79 @@
+@@ -36,29 +_,93 @@
      private final LevelLoadListener loadListener;
      private PrepareSpawnTask.@Nullable State state;
  
@@ -65,6 +65,9 @@
 -                ServerLevel spawnDataLevel = this.server.getLevel(respawnData.dimension());
 -                return spawnDataLevel != null ? spawnDataLevel : this.server.overworld();
 -            });
+-            CompletableFuture<Vec3> spawnPosition = loadedPosition.position()
+-                .map(CompletableFuture::completedFuture)
+-                .orElseGet(() -> PlayerSpawnFinder.findSpawn(spawnLevel, respawnData.pos()));
 +            if (resourceKey == null) { // only run the vanilla logic if we haven't found a world from the bukkit data
 +                // Below is the vanilla way of getting the dimension, this is for migration from vanilla servers
 +                resourceKey = loadedPosition.dimension().orElse(null);
@@ -83,16 +86,76 @@
 +                    spawnLevel = spawnDataLevel;
 +                }
 +            }
-+            final ServerLevel finalSpawnLevel = spawnLevel;
-             CompletableFuture<Vec3> spawnPosition = loadedPosition.position()
--                .map(CompletableFuture::completedFuture)
--                .orElseGet(() -> PlayerSpawnFinder.findSpawn(spawnLevel, respawnData.pos()));
-+                    .map(CompletableFuture::completedFuture)
-+                    .orElseGet(() -> PlayerSpawnFinder.findSpawn(finalSpawnLevel, respawnData.pos()));
++            // Folia start - region threading
++            CompletableFuture<Vec3> spawnPosition = new java.util.concurrent.CompletableFuture<>();
++            if (loadedPosition.position().isPresent()) {
++                spawnPosition.complete(loadedPosition.position().get());
++            } else {
++                ca.spottedleaf.concurrentutil.completable.CallbackCompletable<org.bukkit.Location> spawnComplete = new ca.spottedleaf.concurrentutil.completable.CallbackCompletable<>();
++                spawnComplete.addWaiter(
++                        (final org.bukkit.Location loc, final Throwable throwable) -> {
++                            if (throwable != null) {
++                                spawnPosition.completeExceptionally(throwable);
++                            } else {
++                                spawnPosition.complete(io.papermc.paper.util.MCUtil.toVec3(loc));
++                            }
++                        }
++                );
++                ServerPlayer.fudgeSpawnLocation(spawnLevel, spawnComplete);
++            }
++            // Folia end - region threading
 +            // Paper end - move logic in Entity to here, to use bukkit supplied world UUID & reset to main world spawn if no valid world is found
              Vec2 spawnAngle = loadedPosition.rotation().orElse(new Vec2(respawnData.yaw(), respawnData.pitch()));
              this.state = new PrepareSpawnTask.Preparing(spawnLevel, spawnPosition, spawnAngle);
          }
+@@ -82,13 +_,40 @@
+         };
+     }
+ 
+-    public ServerPlayer spawnPlayer(Connection connection, CommonListenerCookie cookie) {
+-        if (this.state instanceof PrepareSpawnTask.Ready ready) {
+-            return ready.spawn(connection, cookie);
+-        } else {
+-            throw new IllegalStateException("Player spawn was not ready");
+-        }
+-    }
++    public ServerPlayer spawnPlayer(final Connection connection, final CommonListenerCookie cookie, final ServerPlayer player) { // Folia - add ServerPlayer param
++        if (this.state instanceof PrepareSpawnTask.Ready ready) {
++            return ready.spawn(connection, cookie, player); // Folia - add ServerPlayer param
++        } else {
++            throw new IllegalStateException("Player spawn was not ready");
++        }
++    }
++
++    // Folia start - region threading
++    public ServerLevel getSpawnWorld() {
++        if (this.state instanceof PrepareSpawnTask.Ready ready) {
++            return ready.getSpawnWorld();
++        } else {
++            throw new IllegalStateException("Player spawn was not ready");
++        }
++    }
++
++    public Vec3 getSpawnPosition() {
++        if (this.state instanceof PrepareSpawnTask.Ready ready) {
++            return ready.getSpawnPosition();
++        } else {
++            throw new IllegalStateException("Player spawn was not ready");
++        }
++    }
++
++    // copy of spawnPlayer but only invokes createPlayer
++    public ServerPlayer createPlayer(final Connection connection, final CommonListenerCookie cookie) {
++        if (this.state instanceof PrepareSpawnTask.Ready ready) {
++            return ready.createPlayer(connection, cookie);
++        } else {
++            throw new IllegalStateException("Player spawn was not ready");
++        }
++    }
++    // Folia end - region threading
+ 
+     public void keepAlive() {
+         if (this.state instanceof PrepareSpawnTask.Ready ready) {
 @@ -110,11 +_,12 @@
      }
  
@@ -120,7 +183,7 @@
 -                        this.spawnLevel,
 -                        () -> this.chunkLoadFuture = this.spawnLevel.getChunkSource().addTicketAndLoadWithRadius(TicketType.PLAYER_SPAWN, spawnChunk, 3)
 +                // Paper start - PlayerSpawnLocationEvent
-+                if (this.eventFuture == null && org.spigotmc.event.player.PlayerSpawnLocationEvent.getHandlerList().getRegisteredListeners().length != 0) {
++                if (false && this.eventFuture == null && org.spigotmc.event.player.PlayerSpawnLocationEvent.getHandlerList().getRegisteredListeners().length != 0) { // Folia - region threading
 +                    ServerPlayer player;
 +                    if (PrepareSpawnTask.this.listener.connection.savedPlayerForLegacyEvents != null) {
 +                        player = PrepareSpawnTask.this.listener.connection.savedPlayerForLegacyEvents;
@@ -172,11 +235,34 @@
                  PrepareSpawnTask.this.loadListener.start(LevelLoadListener.Stage.LOAD_PLAYER_CHUNKS, this.chunkLoadCounter.totalChunks());
                  PrepareSpawnTask.this.loadListener.updateFocus(this.spawnLevel.dimension(), spawnChunk);
              }
-@@ -172,14 +_,48 @@
-         public ServerPlayer spawn(Connection connection, CommonListenerCookie cookie) {
-             ChunkPos spawnChunk = ChunkPos.containing(BlockPos.containing(this.spawnPosition));
-             this.spawnLevel.waitForEntities(spawnChunk, 3);
+@@ -164,22 +_,73 @@
+             this.spawnPosition = spawnPosition;
+             this.spawnAngle = spawnAngle;
+         }
++        // Folia start - region threading
++        public ServerLevel getSpawnWorld() {
++            return this.spawnLevel;
++        }
++
++        public Vec3 getSpawnPosition() {
++            return this.spawnPosition;
++        }
++        // Folia end - region threading
++
+ 
+         public void keepAlive() {
+             this.spawnLevel.getChunkSource().addTicketWithRadius(TicketType.PLAYER_SPAWN, ChunkPos.containing(BlockPos.containing(this.spawnPosition)), 3);
+         }
+ 
+-        public ServerPlayer spawn(Connection connection, CommonListenerCookie cookie) {
+-            ChunkPos spawnChunk = ChunkPos.containing(BlockPos.containing(this.spawnPosition));
+-            this.spawnLevel.waitForEntities(spawnChunk, 3);
 -            ServerPlayer player = new ServerPlayer(PrepareSpawnTask.this.server, this.spawnLevel, cookie.gameProfile(), cookie.clientInformation());
++        // Folia start - region threading - split out createPlayer and spawn
++        public ServerPlayer createPlayer(final Connection connection, final CommonListenerCookie cookie) {
++            //ChunkPos spawnChunk = ChunkPos.containing(BlockPos.containing(this.spawnPosition));
++            //this.spawnLevel.waitForEntities(spawnChunk, 3); // Not needed on Moonrise chunk system
++            // Folia end - region threading
 +            // Paper start - configuration api - possibly use legacy saved server player instance
 +            ServerPlayer player;
 +            if (connection.savedPlayerForLegacyEvents != null) {
@@ -191,6 +277,11 @@
 +            }
 +            // Paper end - configuration api - possibly use legacy saved server player instance
  
++            // Folia start - region threading - split out createPlayer and spawn
++            return player;
++        }
++        public ServerPlayer spawn(final Connection connection, final CommonListenerCookie cookie, final ServerPlayer player) {
++            // Folia end - region threading - split out createPlayer and spawn
              try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(player.problemPath(), PrepareSpawnTask.LOGGER)) {
                  Optional<ValueInput> input = PrepareSpawnTask.this.server
 -                    .getPlayerList()

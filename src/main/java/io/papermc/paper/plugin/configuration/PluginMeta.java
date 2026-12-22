@@ -189,4 +189,14 @@ public interface PluginMeta extends Namespaced {
     default String namespace() {
         return this.getName().toLowerCase(Locale.ROOT);
     }
+    
+    // Folia start - block plugins not marked as supported
+    /**
+     * Returns whether the plugin has been marked to be compatible with regionised threading as provided
+     * by Folia.
+     *
+     * @return whether the plugin supports Folia
+     */
+    boolean isFoliaSupported();
+    // Folia end - block plugins not marked as supported
 }

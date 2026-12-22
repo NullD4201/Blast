@@ -15,7 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 public class FakePlayerFactory {
     private static final GameProfile MINECRAFT = new GameProfile(UUID.fromString("41C82C87-7AfB-4024-BA57-13D2C99CAE77"), "[Minecraft]");
     // Map of all active fake player usernames to their entities
-    private static final Map<FakePlayerKey, FakePlayer> fakePlayers = Maps.newHashMap();
+    private static final Map<FakePlayerKey, FakePlayer> fakePlayers = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
 
     private record FakePlayerKey(ServerLevel level, GameProfile username) {}
 

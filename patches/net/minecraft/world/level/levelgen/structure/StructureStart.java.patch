@@ -1,7 +1,11 @@
 --- a/net/minecraft/world/level/levelgen/structure/StructureStart.java
 +++ b/net/minecraft/world/level/levelgen/structure/StructureStart.java
-@@ -29,6 +_,12 @@
-     private int references;
+@@ -26,13 +_,19 @@
+     private final Structure structure;
+     private final PiecesContainer pieceContainer;
+     private final ChunkPos chunkPos;
+-    private int references;
++    private final java.util.concurrent.atomic.AtomicInteger references; // Folia - region threading
      private volatile @Nullable BoundingBox cachedBoundingBox;
  
 +    // CraftBukkit start
@@ -13,6 +17,11 @@
      public StructureStart(Structure structure, ChunkPos chunkPos, int references, PiecesContainer pieceContainer) {
          this.structure = structure;
          this.chunkPos = chunkPos;
+-        this.references = references;
++        this.references = new java.util.concurrent.atomic.AtomicInteger(references); // Folia - region threading
+         this.pieceContainer = pieceContainer;
+     }
+ 
 @@ -85,11 +_,25 @@
              BlockPos centerPos = centerBB.getCenter();
              BlockPos referencePos = new BlockPos(centerPos.getX(), centerBB.minY(), centerPos.getZ());
@@ -44,7 +53,7 @@
  
              this.structure.afterPlace(level, structureManager, generator, random, chunkBB, chunkPos, this.pieceContainer);
          }
-@@ -97,7 +_,16 @@
+@@ -97,11 +_,20 @@
  
      public CompoundTag createTag(StructurePieceSerializationContext context, ChunkPos chunkPos) {
          CompoundTag tag = new CompoundTag();
@@ -61,3 +70,42 @@
              tag.putString("id", context.registryAccess().lookupOrThrow(Registries.STRUCTURE).getKey(this.structure).toString());
              tag.putInt("ChunkX", chunkPos.x());
              tag.putInt("ChunkZ", chunkPos.z());
+-            tag.putInt("references", this.references);
++            tag.putInt("references", this.references.get()); // Folia - region threading
+             tag.put("Children", this.pieceContainer.save(context));
+             return tag;
+         } else {
+@@ -119,15 +_,29 @@
+     }
+ 
+     public boolean canBeReferenced() {
+-        return this.references < this.getMaxReferences();
+-    }
++        throw new UnsupportedOperationException("Use tryReference()"); // Folia - region threading
++    }
++
++    // Folia start - region threading
++    public boolean tryReference() {
++        for (int curr = this.references.get();;) {
++            if (curr >= this.getMaxReferences()) {
++                return false;
++            }
++
++            if (curr == (curr = this.references.compareAndExchange(curr, curr + 1))) {
++                return true;
++            } // else: try again
++        }
++    }
++    // Folia end - region threading
+ 
+     public void addReference() {
+-        this.references++;
++       throw new UnsupportedOperationException("Use tryReference()"); // Folia - region threading
+     }
+ 
+     public int getReferences() {
+-        return this.references;
++        return this.references.get(); // Folia - region threading
+     }
+ 
+     protected int getMaxReferences() {

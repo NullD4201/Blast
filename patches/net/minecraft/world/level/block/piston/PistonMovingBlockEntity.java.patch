@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java
 +++ b/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java
-@@ -36,7 +_,7 @@
+@@ -36,15 +_,25 @@
      private static final boolean DEFAULT_EXTENDING = false;
      private static final boolean DEFAULT_SOURCE = false;
      private BlockState movedState = DEFAULT_BLOCK_STATE;
@@ -9,6 +9,25 @@
      private boolean extending = false;
      private boolean isSourcePiston = false;
      private static final ThreadLocal<Direction> NOCLIP = ThreadLocal.withInitial(() -> null);
+     private float progress = 0.0F;
+     private float progressO = 0.0F;
+-    private long lastTicked;
++    private long lastTicked = Long.MIN_VALUE; // Folia - region threading
+     private int deathTicks;
+ 
++    // Folia start - region threading
++    @Override
++    public void updateTicks(long fromTickOffset, long fromRedstoneTimeOffset) {
++        super.updateTicks(fromTickOffset, fromRedstoneTimeOffset);
++        if (this.lastTicked != Long.MIN_VALUE) {
++            this.lastTicked += fromRedstoneTimeOffset;
++        }
++    }
++    // Folia end - region threading
++
+     public PistonMovingBlockEntity(BlockPos worldPosition, BlockState blockState) {
+         super(BlockEntityTypes.PISTON, worldPosition, blockState);
+     }
 @@ -119,7 +_,8 @@
              List<Entity> entities = level.getEntities(null, PistonMath.getMovementArea(aabb, movement, deltaProgress).minmax(aabb));
              if (!entities.isEmpty()) {
@@ -24,9 +43,18 @@
  
                              entity.setDeltaMovement(dx, dy, dz);
 +                            // Paper - EAR items stuck in slime pushed by a piston
-+                            entity.activatedTick = Math.max(entity.activatedTick, net.minecraft.server.MinecraftServer.currentTick + 10);
-+                            entity.activatedImmunityTick = Math.max(entity.activatedImmunityTick, net.minecraft.server.MinecraftServer.currentTick + 10);
++                            entity.activatedTick = Math.max(entity.activatedTick, io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick() + 10); // Folia - region threading
++                            entity.activatedImmunityTick = Math.max(entity.activatedImmunityTick, io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick() + 10); // Folia - region threading
 +                            // Paper end
                          }
  
                          double delta = 0.0;
+@@ -287,7 +_,7 @@
+     }
+ 
+     public static void tick(Level level, BlockPos pos, BlockState state, PistonMovingBlockEntity entity) {
+-        entity.lastTicked = level.getGameTime();
++        entity.lastTicked = level.getRedstoneGameTime(); // Folia - region threading
+         entity.progressO = entity.progress;
+         if (entity.progressO >= 1.0F) {
+             if (level.isClientSide() && entity.deathTicks < 5) {

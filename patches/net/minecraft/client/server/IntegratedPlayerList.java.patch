@@ -1,0 +1,15 @@
+--- a/net/minecraft/client/server/IntegratedPlayerList.java
++++ b/net/minecraft/client/server/IntegratedPlayerList.java
+@@ -18,10 +_,10 @@
+     }
+ 
+     @Override
+-    public Component canPlayerLogin(SocketAddress address, NameAndId nameAndId) {
++    public Component canPlayerLogin(SocketAddress address, NameAndId nameAndId, net.minecraft.network.Connection connection) {
+         return this.getServer().isSingleplayerOwner(nameAndId) && this.getPlayerByName(nameAndId.name()) != null
+             ? Component.translatable("multiplayer.disconnect.name_taken")
+-            : super.canPlayerLogin(address, nameAndId);
++            : super.canPlayerLogin(address, nameAndId, connection);
+     }
+ 
+     public IntegratedServer getServer() {

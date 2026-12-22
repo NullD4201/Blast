@@ -1,5 +1,25 @@
 --- a/net/minecraft/server/commands/TeleportCommand.java
 +++ b/net/minecraft/server/commands/TeleportCommand.java
+@@ -164,18 +_,7 @@
+         CommandResponseTracker<Entity> tracker = CommandResponseTracker.create();
+ 
+         for (Entity entity : entities) {
+-            performTeleport(
+-                source,
+-                entity,
+-                (ServerLevel)destination.level(),
+-                destination.getX(),
+-                destination.getY(),
+-                destination.getZ(),
+-                EnumSet.noneOf(Relative.class),
+-                destination.getYRot(),
+-                destination.getXRot(),
+-                null
+-            );
++            io.papermc.paper.threadedregions.TeleportUtils.teleport(entity, false, destination, Float.valueOf(destination.getYRot()), Float.valueOf(destination.getXRot()), Entity.TELEPORT_FLAG_LOAD_CHUNK, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.COMMAND, null); // Folia - region threading
+             tracker.track(entity);
+         }
+ 
 @@ -231,6 +_,14 @@
          float xRot,
          @Nullable LookAt lookAt
@@ -15,11 +35,28 @@
          BlockPos blockPos = BlockPos.containing(x, y, z);
          if (!Level.isInSpawnableBounds(blockPos)) {
              throw INVALID_POSITION.create();
-@@ -243,7 +_,7 @@
+@@ -243,7 +_,24 @@
          float relativeOrAbsoluteXRot = relatives.contains(Relative.X_ROT) ? xRot - victim.getXRot() : xRot;
          float newYRot = Mth.wrapDegrees(relativeOrAbsoluteYRot);
          float newXRot = Mth.wrapDegrees(relativeOrAbsoluteXRot);
 -        if (victim.teleportTo(level, relativeOrAbsoluteX, relativeOrAbsoluteY, relativeOrAbsoluteZ, relatives, newYRot, newXRot, true)) {
++        // Folia start - region threading
++        if (true) {
++            Vec3 posFinal = new Vec3(x, y, z);
++            Float yawFinal = Float.valueOf(newYRot);
++            Float pitchFinal = Float.valueOf(newXRot);
++            victim.getBukkitEntity().taskScheduler.schedule((Entity nmsEntity) -> {
++                nmsEntity.stopRiding();
++                nmsEntity.teleportAsync(
++                        level, posFinal, yawFinal, pitchFinal, Vec3.ZERO,
++                        org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.COMMAND,
++                        Entity.TELEPORT_FLAG_LOAD_CHUNK | Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS,
++                        null
++                );
++            }, null, 1L);
++            return;
++        }
++        // Folia end - region threading
 +        if (victim.teleportTo(level, relativeOrAbsoluteX, relativeOrAbsoluteY, relativeOrAbsoluteZ, relatives, newYRot, newXRot, true, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.COMMAND)) { // Paper - teleport cause
              if (lookAt != null) {
                  lookAt.perform(source, victim);

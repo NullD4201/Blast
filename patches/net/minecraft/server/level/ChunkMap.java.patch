@@ -45,10 +45,12 @@
 +    // Paper - rewrite chunk system
      private final ChunkStatusUpdateListener chunkStatusListener;
 -    private final ChunkMap.DistanceManager distanceManager;
+-    private final PlayerMap playerMap = new PlayerMap();
+-    public final Int2ObjectMap<ChunkMap.TrackedEntity> entityMap = new Int2ObjectOpenHashMap<>();
 +    public final ChunkMap.DistanceManager distanceManager;
 +    private final String storageName;
-     private final PlayerMap playerMap = new PlayerMap();
-     public final Int2ObjectMap<ChunkMap.TrackedEntity> entityMap = new Int2ObjectOpenHashMap<>();
++    //private final PlayerMap playerMap = new PlayerMap(); // Folia - region threading
++    //public final Int2ObjectMap<ChunkMap.TrackedEntity> entityMap = new Int2ObjectOpenHashMap<>(); // Folia - region threading
      private final Long2ByteMap chunkTypeCache = new Long2ByteOpenHashMap();
 -    private final Long2LongMap nextChunkSaveTime = new Long2LongOpenHashMap();
 -    private final LongSet chunksToEagerlySave = new LongLinkedOpenHashSet();
@@ -900,7 +902,7 @@
 +    // Paper start - optimise chunk tick iteration
 +    private boolean isChunkNearPlayer(final ChunkMap chunkMap, final ChunkPos chunkPos, final LevelChunk levelChunk) {
 +        final ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData chunkData = ((ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkSystemLevelChunk)levelChunk).moonrise$getChunkHolder().holderData;
-+        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk nearbyPlayers = chunkData.nearbyPlayers;
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk nearbyPlayers = this.level.moonrise$getNearbyPlayers().getChunk(chunkPos); // Folia - region threading
 +        if (nearbyPlayers == null) {
 +            return false;
 +        }
@@ -945,7 +947,7 @@
 -                    output.add(chunk);
 -                }
 +        // Paper start - optimise chunk tick iteration
-+        final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.level.chunk.LevelChunk> tickingChunks = ((ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickServerLevel)this.level).moonrise$getPlayerTickingChunks();
++        final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.level.chunk.LevelChunk> tickingChunks = this.level.getCurrentWorldData().getEntityTickingChunks(); // Folia - region threading
 +
 +        final LevelChunk[] raw = tickingChunks.getRawDataUnchecked();
 +        final int size = tickingChunks.size();
@@ -970,7 +972,7 @@
              if (holder != null) {
                  LevelChunk chunk = holder.getTickingChunk();
                  if (chunk != null) {
-@@ -956,8 +_,14 @@
+@@ -956,14 +_,20 @@
      }
  
      public boolean anyPlayerCloseEnoughForSpawning(ChunkPos pos) {
@@ -987,6 +989,13 @@
      }
  
      public boolean anyPlayerCloseEnoughTo(BlockPos pos, int maxDistance) {
+         Vec3 target = new Vec3(pos);
+ 
+-        for (ServerPlayer player : this.playerMap.getAllPlayers()) {
++        for (ServerPlayer player : this.level.getLocalPlayers()) { // Folia - region threading
+             if (this.playerIsCloseEnoughTo(player, target, maxDistance)) {
+                 return true;
+             }
 @@ -973,39 +_,83 @@
      }
  
@@ -1084,10 +1093,19 @@
      }
  
      private boolean playerIsCloseEnoughTo(ServerPlayer player, Vec3 pos, int maxDistance) {
-@@ -1037,18 +_,20 @@
+@@ -1031,24 +_,26 @@
+ 
+     private void updatePlayerStatus(ServerPlayer player, boolean added) {
+         boolean ignored = this.skipPlayer(player);
+-        boolean wasIgnored = this.playerMap.ignoredOrUnknown(player);
++        //boolean wasIgnored = this.playerMap.ignoredOrUnknown(player); // Folia - region threading
+         if (added) {
+-            this.playerMap.addPlayer(player, ignored);
++            //this.playerMap.addPlayer(player, ignored); // Folia - region threading
              this.updatePlayerPos(player);
              if (!ignored) {
-                 this.distanceManager.addPlayer(SectionPos.of(player), player);
+-                this.distanceManager.addPlayer(SectionPos.of(player), player);
++                //this.distanceManager.addPlayer(SectionPos.of(player), player); // Folia - region threading
 +                ((ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickDistanceManager)this.distanceManager).moonrise$addPlayer(player, SectionPos.of(player)); // Paper - chunk tick iteration optimisation
              }
  
@@ -1096,9 +1114,12 @@
 +            ca.spottedleaf.moonrise.common.PlatformHooks.get().addPlayerToDistanceMaps(this.level, player); // Paper - rewrite chunk system
          } else {
              SectionPos lastPos = player.getLastSectionPos();
-             this.playerMap.removePlayer(player);
-             if (!wasIgnored) {
-                 this.distanceManager.removePlayer(lastPos, player);
+-            this.playerMap.removePlayer(player);
+-            if (!wasIgnored) {
+-                this.distanceManager.removePlayer(lastPos, player);
++            //this.playerMap.removePlayer(player); // Folia - region threading
++            if (true) { // Folia - region threading
++                //this.distanceManager.removePlayer(lastPos, player); // Folia - region threading
 +                ((ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickDistanceManager)this.distanceManager).moonrise$removePlayer(player, SectionPos.of(player)); // Paper - chunk tick iteration optimisation
              }
  
@@ -1107,7 +1128,7 @@
          }
      }
  
-@@ -1058,13 +_,7 @@
+@@ -1058,101 +_,88 @@
      }
  
      public void move(ServerPlayer player) {
@@ -1122,19 +1143,34 @@
  
          SectionPos oldSection = player.getLastSectionPos();
          SectionPos newSection = SectionPos.of(player);
-@@ -1073,6 +_,7 @@
-         boolean positionChanged = oldSection.asLong() != newSection.asLong();
-         if (positionChanged || wasIgnored != ignored) {
+-        boolean wasIgnored = this.playerMap.ignored(player);
++        //boolean wasIgnored = this.playerMap.ignored(player); // Folia - region threading
+         boolean ignored = this.skipPlayer(player);
+-        boolean positionChanged = oldSection.asLong() != newSection.asLong();
+-        if (positionChanged || wasIgnored != ignored) {
++        //boolean positionChanged = oldSection.asLong() != newSection.asLong(); // Folia - region threading
++        if (true) { // Folia - region threading
              this.updatePlayerPos(player);
-+            ((ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickDistanceManager)this.distanceManager).moonrise$updatePlayer(player, oldSection, newSection, wasIgnored, ignored); // Paper - chunk tick iteration optimisation
-             if (!wasIgnored) {
-                 this.distanceManager.removePlayer(oldSection, player);
-             }
-@@ -1089,47 +_,29 @@
-                 this.playerMap.unIgnorePlayer(player);
-             }
- 
+-            if (!wasIgnored) {
+-                this.distanceManager.removePlayer(oldSection, player);
+-            }
+-
+-            if (!ignored) {
+-                this.distanceManager.addPlayer(newSection, player);
+-            }
+-
+-            if (!wasIgnored && ignored) {
+-                this.playerMap.ignorePlayer(player);
+-            }
+-
+-            if (wasIgnored && !ignored) {
+-                this.playerMap.unIgnorePlayer(player);
+-            }
+-
 -            this.updateChunkTracking(player);
++            ((ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickDistanceManager)this.distanceManager).moonrise$updatePlayer(player, oldSection, newSection, false, ignored); // Paper - chunk tick iteration optimisation // Folia - region threading
++            // Folia - region threading
++
 +            // Paper - rewrite chunk system
          }
 +        ca.spottedleaf.moonrise.common.PlatformHooks.get().updateMaps(this.level, player); // Paper - rewrite chunk system
@@ -1189,16 +1225,17 @@
      }
  
      public boolean hasEntityWithId(int id) {
-@@ -1137,9 +_,19 @@
+-        return this.entityMap.containsKey(id);
++        return this.level.moonrise$getEntityLookup().hasEntity(id); // Folia - region threading
      }
  
      protected void addEntity(Entity entity) {
 -        if (!(entity instanceof EnderDragonPart)) {
 +        org.spigotmc.AsyncCatcher.catchOp("entity track"); // Spigot
 +        // Paper start - ignore and warn about illegal addEntity calls instead of crashing server
-+        if (!entity.valid || entity.level() != this.level || this.entityMap.containsKey(entity.getId())) {
++        if (!entity.valid || entity.level() != this.level || entity.moonrise$getTrackedEntity() != null) { // Folia - region threading
 +            LOGGER.error("Illegal ChunkMap::addEntity for world " + io.papermc.paper.util.MCUtil.getLevelName(this.level)
-+                    + ": " + entity  + (this.entityMap.containsKey(entity.getId()) ? " ALREADY CONTAINED (This would have crashed your server)" : ""), new Throwable());
++                + ": " + entity  + (entity.moonrise$getTrackedEntity() != null ? " ALREADY CONTAINED (This would have crashed your server)" : ""), new Throwable()); // Folia - region threading
 +            return;
 +        }
 +        // Paper end - ignore and warn about illegal addEntity calls instead of crashing server
@@ -1208,24 +1245,40 @@
              int range = type.clientTrackingRange() * 16;
 +            range = org.spigotmc.TrackingRange.getEntityTrackingRange(entity, range); // Spigot
              if (range != 0) {
-                 if (this.entityMap.containsKey(entity.getId())) {
+-                if (this.entityMap.containsKey(entity.getId())) {
++                if (entity.moonrise$getTrackedEntity() != null) { // Folia - region threading
                      throw (IllegalStateException)Util.pauseInIde(new IllegalStateException("Entity is already tracked!"));
-@@ -1148,6 +_,14 @@
+                 }
+ 
                  UpdateInterval updateInterval = type.hasUpdateInterval() ? UpdateInterval.periodic(type.updateInterval()) : UpdateInterval.NEVER;
                  ChunkMap.TrackedEntity trackedEntity = new ChunkMap.TrackedEntity(entity, range, updateInterval, type.trackDeltas());
-                 this.entityMap.put(entity.getId(), trackedEntity);
+-                this.entityMap.put(entity.getId(), trackedEntity);
+-                trackedEntity.updatePlayers(this.level.players());
++                //this.entityMap.put(entity.getId(), trackedEntity); // Folia - region threading
 +                // Paper start - optimise entity tracker
 +                if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)entity).moonrise$getTrackedEntity() != null) {
 +                    throw new IllegalStateException("Entity is already tracked");
 +                }
 +                ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)entity).moonrise$setTrackedEntity(trackedEntity);
 +                // note: the tick loop is OK when adding entities
-+                this.trackerEntities.add(entity);
++                this.level.getCurrentWorldData().trackerEntities.add(entity); // Folia - region threading
 +                // Paper end - optimise entity tracker
-                 trackedEntity.updatePlayers(this.level.players());
++                trackedEntity.updatePlayers(this.level.getLocalPlayers()); // Folia - region threading
                  if (entity instanceof ServerPlayer player) {
                      this.updatePlayerStatus(player, true);
-@@ -1163,6 +_,7 @@
+ 
+-                    for (ChunkMap.TrackedEntity e : this.entityMap.values()) {
++                    // Folia start - region threading
++                    for (Entity possible : this.level.getCurrentWorldData().trackerEntities) {
++                        ChunkMap.TrackedEntity e = possible.moonrise$getTrackedEntity();
++                        if (e == null) {
++                            continue;
++                        }
++                        // Folia end - region threading
+                         if (e.entity != player) {
+                             e.updatePlayer(player);
+                         }
+@@ -1163,85 +_,149 @@
      }
  
      protected void removeEntity(Entity entity) {
@@ -1233,7 +1286,21 @@
          if (entity instanceof ServerPlayer player) {
              this.updatePlayerStatus(player, false);
  
-@@ -1175,12 +_,93 @@
+-            for (ChunkMap.TrackedEntity trackedEntity : this.entityMap.values()) {
++            // Folia start - region threading
++            for (Entity possible : this.level.getCurrentWorldData().getLocalEntities()) {
++                ChunkMap.TrackedEntity trackedEntity = possible.moonrise$getTrackedEntity();
++                if (trackedEntity == null) {
++                    continue;
++                }
++                // Folia end - region threading
+                 trackedEntity.removePlayer(player);
+             }
++            // Folia end - region threading
+         }
+ 
+-        ChunkMap.TrackedEntity trackedEntity = this.entityMap.remove(entity.getId());
++        ChunkMap.TrackedEntity trackedEntity = entity.moonrise$getTrackedEntity(); // Folia - region threading
          if (trackedEntity != null) {
              trackedEntity.broadcastRemoved();
          }
@@ -1241,7 +1308,7 @@
 +        // Paper start - optimise entity tracker
 +        ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerEntity)entity).moonrise$setTrackedEntity(null);
 +        this.checkIteratingTrackerEntities();
-+        this.trackerEntities.remove(entity);
++        this.level.getCurrentWorldData().trackerEntities.remove(entity); // Folia - region threading
 +        // Paper end - optimise entity tracker
 +    }
 +
@@ -1281,23 +1348,27 @@
 +    // Paper end - rewrite chunk system
 +    // Paper start - optimise entity tracker
 +    private static final Entity[] EMPTY_ENTITY_ARRAY = new Entity[0];
-+    private ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = new ca.spottedleaf.moonrise.common.list.ReferenceList<>(EMPTY_ENTITY_ARRAY);
-+    private boolean iteratingTrackerEntities = false;
++    // Folia - region threading - move to regionized world data
++    // Folia - region threading - move to regionized world data
 +
 +    private void checkIteratingTrackerEntities() {
-+        if (!this.iteratingTrackerEntities) {
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = this.level.getCurrentWorldData(); // Folia - region threading
++        if (!worldData.iteratingTrackerEntities) { // Folia - region threading
 +            return;
 +        }
 +
-+        this.trackerEntities = this.trackerEntities.copy();
-+        this.iteratingTrackerEntities = false;
++        worldData.trackerEntities = worldData.trackerEntities.copy(); // Folia - region threading
++        worldData.iteratingTrackerEntities = false; // Folia - region threading
 +    }
 +
 +    // Paper start - optimise entity tracker
 +    private void newTrackerTick() {
-+        this.iteratingTrackerEntities = true;
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = this.level.getCurrentWorldData(); // Folia - region threading
++        final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers = this.level.moonrise$getNearbyPlayers(); // Folia - region threading
++
++        worldData.iteratingTrackerEntities = true; // Folia - region threading
 +        try {
-+            final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = this.trackerEntities;
++            final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.entity.Entity> trackerEntities = worldData.trackerEntities; // Folia - region threading
 +            final Entity[] trackerEntitiesRaw = trackerEntities.getRawDataUnchecked();
 +            for (int i = 0, len = trackerEntities.size(); i < len; ++i) {
 +                final Entity entity = trackerEntitiesRaw[i];
@@ -1305,14 +1376,14 @@
 +                if (tracker == null) {
 +                    continue;
 +                }
-+                ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$tick(((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkData().nearbyPlayers);
++                ((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$tick(nearbyPlayers.getChunk(entity.chunkPosition())); // Folia - region threading
 +                if (((ca.spottedleaf.moonrise.patches.entity_tracker.EntityTrackerTrackedEntity)tracker).moonrise$hasPlayers()
 +                        || ((ca.spottedleaf.moonrise.patches.chunk_system.entity.ChunkSystemEntity)entity).moonrise$getChunkStatus().isOrAfter(FullChunkStatus.ENTITY_TICKING)) {
 +                    tracker.serverEntity.sendChanges();
 +                }
 +            }
 +        } finally {
-+            this.iteratingTrackerEntities = false;
++            worldData.iteratingTrackerEntities = false; // Folia - region threading
 +        }
 +    }
 +    // Paper end - optimise entity tracker
@@ -1320,16 +1391,85 @@
      protected void tick() {
 -        for (ServerPlayer player : this.playerMap.getAllPlayers()) {
 -            this.updateChunkTracking(player);
+-        }
+-
+-        List<ServerPlayer> movedPlayers = Lists.newArrayList();
+-        List<ServerPlayer> players = this.level.players();
+-
+-        for (ChunkMap.TrackedEntity trackedEntity : this.entityMap.values()) {
+-            SectionPos oldPos = trackedEntity.lastSectionPos;
+-            SectionPos newPos = SectionPos.of(trackedEntity.entity);
+-            boolean sectionPosChanged = !Objects.equals(oldPos, newPos);
+-            if (sectionPosChanged) {
+-                trackedEntity.updatePlayers(players);
+-                if (trackedEntity.entity instanceof ServerPlayer serverPlayer) {
+-                    movedPlayers.add(serverPlayer);
+-                }
+-
+-                trackedEntity.lastSectionPos = newPos;
+-            }
+-
+-            if (sectionPosChanged || trackedEntity.entity.needsSync || this.distanceManager.inEntityTickingRange(newPos.chunk().pack())) {
+-                trackedEntity.serverEntity.sendChanges();
+-            }
+-        }
+-
+-        if (!movedPlayers.isEmpty()) {
+-            for (ChunkMap.TrackedEntity trackedEntity : this.entityMap.values()) {
+-                trackedEntity.updatePlayers(movedPlayers);
+-            }
+-        }
 +        // Paper start - optimise entity tracker
 +        if (true) {
 +            this.newTrackerTick();
 +            return;
-         }
++        }
 +        // Paper end - optimise entity tracker
 +        // Paper - rewrite chunk system
++
++        // Folia - region threading
+     }
  
-         List<ServerPlayer> movedPlayers = Lists.newArrayList();
-         List<ServerPlayer> players = this.level.players();
+     public void sendToTrackingPlayers(Entity entity, Packet<? super ClientGamePacketListener> packet) {
+-        ChunkMap.TrackedEntity trackedEntity = this.entityMap.get(entity.getId());
++        ChunkMap.TrackedEntity trackedEntity = entity.moonrise$getTrackedEntity(); // Folia - region threading
+         if (trackedEntity != null) {
+             trackedEntity.sendToTrackingPlayers(packet);
+         }
+     }
+ 
+     public void sendToTrackingPlayersFiltered(Entity entity, Packet<? super ClientGamePacketListener> packet, Predicate<ServerPlayer> targetPredicate) {
+-        ChunkMap.TrackedEntity trackedEntity = this.entityMap.get(entity.getId());
++        ChunkMap.TrackedEntity trackedEntity = entity.moonrise$getTrackedEntity(); // Folia - region threading
+         if (trackedEntity != null) {
+             trackedEntity.sendToTrackingPlayersFiltered(packet, targetPredicate);
+         }
+     }
+ 
+     protected void sendToTrackingPlayersAndSelf(Entity entity, Packet<? super ClientGamePacketListener> packet) {
+-        ChunkMap.TrackedEntity trackedEntity = this.entityMap.get(entity.getId());
++        ChunkMap.TrackedEntity trackedEntity = entity.moonrise$getTrackedEntity(); // Folia - region threading
+         if (trackedEntity != null) {
+             trackedEntity.sendToTrackingPlayersAndSelf(packet);
+         }
+     }
+ 
+     public boolean isTrackedByAnyPlayer(Entity entity) {
+-        ChunkMap.TrackedEntity trackedEntity = this.entityMap.get(entity.getId());
++        ChunkMap.TrackedEntity trackedEntity = entity.moonrise$getTrackedEntity(); // Folia - region threading
+         return trackedEntity != null ? !trackedEntity.seenBy.isEmpty() : false;
+     }
+ 
+     public void forEachEntityTrackedBy(ServerPlayer player, Consumer<Entity> consumer) {
+-        for (ChunkMap.TrackedEntity entity : this.entityMap.values()) {
+-            if (entity.seenBy.contains(player.connection)) {
+-                consumer.accept(entity.entity);
+-            }
+-        }
++        throw new UnsupportedOperationException(); // Folia - region threading
+     }
+ 
+     public void resendBiomesForChunks(List<ChunkAccess> chunks) {
 @@ -1268,22 +_,20 @@
          return this.poiManager;
      }
@@ -1366,7 +1506,7 @@
 -    public class DistanceManager extends net.minecraft.server.level.DistanceManager {
 +    // Neo: Getter for players watching an entity.
 +    public List<ServerPlayer> getPlayersWatching(Entity entity) {
-+        var trackedEntity = entityMap.get(entity.getId());
++        var trackedEntity = entity.moonrise$getTrackedEntity(); // Folia - region threading
 +        if (trackedEntity != null) {
 +            var ret = new java.util.ArrayList<ServerPlayer>(trackedEntity.seenBy.size());
 +            for (var connection : trackedEntity.seenBy) {
@@ -1507,7 +1647,7 @@
              if (this.seenBy.remove(player.connection)) {
                  this.serverEntity.removePairing(player);
                  if (this.seenBy.isEmpty()) {
-@@ -1376,23 +_,48 @@
+@@ -1376,23 +_,53 @@
          }
  
          public void updatePlayer(ServerPlayer player) {
@@ -1540,8 +1680,13 @@
 +                        && this.entity.broadcastToPlayer(player)
 +                        && ChunkMap.this.isChunkTracked(player, this.entity.chunkPosition().x(), this.entity.chunkPosition().z());
 +                // Paper end - Configurable entity tracking range by Y
++                // Folia start - region threading
++                if (visibleToPlayer && (this.entity instanceof ServerPlayer thisEntity) && thisEntity.broadcastedDeath) {
++                    visibleToPlayer = false;
++                }
++                // Folia end - region threading
 +                // CraftBukkit start - respect vanish API
-+                if (visibleToPlayer && !player.getBukkitEntity().canSeeChunkMapUpdatePlayer(this.entity.getBukkitEntity())) { // Paper - only consider hits // DivineMC - SparklyPaper: Optimize "canSee" checks
++                if (visibleToPlayer && (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player) || !player.getBukkitEntity().canSeeChunkMapUpdatePlayer(this.entity.getBukkitEntity()))) { // Paper - only consider hits // DivineMC - SparklyPaper: Optimize "canSee" checks
 +                    visibleToPlayer = false;
 +                }
 +                // CraftBukkit end

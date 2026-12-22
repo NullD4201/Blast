@@ -19,7 +19,7 @@
          @Override
          public void setCommand(String command) {
              super.setCommand(command);
-@@ -47,7 +_,7 @@
+@@ -47,11 +_,18 @@
                  Vec3.atCenterOf(CommandBlockEntity.this.worldPosition),
                  new Vec2(0.0F, facing.toYRot()),
                  level,
@@ -28,3 +28,14 @@
                  this.getName(),
                  level.getServer()
              );
+         }
++
++        // Folia start
++        @Override
++        public void threadCheck() {
++            ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread((ServerLevel) CommandBlockEntity.this.level, CommandBlockEntity.this.worldPosition, "Asynchronous sendSystemMessage to a command block");
++        }
++        // Folia end
+ 
+         @Override
+         public boolean isValid() {

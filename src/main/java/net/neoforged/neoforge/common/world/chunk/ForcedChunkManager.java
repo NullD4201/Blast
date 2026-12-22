@@ -94,7 +94,7 @@ public class ForcedChunkManager {
         if (add) {
             boolean success = tickets.add(ticketOwner, chunk, forceNaturalSpawning);
             if (success)//Force the chunk to actually load in case it was unloaded
-                level.getChunk(chunkX, chunkZ);
+                level.moonrise$getChunkTaskScheduler().scheduleChunkLoad(chunkX, chunkZ, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, true, ca.spottedleaf.concurrentutil.util.Priority.HIGHER, null); // Blast - region threading - the caller may not own this chunk
             return success;
         }
         return tickets.remove(ticketOwner, chunk, forceNaturalSpawning, false);
@@ -281,12 +281,12 @@ public class ForcedChunkManager {
             this.naturalSpawningTicketType = naturalSpawningTicketType;
         }
 
-        public void deactivateTicketsOnClosing() {
+        public synchronized void deactivateTicketsOnClosing() {
             inheritSources(null, sourcesLoading, deactivatedSourcesLoading);
             inheritSources(null, sourcesLoadingNaturalSpawning, deactivatedSourcesLoadingNaturalSpawning);
         }
 
-        private void inheritDeactivated(TicketOwner<T> owner, TicketSet ticketSet) {
+        private synchronized void inheritDeactivated(TicketOwner<T> owner, TicketSet ticketSet) {
             for (long chunk : ticketSet.normal()) {
                 deactivatedSourcesLoading.computeIfAbsent(chunk, c -> new HashSet<>()).add(owner);
             }
@@ -295,7 +295,7 @@ public class ForcedChunkManager {
             }
         }
 
-        private void activateAllDeactivatedSources() {
+        private synchronized void activateAllDeactivatedSources() {
             inheritSources(ticketType, deactivatedSourcesLoading, sourcesLoading);
             inheritSources(naturalSpawningTicketType, deactivatedSourcesLoadingNaturalSpawning, sourcesLoadingNaturalSpawning);
         }
@@ -326,7 +326,7 @@ public class ForcedChunkManager {
          *
          * @return {@code true} if there are no chunks or chunks with forced natural spawning being tracked.
          */
-        public boolean isEmpty() {
+        public synchronized boolean isEmpty() {
             return sourcesLoading.isEmpty() && sourcesLoadingNaturalSpawning.isEmpty();
         }
 
@@ -345,7 +345,7 @@ public class ForcedChunkManager {
         /**
          * @return {@code true} if the state changed.
          */
-        public boolean remove(TicketOwner<T> owner, long chunk, boolean forceNaturalSpawning, boolean targetDeactivated) {
+        public synchronized boolean remove(TicketOwner<T> owner, long chunk, boolean forceNaturalSpawning, boolean targetDeactivated) {
             Long2ObjectMap<Set<TicketOwner<T>>> sourcesLoading = getSourcesLoading(forceNaturalSpawning, targetDeactivated);
             Set<TicketOwner<T>> sources = sourcesLoading.get(chunk);
             //If the given source is currently loading the chunk, try to remove it
@@ -367,7 +367,7 @@ public class ForcedChunkManager {
         /**
          * @return {@code true} if the state changed.
          */
-        private boolean add(TicketOwner<T> owner, long chunk, boolean forceNaturalSpawning) {
+        private synchronized boolean add(TicketOwner<T> owner, long chunk, boolean forceNaturalSpawning) {
             Long2ObjectMap<Set<TicketOwner<T>>> sourcesLoading = getSourcesLoading(forceNaturalSpawning, false);
             Set<TicketOwner<T>> sources = sourcesLoading.computeIfAbsent(chunk, c -> new HashSet<>());
             if (sources.isEmpty()) {

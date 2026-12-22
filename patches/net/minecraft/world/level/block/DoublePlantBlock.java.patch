@@ -22,7 +22,7 @@
  
      protected static void preventDropFromBottomPart(Level level, BlockPos pos, BlockState state, Player player) {
 +        // CraftBukkit start
-+        if (((net.minecraft.server.level.ServerLevel)level).hasPhysicsEvent && org.bukkit.craftbukkit.event.CraftEventFactory.callBlockPhysicsEvent(level, pos).isCancelled()) { // Paper
++        if (((net.minecraft.server.level.ServerLevel)level).getCurrentWorldData().hasPhysicsEvent && org.bukkit.craftbukkit.event.CraftEventFactory.callBlockPhysicsEvent(level, pos).isCancelled()) { // Paper // Folia - region threading
 +            return;
 +        }
 +        // CraftBukkit end

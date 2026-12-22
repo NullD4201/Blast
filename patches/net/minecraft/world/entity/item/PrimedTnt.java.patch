@@ -38,8 +38,9 @@
  
      @Override
      public void tick() {
-+        if (this.level().spigotConfig.maxTntTicksPerTick > 0 && ++this.level().spigotConfig.currentPrimedTnt > this.level().spigotConfig.maxTntTicksPerTick) { return; } // Spigot
-         this.handlePortal();
+-        this.handlePortal();
++        if (this.level().spigotConfig.maxTntTicksPerTick > 0 && ++this.level().getCurrentWorldData().currentPrimedTnt > this.level().spigotConfig.maxTntTicksPerTick) { return; } // Spigot // Folia - region threading
++        //this.handlePortal(); // Folia - region threading
          this.applyGravity();
          this.move(MoverType.SELF, this.getDeltaMovement());
          this.applyEffectsFromBlocks();
@@ -104,6 +105,31 @@
          }
      }
  
+@@ -197,13 +_,21 @@
+     @Override
+     public @Nullable Entity teleport(TeleportTransition transition) {
+         Entity newEntity = super.teleport(transition);
+-        if (newEntity instanceof PrimedTnt tnt) {
+-            tnt.setUsedPortal(true);
+-        }
++        // Folia - region threading - move to post change
+ 
+         return newEntity;
+     }
+ 
++    // Folia start - region threading
++    @Override
++    public void postChangeDimension() {
++        super.postChangeDimension();
++        if (this instanceof PrimedTnt primedTnt) {
++            primedTnt.setUsedPortal(true);
++        }
++    }
++    // Folia end - region threading
++
+     @Override
+     public final boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
+         return false;
 @@ -213,4 +_,39 @@
      public MoveSimulationType getMoveSimulationType() {
          return MoveSimulationType.SERVER_AND_CLIENT;

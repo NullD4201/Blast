@@ -1,0 +1,60 @@
+--- a/net/minecraft/server/commands/PostEffectCommand.java
++++ b/net/minecraft/server/commands/PostEffectCommand.java
+@@ -100,7 +_,10 @@
+         CommandResponseTracker<ServerPlayer> tracker = CommandResponseTracker.create();
+ 
+         for (ServerPlayer player : players) {
+-            tracker.track(player, player.addPostEffect(posteffect));
++            // Folia start - region threading
++            player.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer target) -> target.addPostEffect(posteffect));
++            tracker.track(player);
++            // Folia end - region threading
+         }
+ 
+         return tracker.sendFeedback(source, true, RESPONSE_ADD, posteffect);
+@@ -110,29 +_,39 @@
+         CommandResponseTracker<ServerPlayer> tracker = CommandResponseTracker.create();
+ 
+         for (ServerPlayer player : players) {
+-            tracker.track(player, player.clearPostEffects());
++            // Folia start - region threading
++            player.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer target) -> target.clearPostEffects());
++            tracker.track(player);
++            // Folia end - region threading
+         }
+ 
+         return tracker.sendFeedback(source, true, RESPONSE_CLEAR);
+     }
+ 
+     private static int listPostEffects(CommandSourceStack source, ServerPlayer player) {
+-        List<Identifier> postEffects = player.getPostEffects();
++        // Folia start - region threading
++        player.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer target) -> {
++        List<Identifier> postEffects = target.getPostEffects();
+         if (postEffects.isEmpty()) {
+-            source.sendSuccess(() -> Component.translatable("commands.posteffect.list.empty", player.getDisplayName()), false);
++            source.sendSuccess(() -> Component.translatable("commands.posteffect.list.empty", target.getDisplayName()), false);
+         } else {
+             String names = postEffects.stream().map(Identifier::toString).collect(Collectors.joining(", "));
+-            source.sendSuccess(() -> Component.translatable("commands.posteffect.list.success", player.getDisplayName(), postEffects.size(), names), false);
++            source.sendSuccess(() -> Component.translatable("commands.posteffect.list.success", target.getDisplayName(), postEffects.size(), names), false);
+         }
+ 
+-        return postEffects.size();
++        });
++        return 0;
++        // Folia end - region threading
+     }
+ 
+     private static int removePostEffect(CommandSourceStack source, Collection<ServerPlayer> players, Identifier posteffect) throws CommandSyntaxException {
+         CommandResponseTracker<ServerPlayer> tracker = CommandResponseTracker.create();
+ 
+         for (ServerPlayer player : players) {
+-            tracker.track(player, player.removePostEffect(posteffect));
++            // Folia start - region threading
++            player.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer target) -> target.removePostEffect(posteffect));
++            tracker.track(player);
++            // Folia end - region threading
+         }
+ 
+         return tracker.sendFeedback(source, true, RESPONSE_REMOVE, posteffect);

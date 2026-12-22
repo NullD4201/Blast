@@ -128,7 +128,7 @@ public final class PaperHooks extends BaseChunkSystemHooks implements PlatformHo
         }
 
         for (final PartEntity<?> part : parts) {
-            if (part != entity && part.getBoundingBox().intersects(boundingBox) && (predicate == null || predicate.test(part))) {
+            if (part != entity && part.getBoundingBox().intersects(boundingBox) && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(part) && (predicate == null || predicate.test(part))) { // Folia - region threading
                 into.add(part);
             }
         }
@@ -150,7 +150,7 @@ public final class PaperHooks extends BaseChunkSystemHooks implements PlatformHo
                 continue;
             }
             final T casted = (T)entityTypeTest.tryCast(part);
-            if (casted != null && (predicate == null || predicate.test(casted))) {
+            if (casted != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(part) && (predicate == null || predicate.test(casted))) { // Folia - region threading
                 into.add(casted);
                 if (into.size() >= maxCount) {
                     break;

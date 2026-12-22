@@ -1,6 +1,15 @@
 --- a/net/minecraft/world/level/ServerLevelAccessor.java
 +++ b/net/minecraft/world/level/ServerLevelAccessor.java
-@@ -11,6 +_,17 @@
+@@ -8,9 +_,26 @@
+ public interface ServerLevelAccessor extends LevelAccessor {
+     ServerLevel getLevel();
+ 
++    // Folia start - region threading
++    default public StructureManager structureManager() {
++        throw new UnsupportedOperationException();
++    }
++    // Folia end - region threading
++
      DifficultyInstance getCurrentDifficultyAt(BlockPos pos);
  
      default void addFreshEntityWithPassengers(Entity entity) {

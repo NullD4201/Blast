@@ -50,7 +50,7 @@
                  0,
                  level.getGameRules()
                      .get(player.getAbilities().invulnerable ? GameRules.PLAYERS_NETHER_PORTAL_CREATIVE_DELAY : GameRules.PLAYERS_NETHER_PORTAL_DEFAULT_DELAY)
-@@ -121,23 +_,46 @@
+@@ -121,52 +_,103 @@
  
      @Override
      public @Nullable TeleportTransition getPortalDestination(ServerLevel currentLevel, Entity entity, BlockPos portalEntryPos) {
@@ -75,6 +75,7 @@
          double teleportationScale = DimensionType.getTeleportationScale(currentLevel.dimensionType(), newLevel.dimensionType());
          BlockPos approximateExitPos = newWorldBorder.clampToBounds(entity.getX() * teleportationScale, entity.getY(), entity.getZ() * teleportationScale);
 -        return this.getExitPortal(newLevel, entity, portalEntryPos, approximateExitPos, toNether, newWorldBorder);
+-    }
 +        // Paper start - Configurable portal search radius
 +        int portalSearchRadius = newLevel.paperConfig().environment.portalSearchRadius;
 +        if (entity.level().paperConfig().environment.portalSearchVanillaDimensionScaling && toNether) {
@@ -91,7 +92,34 @@
 +        approximateExitPos = newWorldBorder.clampToBounds(result.to().getX(), result.to().getY(), result.to().getZ());
 +        return this.getExitPortal(newLevel, entity, portalEntryPos, approximateExitPos, toNether, newWorldBorder, result);
 +        // CraftBukkit end
-     }
++    }
++
++    // Folia start - region threading
++    @Override
++    public boolean portalAsync(ServerLevel sourceWorld, Entity portalTarget, BlockPos portalPos) {
++        if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(portalTarget)) {
++            return false;
++        }
++        if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(sourceWorld, portalPos)) {
++            return false;
++        }
++
++        return portalTarget.netherPortalLogicAsync(portalPos);
++    }
++
++    public static BlockUtil.FoundRectangle findPortalAround(ServerLevel world, BlockPos rough, WorldBorder worldBorder, int searchRadius) {
++        BlockPos found = world.getPortalForcer().findClosestPortalPosition(rough, worldBorder, searchRadius).orElse(null);
++        if (found == null) {
++            return null;
++        }
++
++        BlockState portalState = world.getBlockStateFromEmptyChunk(found);
++
++        return BlockUtil.getLargestRectangleAround(found, portalState.getValue(BlockStateProperties.HORIZONTAL_AXIS), 21, Direction.Axis.Y, 21, (pos) -> {
++            return world.getBlockStateFromEmptyChunk(pos) == portalState;
++        });
++    }
++    // Folia end - region threading
  
      private @Nullable TeleportTransition getExitPortal(
 -        ServerLevel newLevel, Entity entity, BlockPos portalEntryPos, BlockPos approximateExitPos, boolean toNether, WorldBorder worldBorder
@@ -102,8 +130,17 @@
          BlockUtil.FoundRectangle exitPortal;
          TeleportTransition.PostTeleportTransition post;
          if (exitPortalPos.isPresent()) {
-@@ -152,21 +_,22 @@
-                 blockPos -> newLevel.getBlockState(blockPos) == portalState
+             BlockPos pos = exitPortalPos.get();
+-            BlockState portalState = newLevel.getBlockState(pos);
++            BlockState portalState = newLevel.getBlockStateFromEmptyChunk(pos); // Folia - region threading
+             exitPortal = BlockUtil.getLargestRectangleAround(
+                 pos,
+                 portalState.getValue(BlockStateProperties.HORIZONTAL_AXIS),
+                 21,
+                 Direction.Axis.Y,
+                 21,
+-                blockPos -> newLevel.getBlockState(blockPos) == portalState
++                blockPos -> newLevel.getBlockStateFromEmptyChunk(blockPos) == portalState // Folia - region threading
              );
              post = TeleportTransition.PLAY_PORTAL_SOUND.then(e -> e.placePortalTicket(pos));
 -        } else {
@@ -132,6 +169,15 @@
  
          return getDimensionTransitionFromExit(entity, portalEntryPos, exitPortal, newLevel, post);
      }
+@@ -195,7 +_,7 @@
+         return createDimensionTransition(newLevel, exitPortal, axis, offset, entity, postTeleportTransition);
+     }
+ 
+-    private static TeleportTransition createDimensionTransition(
++    public static TeleportTransition createDimensionTransition( // Folia - region threading - public
+         ServerLevel newLevel,
+         BlockUtil.FoundRectangle foundRectangle,
+         Direction.Axis portalAxis,
 @@ -221,8 +_,8 @@
          );
          Vec3 collisionFreePos = PortalShape.findCollisionFreePosition(targetPos, newLevel, entity, dimensions);

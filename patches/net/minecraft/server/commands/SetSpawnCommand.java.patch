@@ -1,6 +1,6 @@
 --- a/net/minecraft/server/commands/SetSpawnCommand.java
 +++ b/net/minecraft/server/commands/SetSpawnCommand.java
-@@ -92,20 +_,50 @@
+@@ -92,20 +_,54 @@
          );
      }
  
@@ -22,7 +22,11 @@
 -
 -        return tracker.sendFeedback(source, true, RESPONSE_SET, respawnData);
 +            // Paper start - Add PlayerSetSpawnEvent
-+            if (target.setRespawnPosition(new ServerPlayer.RespawnConfig(LevelData.RespawnData.of(dimension, pos, yaw, pitch), true), false, com.destroystokyo.paper.event.player.PlayerSetSpawnEvent.Cause.COMMAND)) {
++            // Folia start - region threading
++            target.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer newTarget) -> {
++                newTarget.setRespawnPosition(new ServerPlayer.RespawnConfig(LevelData.RespawnData.of(dimension, pos, yaw, pitch), true), false, com.destroystokyo.paper.event.player.PlayerSetSpawnEvent.Cause.COMMAND);
++            });
++            if (true) { // Folia end - region threading
 +                actualTargets.add(target);
 +            }
 +            // Paper end - Add PlayerSetSpawnEvent

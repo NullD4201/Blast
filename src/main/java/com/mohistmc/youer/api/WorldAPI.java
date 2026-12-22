@@ -19,7 +19,7 @@ import org.bukkit.generator.ChunkGenerator;
  */
 public class WorldAPI {
 
-    public static Map<BlockPos, Entity> destroyBlockProgress = new HashMap<>();
+    public static Map<BlockPos, Entity> destroyBlockProgress = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
 
     public static ServerLevel getServerLevel(World world) {
         return ((CraftWorld) world).getHandle();

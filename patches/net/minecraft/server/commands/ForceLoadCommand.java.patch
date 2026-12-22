@@ -1,6 +1,24 @@
 --- a/net/minecraft/server/commands/ForceLoadCommand.java
 +++ b/net/minecraft/server/commands/ForceLoadCommand.java
-@@ -119,13 +_,13 @@
+@@ -111,7 +_,17 @@
+         );
+     }
+ 
++    // Folia start - region threading
++    private static void sendMessage(CommandSourceStack src, CommandSyntaxException ex) {
++        src.sendFailure((Component)ex.getRawMessage());
++    }
++    // Folia end - region threading
++
+     private static int queryForceLoad(CommandSourceStack source, ColumnPos pos) throws CommandSyntaxException {
++        // Folia start - region threading
++        io.papermc.paper.threadedregions.RegionizedServer.getInstance().addTask(() -> {
++            try {
++        // Folia end - region threading
+         ChunkPos chunkPos = pos.toChunkPos();
+         ServerLevel level = source.getLevel();
+         ResourceKey<Level> dimension = level.dimension();
+@@ -119,18 +_,26 @@
          if (result) {
              source.sendSuccess(
                  () -> Component.translatable(
@@ -9,14 +27,28 @@
                  ),
                  false
              );
-             return 1;
+-            return 1;
++            return; // Folia - region threading
          } else {
 -            throw ERROR_NOT_TICKING.create(chunkPos, dimension.identifier());
 +            throw ERROR_NOT_TICKING.create(chunkPos, level.getDescription()); // Neo: Use dimension translation, if one exists
          }
++        // Folia start - region threading
++            } catch (CommandSyntaxException ex) {
++                sendMessage(source, ex);
++            }
++        });
++        return 1;
++        // Folia end - region threading
      }
  
-@@ -138,16 +_,16 @@
+     private static int listForceLoad(CommandSourceStack source) {
+         ServerLevel level = source.getLevel();
++        io.papermc.paper.threadedregions.RegionizedServer.getInstance().addTask(() -> { // Folia - region threading
+         ResourceKey<Level> dimension = level.dimension();
+         LongSet forcedChunks = level.getForceLoadedChunks();
+         int chunkCount = forcedChunks.size();
+@@ -138,31 +_,38 @@
              String chunkList = Joiner.on(", ").join(forcedChunks.longStream().sorted().mapToObj(ChunkPos::unpack).map(ChunkPos::toString).iterator());
              if (chunkCount == 1) {
                  source.sendSuccess(
@@ -34,14 +66,51 @@
 -            source.sendFailure(Component.translatable("commands.forceload.added.none", Component.translationArg(dimension.identifier())));
 +            source.sendFailure(Component.translatable("commands.forceload.added.none", level.getDescription())); // Neo: Use dimension translation, if one exists
          }
++        }); // Folia - region threading
  
-         return chunkCount;
-@@ -158,7 +_,7 @@
+-        return chunkCount;
++        return 1; // Folia - region threading
+     }
+ 
+     private static int removeAll(CommandSourceStack source) {
+         ServerLevel level = source.getLevel();
          ResourceKey<Level> dimension = level.dimension();
++        io.papermc.paper.threadedregions.RegionizedServer.getInstance().addTask(() -> { // Folia - region threading
          LongSet forcedChunks = level.getForceLoadedChunks();
          forcedChunks.forEach(chunk -> level.setChunkForced(ChunkPos.getX(chunk), ChunkPos.getZ(chunk), false));
 -        source.sendSuccess(() -> Component.translatable("commands.forceload.removed.all", Component.translationArg(dimension.identifier())), true);
 +        source.sendSuccess(() -> Component.translatable("commands.forceload.removed.all", level.getDescription()), true); // Neo: Use dimension translation, if one exists
++        }); // Folia - region threading
          return 0;
      }
  
+     private static int changeForceLoad(CommandSourceStack source, ColumnPos from, ColumnPos to, boolean add) throws CommandSyntaxException {
++        // Folia start - region threading
++        io.papermc.paper.threadedregions.RegionizedServer.getInstance().addTask(() -> {
++            try {
++                // Folia end - region threading
+         int minX = Math.min(from.x(), to.x());
+         int minZ = Math.min(from.z(), to.z());
+         int maxX = Math.max(from.x(), to.x());
+@@ -187,12 +_,20 @@
+                 }
+             }
+ 
+-            return tracker.sendFeedback(
++            tracker.sendFeedback( // Folia - region threading
+                 source, true, add ? RESPONSE_ADD : RESPONSE_REMOVE, new ForceLoadCommand.ForceLoadParams(dimension, minChunkX, minChunkZ, maxChunkX, maxChunkZ)
+             );
++            return; // Folia - region threading
+         } else {
+             throw BlockPosArgument.ERROR_OUT_OF_WORLD.create();
+         }
++        // Folia start - region threading
++            } catch (CommandSyntaxException ex) {
++                sendMessage(source, ex);
++            }
++        });
++        return 1;
++        // Folia end - region threading
+     }
+ 
+     private record ForceLoadParams(ResourceKey<Level> dimension, int minChunkX, int minChunkZ, int maxChunkX, int maxChunkZ) {

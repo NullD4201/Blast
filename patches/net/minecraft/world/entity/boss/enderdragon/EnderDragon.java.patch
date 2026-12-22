@@ -31,6 +31,14 @@
      public final EnderDragonPart head;
      private final EnderDragonPart neck;
      private final EnderDragonPart body;
+@@ -77,6 +_,7 @@
+     public float flapTime;
+     public boolean inWall;
+     public int dragonDeathTime = 0;
++    private boolean partsPositioned; // Folia - region threading
+     public float yRotA;
+     public @Nullable EndCrystal nearestCrystal;
+     private @Nullable EnderDragonFight dragonFight;
 @@ -87,6 +_,11 @@
      private final Node[] nodes = new Node[24];
      private final int[] nodeAdjacency = new int[24];
@@ -141,7 +149,7 @@
      @Override
      public boolean isFlapping() {
          float flap = Mth.cos(this.flapTime * (float) (Math.PI * 2));
-@@ -150,8 +_,50 @@
+@@ -150,8 +_,58 @@
          entityData.define(DATA_PHASE, EnderDragonPhase.HOVERING.getId());
      }
  
@@ -149,6 +157,14 @@
 +
      @Override
      public void aiStep() {
++        // Folia start - region threading - parts start at 0,0,0, position them before they are first used
++        if (!this.partsPositioned) {
++            this.partsPositioned = true;
++            for (final EnderDragonPart part : this.subEntities) {
++                this.tickPart(part, 0.0, 0.0, 0.0);
++            }
++        }
++        // Folia end - region threading - parts start at 0,0,0, position them before they are first used
 +        // Purpur start - Ridables
 +        boolean hasRider = getRider() != null && this.isControllable();
 +        if (hasRider) {

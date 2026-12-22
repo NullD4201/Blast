@@ -179,13 +179,13 @@
  
      private static void popResource(Level level, Supplier<ItemEntity> entityFactory, ItemStack itemStack) {
 -        if (level instanceof ServerLevel serverLevel && !itemStack.isEmpty() && serverLevel.getGameRules().get(GameRules.BLOCK_DROPS)) {
-+        if (level instanceof ServerLevel serverLevel && !itemStack.isEmpty() && serverLevel.getGameRules().get(GameRules.BLOCK_DROPS) && !level.restoringBlockSnapshots) {
++        if (level instanceof ServerLevel serverLevel && !itemStack.isEmpty() && serverLevel.getGameRules().get(GameRules.BLOCK_DROPS) && !level.getCurrentWorldData().restoringBlockSnapshots) {
              ItemEntity entity = entityFactory.get();
              entity.setDefaultPickUpDelay();
 -            level.addFreshEntity(entity);
 +            // Neo: Add drops to the captured list if capturing is enabled.
-+            if (capturedDrops != null) {
-+                capturedDrops.add(entity);
++            if (capturedDrops.get() != null) { // Blast - region threading
++                capturedDrops.get().add(entity); // Blast - region threading
 +            }
 +            else {
 +                level.addFreshEntity(entity);
@@ -202,7 +202,7 @@
 +
 +    public void popExperience(ServerLevel level, BlockPos pos, int amount, net.minecraft.world.entity.@Nullable Entity entity) {
 +        // Paper end - add entity parameter
-+        if (level.getGameRules().get(GameRules.BLOCK_DROPS) && !level.restoringBlockSnapshots) {
++        if (level.getGameRules().get(GameRules.BLOCK_DROPS) && !level.getCurrentWorldData().restoringBlockSnapshots) {
 +            ExperienceOrb.awardWithDirection(level, Vec3.atCenterOf(pos), net.minecraft.world.phys.Vec3.ZERO, amount, org.bukkit.entity.ExperienceOrb.SpawnReason.BLOCK_BREAK, entity, null); // Paper
          }
      }
@@ -280,7 +280,7 @@
      public boolean dropFromExplosion(Explosion explosion) {
          return true;
      }
-@@ -583,17 +_,55 @@
+@@ -583,17 +_,54 @@
          return state.setValue(property, (T)value);
      }
  
@@ -289,8 +289,7 @@
 +     * <p>
 +     * When not null, records all item entities from {@link #popResource(Level, Supplier, ItemStack)} instead of adding them to the world.
 +     */
-+    @Nullable
-+    private static List<ItemEntity> capturedDrops = null;
++    private static final ThreadLocal<@Nullable List<ItemEntity>> capturedDrops = new ThreadLocal<>(); // Blast - region threading
 +
 +    /**
 +     * Initializes {@link #capturedDrops}, starting the drop capture process.
@@ -298,7 +297,7 @@
 +     * Must only be called on the server thread.
 +     */
 +    private static void beginCapturingDrops() {
-+        capturedDrops = new java.util.ArrayList<>();
++        capturedDrops.set(new java.util.ArrayList<>()); // Blast - region threading
 +    }
 +
 +    /**
@@ -307,8 +306,8 @@
 +     * Must only be called on the server thread.
 +     */
 +    private static List<ItemEntity> stopCapturingDrops() {
-+        List<ItemEntity> drops = capturedDrops;
-+        capturedDrops = null;
++        List<ItemEntity> drops = capturedDrops.get(); // Blast - region threading
++        capturedDrops.remove(); // Blast - region threading
 +        return drops;
 +    }
 +

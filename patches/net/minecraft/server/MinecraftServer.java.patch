@@ -42,7 +42,7 @@
  import net.minecraft.world.level.storage.LevelData;
  import net.minecraft.world.level.storage.LevelResource;
  import net.minecraft.world.level.storage.LevelStorageSource;
-@@ -184,17 +_,18 @@
+@@ -184,21 +_,22 @@
  import net.minecraft.world.phys.Vec2;
  import net.minecraft.world.phys.Vec3;
  import net.minecraft.world.scores.ScoreboardSaveData;
@@ -65,6 +65,11 @@
      private static final int OVERLOADED_TICKS_THRESHOLD = 20;
      private static final long OVERLOADED_WARNING_INTERVAL_NANOS = 10L * TimeUtil.NANOSECONDS_PER_SECOND;
      private static final int OVERLOADED_TICKS_WARNING_INTERVAL = 100;
+-    private static final long STATUS_EXPIRE_TIME_NANOS = 5L * TimeUtil.NANOSECONDS_PER_SECOND;
++    public static final long STATUS_EXPIRE_TIME_NANOS = 5L * TimeUtil.NANOSECONDS_PER_SECOND; // Folia - region threading - public
+     private static final long PREPARE_LEVELS_DEFAULT_DELAY_NANOS = 10L * TimeUtil.NANOSECONDS_PER_MILLISECOND;
+     private static final int MAX_STATUS_PLAYER_SAMPLE = 12;
+     public static final int SPAWN_POSITION_SEARCH_RADIUS = 5;
 @@ -214,10 +_,11 @@
      public static final NameAndId ANONYMOUS_PLAYER_PROFILE = new NameAndId(Util.NIL_UUID, "Anonymous Player");
      public static final String SERVER_THREAD_NAME = "Server thread";
@@ -79,7 +84,7 @@
      private MetricsRecorder metricsRecorder = InactiveMetricsRecorder.INSTANCE;
      private Consumer<ProfileResults> onMetricsRecordingStopped = results -> this.stopRecordingMetrics();
      private Consumer<Path> onMetricsRecordingFinished = ignored -> {};
-@@ -225,24 +_,26 @@
+@@ -225,24 +_,25 @@
      private MinecraftServer.@Nullable TimeProfiler debugCommandProfiler;
      private boolean debugCommandProfilerDelayStart;
      private ServerConnectionListener connection;
@@ -99,8 +104,9 @@
 +    public volatile boolean hasStarted = false;
 +    private volatile boolean isRestarting = false; // Paper - flag to signify we're attempting to restart
      private boolean stopped;
-     private int tickCount;
-     private int ticksUntilAutosave = 6000;
+-    private int tickCount;
+-    private int ticksUntilAutosave = 6000;
++    // Folia - region threading
      protected final Proxy proxy;
      private boolean onlineMode;
      private boolean preventProxyConnections;
@@ -136,7 +142,7 @@
      private final StructureTemplateManager structureTemplateManager;
      private final ServerTickRateManager tickRateManager;
      private final ServerDebugSubscribers debugSubscribers = new ServerDebugSubscribers(this);
-@@ -288,12 +_,222 @@
+@@ -288,12 +_,237 @@
      private final SuppressedExceptionCollector suppressedExceptions = new SuppressedExceptionCollector();
      private final DiscontinuousFrame tickFrame;
      private final PacketProcessor packetProcessor;
@@ -153,7 +159,7 @@
 +    public org.bukkit.craftbukkit.CraftServer server;
 +    public joptsimple.OptionSet options;
 +    public org.bukkit.command.ConsoleCommandSender console;
-+    public static int currentTick; // Paper - improve tick loop
++    //public static int currentTick; // Paper - improve tick loop // Folia - region threading
 +    public static final long startTimeMillis = System.currentTimeMillis(); // Purpur - Add uptime command
 +    public java.util.Queue<Runnable> processQueue = new java.util.concurrent.ConcurrentLinkedQueue<Runnable>();
 +    public int autosavePeriod;
@@ -236,23 +242,11 @@
 +    }
 +
 +    public double[] getTPS() {
-+        synchronized (this.statsLock) {
-+            double[] tps = this.tps;
-+            if (tps == null) {
-+                tps = this.computeTPS();
-+                this.tps = tps;
-+            }
-+            return tps.clone();
-+        }
++        return blast.region.RegionStats.tps(); // Blast - region threading
 +    }
 +
 +    public ca.spottedleaf.common.time.TickData.@Nullable MSPTData getMSPTData5s() {
-+        synchronized (this.statsLock) {
-+            if (this.msptData5s == null) {
-+                this.msptData5s = this.tickTimes5s.getMSPTData(null, this.tickRateManager().nanosecondsPerTick());
-+            }
-+            return this.msptData5s;
-+        }
++        return blast.region.RegionStats.current().getMSPTData5s(); // Blast - region threading
 +    }
 +
 +    public double[] computeTPS() {
@@ -278,46 +272,30 @@
 +    private static final long MAX_CHUNK_EXEC_TIME = 1000L; // 1us
 +    private static final long TASK_EXECUTION_FAILURE_BACKOFF = 5L * 1000L; // 5us
 +
-+    private long lastMidTickExecute;
-+    private long lastMidTickExecuteFailure;
++    // Folia - region threading - moved to regionized data
 +
-+    private boolean tickMidTickTasks() {
-+        // give all worlds a fair chance at by targeting them all.
-+        // if we execute too many tasks, that's fine - we have logic to correctly handle overuse of allocated time.
-+        boolean executed = false;
-+        for (final ServerLevel world : this.getAllLevels()) {
-+            long currTime = System.nanoTime();
-+            if (currTime - ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)world).moonrise$getLastMidTickFailure() <= TASK_EXECUTION_FAILURE_BACKOFF) {
-+                continue;
-+            }
-+            if (!world.getChunkSource().pollTask()) {
-+                // we need to back off if this fails
-+                ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)world).moonrise$setLastMidTickFailure(currTime);
-+            } else {
-+                executed = true;
-+            }
-+        }
-+
-+        return executed;
++    private boolean tickMidTickTasks(final io.papermc.paper.threadedregions.RegionizedWorldData worldData) { // Folia - region threading
++        return worldData.world.getChunkSource().pollTask(); // Folia - region threading
 +    }
 +
 +    @Override
 +    public final void moonrise$executeMidTickTasks() {
++        io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData(); // Folia - region threading
 +        final long startTime = System.nanoTime();
-+        if ((startTime - this.lastMidTickExecute) <= CHUNK_TASK_QUEUE_BACKOFF_MIN_TIME || (startTime - this.lastMidTickExecuteFailure) <= TASK_EXECUTION_FAILURE_BACKOFF) {
++        if ((startTime - worldData.lastMidTickExecute) <= CHUNK_TASK_QUEUE_BACKOFF_MIN_TIME || (startTime - worldData.lastMidTickExecuteFailure) <= TASK_EXECUTION_FAILURE_BACKOFF) { // Folia - region threading
 +            // it's shown to be bad to constantly hit the queue (chunk loads slow to a crawl), even if no tasks are executed.
 +            // so, backoff to prevent this
 +            return;
 +        }
 +
 +        for (;;) {
-+            final boolean moreTasks = this.tickMidTickTasks();
++            final boolean moreTasks = this.tickMidTickTasks(worldData); // Folia - region threading
 +            final long currTime = System.nanoTime();
 +            final long diff = currTime - startTime;
 +
 +            if (!moreTasks || diff >= MAX_CHUNK_EXEC_TIME) {
 +                if (!moreTasks) {
-+                    this.lastMidTickExecuteFailure = currTime;
++                    worldData.lastMidTickExecuteFailure = currTime; // Folia - region threading
 +                }
 +
 +                // note: negative values reduce the time
@@ -330,7 +308,7 @@
 +                final double overuseCount = (double)overuse/(double)MAX_CHUNK_EXEC_TIME;
 +                final long extraSleep = (long)Math.round(overuseCount*CHUNK_TASK_QUEUE_BACKOFF_MIN_TIME);
 +
-+                this.lastMidTickExecute = currTime + extraSleep;
++                worldData.lastMidTickExecute = currTime + extraSleep; // Folia - region threading
 +                return;
 +            }
 +        }
@@ -352,6 +330,49 @@
 +        LOGGER.warn("Performed emergency save");
 +    }
 +    // Paper end - rewrite chunk system
++    // Folia start - regionised ticking
++    public final io.papermc.paper.threadedregions.RegionizedServer regionizedServer = new io.papermc.paper.threadedregions.RegionizedServer();
++
++    @Override
++    public <V> CompletableFuture<V> submit(java.util.function.Supplier<V> task) {
++        if (true) {
++            throw new UnsupportedOperationException();
++        }
++        return super.submit(task);
++    }
++
++    @Override
++    public CompletableFuture<Void> submit(Runnable task) {
++        if (true) {
++            throw new UnsupportedOperationException();
++        }
++        return super.submit(task);
++    }
++
++    @Override
++    public void schedule(TickTask task) {
++        if (true) {
++            throw new UnsupportedOperationException();
++        }
++        super.schedule(task);
++    }
++
++    @Override
++    public void executeBlocking(Runnable runnable) {
++        if (true) {
++            throw new UnsupportedOperationException();
++        }
++        super.executeBlocking(runnable);
++    }
++
++    @Override
++    public void execute(Runnable runnable) {
++        if (true) {
++            throw new UnsupportedOperationException();
++        }
++        super.execute(runnable);
++    }
++    // Folia end - regionised ticking
  
      public static <S extends MinecraftServer> S spin(Function<Thread, S> factory) {
 +        ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry.init(); // Paper - rewrite data converter system
@@ -408,7 +429,12 @@
          this.fixerUpper = fixerUpper;
          this.functionManager = new ServerFunctionManager(this, this.resources.managers.getFunctionLibrary());
          HolderGetter<Block> blockLookup = this.registries.compositeAccess().lookupOrThrow(Registries.BLOCK).filterFeatures(this.worldData.enabledFeatures());
-@@ -355,7 +_,16 @@
+@@ -351,11 +_,20 @@
+         this.tickFrame = TracyClient.createDiscontinuousFrame("Server Tick");
+         this.notificationManager = notificationManager;
+         this.serverActivityMonitor = new ServerActivityMonitor(notificationManager, 30);
+-        this.packetProcessor = new PacketProcessor(serverThread);
++        this.packetProcessor = null; // Folia - region threading
          this.clockManager = this.getDataStorage().computeIfAbsent(ServerClockManager.TYPE);
          this.clockManager.init(this);
          this.customBossEvents = this.savedDataStorage.computeIfAbsent(CustomBossEvents.TYPE);
@@ -642,7 +668,7 @@
      }
  
      private static void setInitialSpawn(
-@@ -483,7 +_,27 @@
+@@ -483,13 +_,39 @@
              levelData.setSpawn(LevelData.RespawnData.of(level.dimension(), BlockPos.ZERO.above(80), 0.0F, 0.0F));
          } else {
              ServerChunkCache chunkSource = level.getChunkSource();
@@ -670,7 +696,30 @@
              levelLoadListener.start(LevelLoadListener.Stage.PREPARE_GLOBAL_SPAWN, 0);
              levelLoadListener.updateFocus(level.dimension(), spawnChunk);
              int height = chunkSource.getGenerator().getSpawnHeight(level);
-@@ -528,19 +_,22 @@
+             if (height < level.getMinY()) {
+-                BlockPos worldPosition = spawnChunk.getWorldPosition();
+-                height = level.getHeight(Heightmap.Types.WORLD_SURFACE, worldPosition.getX() + 8, worldPosition.getZ() + 8);
++                // Folia start - region threading
++                // pre-apply offset to make the rest easier
++                BlockPos worldPosition = spawnChunk.getWorldPosition().offset(8, 0, 8);
++                height = level.moonrise$getChunkTaskScheduler().syncLoadNonFull(
++                        worldPosition.getX() >> 4, worldPosition.getZ() >> 4,
++                        net.minecraft.world.level.chunk.status.ChunkStatus.FULL.getParent()
++                ).getHeight(Heightmap.Types.WORLD_SURFACE, worldPosition.getX(), worldPosition.getZ()) + 1; // add one to match LevelReader#getHeight
++                // Folia end - region threading
+             }
+ 
+             levelData.setSpawn(LevelData.RespawnData.of(level.dimension(), spawnChunk.getWorldPosition().offset(8, height, 8), 0.0F, 0.0F));
+@@ -517,7 +_,7 @@
+                 zChunkOffset += dZChunk;
+             }
+ 
+-            if (spawnBonusChest) {
++            if (false && spawnBonusChest) { // Folia - region threading - too lazy to hack around this one
+                 level.registryAccess()
+                     .lookup(Registries.FEATURE)
+                     .flatMap(registry -> registry.get(MiscOverworldFeatures.BONUS_CHEST))
+@@ -528,38 +_,44 @@
          }
      }
  
@@ -694,12 +743,15 @@
          ChunkLoadCounter chunkLoadCounter = new ChunkLoadCounter();
  
 -        for (ServerLevel level : this.levels.values()) {
+-            chunkLoadCounter.track(level, () -> {
 +        if (true) { // CraftBukkit
-             chunkLoadCounter.track(level, () -> {
++            //chunkLoadCounter.track(level, () -> { // Folia - region threading
                  TicketStorage savedTickets = level.getDataStorage().get(TicketStorage.TYPE);
                  if (savedTickets != null) {
-@@ -549,17 +_,19 @@
-             });
+                     savedTickets.activateAllDeactivatedTickets();
+                 }
+-            });
++            //}); // Folia - region threading
          }
  
 -        this.levelLoadListener.start(LevelLoadListener.Stage.LOAD_INITIAL_CHUNKS, chunkLoadCounter.totalChunks());
@@ -710,7 +762,7 @@
 -            this.nextTickTimeNanos = Util.getNanos() + PREPARE_LEVELS_DEFAULT_DELAY_NANOS;
 -            this.waitUntilNextTick();
 +            level.levelLoadListener.update(LevelLoadListener.Stage.LOAD_INITIAL_CHUNKS, chunkLoadCounter.readyChunks(), chunkLoadCounter.totalChunks()); // Paper - per world load listener
-+            this.executeModerately(); // CraftBukkit
++            //this.executeModerately(); // CraftBukkit // Folia - region threading
          } while (chunkLoadCounter.pendingChunks() > 0);
  
 -        this.levelLoadListener.finish(LevelLoadListener.Stage.LOAD_INITIAL_CHUNKS);
@@ -720,6 +772,7 @@
          this.updateEffectiveRespawnData();
 +        this.forceTicks = false; // CraftBukkit
 +        //level.entityManager.tick(); // SPIGOT-6526: Load pending entities so they are available to the API // Paper - rewrite chunk system
++        io.papermc.paper.threadedregions.RegionizedServer.getInstance().addWorld(level); // Folia - region threading
 +        new org.bukkit.event.world.WorldLoadEvent(level.getWorld()).callEvent(); // Paper - call WorldLoadEvent
      }
  
@@ -768,10 +821,12 @@
      }
  
      public boolean saveEverything(boolean silent, boolean flush, boolean force) {
-@@ -621,19 +_,57 @@
+@@ -621,20 +_,95 @@
          this.stopServer();
      }
  
+-    protected void stopServer() {
+-        this.packetProcessor.close();
 +    // CraftBukkit start
 +    private boolean hasStopped = false;
 +    private boolean hasLoggedStop = false; // Paper - Debugging
@@ -783,7 +838,37 @@
 +    }
 +    // CraftBukkit end
 +
-     protected void stopServer() {
++    // Folia start - region threading
++    private final java.util.concurrent.atomic.AtomicBoolean hasStartedShutdownThread = new java.util.concurrent.atomic.AtomicBoolean();
++
++    private void haltServerRegionThreading() {
++        if (this.hasStartedShutdownThread.getAndSet(true)) {
++            // already started shutdown
++            return;
++        }
++        new io.papermc.paper.threadedregions.RegionShutdownThread("Region shutdown thread").start();
++    }
++
++    public void haltCurrentRegion() {
++        if (!ca.spottedleaf.moonrise.common.util.TickThread.isShutdownThread()) {
++            throw new IllegalStateException();
++        }
++    }
++    // Folia end - region threading
++
++    public void stopServer() { // Folia - region threading - public
++        // Folia start - region threading
++        // halt scheduler
++        // don't wait, we may be on a scheduler thread
++        io.papermc.paper.threadedregions.TickRegions.getScheduler().halt(false, 0L);
++        // cannot run shutdown logic on this thread, as it may be a scheduler
++        if (true) {
++            if (!ca.spottedleaf.moonrise.common.util.TickThread.isShutdownThread()) {
++                this.haltServerRegionThreading();
++                return;
++            } // else: fall through to regular stop logic
++        }
++        // Folia end - region threading
 +        if (Thread.currentThread() == this.serverThread) this.executeAllRecentInternalTasks(); // Paper - execute tasks on stop
 +        // CraftBukkit start - prevent double stopping on multiple threads
 +        synchronized(stopLock) {
@@ -794,7 +879,7 @@
 +        this.shutdownThread = Thread.currentThread(); // Paper - Improved watchdog support
 +        org.spigotmc.WatchdogThread.doStop(); // Paper - Improved watchdog support
 +        // CraftBukkit end
-         this.packetProcessor.close();
++        //this.packetProcessor.close(); // Folia - region threading
          if (this.metricsRecorder.isRecording()) {
              this.cancelRecordingMetrics();
          }
@@ -819,14 +904,25 @@
          this.getConnection().stop();
          this.isSaving = true;
          if (this.playerList != null) {
-             LOGGER.info("Saving players");
-             this.playerList.saveAll();
+-            LOGGER.info("Saving players");
+-            this.playerList.saveAll();
 -            this.playerList.removeAll();
+-        }
++            //LOGGER.info("Saving players"); // Folia - move to shutdown thread logic
++            //this.playerList.saveAll(); // Folia - move to shutdown thread logic
 +            this.playerList.removeAll(this.isRestarting); // Paper
 +            this.getConnection().handleAllDisconnections(); // Paper
-         }
++        }
++
++        // Folia start - region threading
++        if (true) {
++            // the rest till part 2 is handled by the region shutdown thread
++            return;
++        }
++        // Folia end - region threading
  
          LOGGER.info("Saving worlds");
+ 
 @@ -644,7 +_,7 @@
              }
          }
@@ -836,7 +932,7 @@
              this.nextTickTimeNanos = Util.getNanos() + TimeUtil.NANOSECONDS_PER_MILLISECOND;
  
              for (ServerLevel level : this.getAllLevels()) {
-@@ -655,17 +_,15 @@
+@@ -655,19 +_,22 @@
              this.waitUntilNextTick();
          }
  
@@ -861,7 +957,14 @@
 +        this.saveAllChunks(false, true, false, true); // Paper - rewrite chunk system
  
          this.isSaving = false;
++        // Folia start - region threading
++        this.stopPart2();
++    }
++    public void stopPart2() {
++        // Folia end - region threading
          this.savedDataStorage.close();
+         this.resources.close();
+ 
 @@ -676,6 +_,30 @@
          } catch (IOException e) {
              LOGGER.error("Failed to unlock level {}", this.storageSource.getLevelId(), e);
@@ -893,7 +996,7 @@
      }
  
      public String getLocalIp() {
-@@ -691,6 +_,16 @@
+@@ -691,7 +_,18 @@
      }
  
      public void halt(boolean wait) {
@@ -908,9 +1011,11 @@
 +        if (this.isDebugging()) io.papermc.paper.util.TraceUtil.dumpTraceForThread("Server stopped"); // Paper - Debugging
 +        // Paper end
          this.running = false;
++        this.stopServer(); // Folia - region threading
          if (wait) {
              try {
-@@ -701,37 +_,232 @@
+                 this.serverThread.join();
+@@ -701,45 +_,252 @@
          }
      }
  
@@ -1057,6 +1162,18 @@
              this.statusIcon = this.loadStatusIcon().orElse(null);
              this.status = this.buildServerStatus();
  
++            // Folia start - region threading
++            if (true) {
++                io.papermc.paper.threadedregions.RegionizedServer.getInstance().init(); // Folia - region threading - only after loading worlds
++                final long actualDoneTimeMs = System.currentTimeMillis() - org.bukkit.craftbukkit.Main.BOOT_TIME.toEpochMilli(); // Paper - Improve startup message
++                LOGGER.info("Done ({})! For help, type \"help\"", String.format(java.util.Locale.ROOT, "%.3fs", actualDoneTimeMs / 1000.00D)); // Paper - Improve startup message
++                for (;;) {
++                    try {
++                        Thread.sleep(Long.MAX_VALUE);
++                    } catch (final InterruptedException ex) {}
++                }
++            }
++            // Folia end - region threading
 +            // Spigot start
 +            // Paper start
 +            LOGGER.info("Running delayed init tasks");
@@ -1152,13 +1269,14 @@
 +                this.lastOverloadWarningNanos = this.nextTickTimeNanos;
 +
 +                this.currentTickStart = tickStart;
-+                ++MinecraftServer.currentTick;
++                //++MinecraftServer.currentTick; // Folia - region threading
 +                // Paper end - improve tick loop
  
                  boolean sprinting = thisTickNanos == 0L;
                  if (this.debugCommandProfilerDelayStart) {
-@@ -739,7 +_,7 @@
-                     this.debugCommandProfiler = new MinecraftServer.TimeProfiler(Util.getNanos(), this.tickCount);
+                     this.debugCommandProfilerDelayStart = false;
+-                    this.debugCommandProfiler = new MinecraftServer.TimeProfiler(Util.getNanos(), this.tickCount);
++                    //this.debugCommandProfiler = new MinecraftServer.TimeProfiler(Util.getNanos(), this.tickCount); // Folia - region threading
                  }
  
 -                this.nextTickTimeNanos += thisTickNanos;
@@ -1231,7 +1349,7 @@
          } finally {
              this.waitingForNextTick = false;
          }
-@@ -863,38 +_,62 @@
+@@ -863,38 +_,43 @@
          }
      }
  
@@ -1239,43 +1357,25 @@
 +    // Paper start - anything that does try to post to main during watchdog crash, run on watchdog
      public TickTask wrapRunnable(Runnable runnable) {
 -        return new TickTask(this.tickCount, runnable);
-+        if (this.hasStopped && Thread.currentThread().equals(this.shutdownThread)) {
-+            runnable.run();
-+            runnable = () -> {};
-+        }
-+        // Paper end - anything that does try to post to main during watchdog crash, run on watchdog
-+        return new TickTask(this.tickTaskTickCount.get(), runnable); // Paper - use different tick field for tick tasks (see #shouldRun)
++        throw new UnsupportedOperationException(); // Folia - region threading
      }
  
 +    @Override
      protected boolean shouldRun(TickTask task) {
 -        return task.getTick() + 3 < this.tickCount || this.haveTime();
-+        // Paper start - improve tick loop - do not stall queued tasks
-+        // note: make this overflow safe as well
-+        return this.tickTaskTickCount.getPlain() - task.getTick() > 0 ||
-+                /*
-+                 * Ensure that we execute any task as long as we are waiting for the next tick.
-+                 * The Vanilla server will use managedBlock when awaiting the next tick, but
-+                 * we do not. The Vanilla managedBlock function will bypass task execution
-+                 * checks, and in order to ensure we execute tasks like Vanilla we need to also
-+                 * bypass task execution checks.
-+                 * This fixes {@link #recordTaskExecutionTimeWhileWaiting} not executing tasks
-+                 * that it should be executing.
-+                 */
-+                this.waitingForNextTick ||
-+                this.haveTime();
-+        // Paper end - improve tick loop - do not stall queued tasks
++        throw new UnsupportedOperationException(); // Folia - region threading
      }
  
      @Override
      protected boolean pollTask() {
 -        boolean mayHaveMoreTasks = this.pollTaskInternal();
-+        boolean mayHaveMoreTasks = this.packetProcessor.executeSinglePacket() | this.pollTaskInternal(); // Paper - improve tick loop - process packets while waiting inbetween ticks
-         this.mayHaveDelayedTasks = mayHaveMoreTasks;
-         return mayHaveMoreTasks;
+-        this.mayHaveDelayedTasks = mayHaveMoreTasks;
+-        return mayHaveMoreTasks;
++        throw new UnsupportedOperationException(); // Folia - region threading
      }
  
      private boolean pollTaskInternal() {
++        if (true) throw new UnsupportedOperationException(); // Folia - region threading
          if (super.pollTask()) {
 +            this.moonrise$executeMidTickTasks(); // Paper - rewrite chunk system
              return true;
@@ -1297,24 +1397,32 @@
  
 -    protected void doRunTask(TickTask task) {
 +    public void doRunTask(TickTask task) {
++        if (true) throw new UnsupportedOperationException(); // Folia - region threading
          Profiler.get().incrementCounter("runTask");
          super.doRunTask(task);
      }
-@@ -942,10 +_,12 @@
+@@ -941,11 +_,16 @@
+         return false;
      }
  
-     protected void tickServer(BooleanSupplier haveTime) {
+-    protected void tickServer(BooleanSupplier haveTime) {
+-        long nano = Util.getNanos();
++    // Folia start - region threading
++    public void tickServer(final long startTime, final long scheduledEnd, final long targetBuffer,
++                           final io.papermc.paper.threadedregions.TickRegions.TickRegionData region) {
++        // Folia end - region threading
 +        org.spigotmc.WatchdogThread.tick(); // Spigot
-         long nano = Util.getNanos();
++        long nano = startTime; // Folia - region threading
          int emptyTickThreshold = this.pauseWhenEmptySeconds() * 20;
-+        this.removeDisabledPluginsBlockingSleep(); // Paper - API to allow/disallow tick sleeping
-         if (emptyTickThreshold > 0) {
+-        if (emptyTickThreshold > 0) {
 -            if (this.playerList.getPlayerCount() == 0 && !this.tickRateManager.isSprinting()) {
++        this.removeDisabledPluginsBlockingSleep(); // Paper - API to allow/disallow tick sleeping
++        if (false && emptyTickThreshold > 0) { // Folia - region threading - this is complicated to implement, and even if done correctly is messy
 +            if (this.playerList.getPlayerCount() == 0 && !this.tickRateManager.isSprinting() && this.pluginsBlockingSleep.isEmpty()) { // Paper - API to allow/disallow tick sleeping
                  this.emptyTicks++;
              } else {
                  this.emptyTicks = 0;
-@@ -957,12 +_,26 @@
+@@ -957,50 +_,114 @@
                      this.autoSave();
                  }
  
@@ -1334,38 +1442,68 @@
              }
          }
  
-+        this.tpsCalculator.doTick(); // DivineMC - Lag compenstation
-+        new com.destroystokyo.paper.event.server.ServerTickStartEvent(this.tickCount+1).callEvent(); // Paper - Server Tick Events
-         this.tickCount++;
-+        net.neoforged.neoforge.event.EventHooks.fireServerTickPre(haveTime, this);
-         this.tickRateManager.tick();
-         this.tickChildren(haveTime);
-         if (nano - this.lastServerStatus >= STATUS_EXPIRE_TIME_NANOS) {
-@@ -971,11 +_,38 @@
+-        this.tickCount++;
+-        this.tickRateManager.tick();
+-        this.tickChildren(haveTime);
+-        if (nano - this.lastServerStatus >= STATUS_EXPIRE_TIME_NANOS) {
++        // Folia start - region threading
++        region.world.getCurrentWorldData().updateTickData();
++        BooleanSupplier haveTime = () -> {
++            return scheduledEnd - System.nanoTime() > targetBuffer;
++        };
++        // Folia end - region threading
++        new com.destroystokyo.paper.event.server.ServerTickStartEvent((int)region.getCurrentTick()).callEvent(); // Paper - Server Tick Events // Folia - region threading
++        // Folia start - region threading
++        region.getTaskQueueData().drainTasks();
++        // run all player packets
++        for (ServerPlayer player : new java.util.ArrayList<>(region.world.getCurrentWorldData().getLocalPlayers())) {
++            PacketProcessor packetProcessor = ((org.bukkit.craftbukkit.entity.CraftPlayer)player.getBukkitEntity()).packetProcessor;
++            while (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player) && packetProcessor.executeSinglePacket());
++        }
++        ((io.papermc.paper.threadedregions.scheduler.FoliaRegionScheduler)org.bukkit.Bukkit.getRegionScheduler()).tick();
++        // now run all the entity schedulers
++        for (io.papermc.paper.threadedregions.EntityScheduler scheduler : region.world.getCurrentWorldData().entitySchedulerTickList.getAllSchedulers()) {
++            net.minecraft.world.entity.Entity handle = scheduler.entity.getHandleRaw();
++            if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(handle) || scheduler.isRetired()) {
++                continue;
++            }
++
++            scheduler.executeTick();
++        }
++        // fix passenger desync
++        for (final net.minecraft.world.entity.Entity entity : region.world.getCurrentWorldData().getLocalEntitiesCopy()) {
++            entity.fixPassengerDesync();
++        }
++        // Folia end - region threading
++        this.tickChildren(haveTime, region); // Folia - region threading
++        if (false && nano - this.lastServerStatus >= STATUS_EXPIRE_TIME_NANOS) {
+             this.lastServerStatus = nano;
+             this.status = this.buildServerStatus();
          }
  
-         this.ticksUntilAutosave--;
+-        this.ticksUntilAutosave--;
 -        if (this.ticksUntilAutosave <= 0) {
 -            this.autoSave();
 -        }
++        //this.ticksUntilAutosave--; // Folia - region threading
 +        // Paper start - Incremental chunk and player saving
 +        int playerSaveInterval = io.papermc.paper.configuration.GlobalConfiguration.get().playerAutoSave.rate;
 +        if (playerSaveInterval < 0) {
 +            playerSaveInterval = this.autosavePeriod;
 +        }
 +        Profiler.get().push("save");
-+        final boolean fullSave = this.autosavePeriod > 0 && this.tickCount % this.autosavePeriod == 0;
++        final boolean fullSave = this.autosavePeriod > 0 && io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick() % this.autosavePeriod == 0; // Folia - region threading
 +        try {
 +            this.isSaving = true;
 +            if (playerSaveInterval > 0) {
 +                this.playerList.saveAll(playerSaveInterval);
 +            }
-+            if (fullSave) {
++            if (region == null && fullSave) { // Folia - region threading - don't auto save level data
 +                this.saveGlobalData(false);
 +            }
-+            for (final ServerLevel level : this.getAllLevels()) {
++            for (final ServerLevel level : (region == null ? this.getAllLevels() : Arrays.asList(region.world))) { // Folia - region threading
 +                if (level.paperConfig().chunks.autoSaveInterval.value() > 0) {
-+                    level.saveIncrementally(fullSave);
++                    level.saveIncrementally(region == null && fullSave); // Folia - region threading - don't auto save level data
 +                }
 +            }
 +        } finally {
@@ -1375,19 +1513,21 @@
 +        // Paper end - Incremental chunk and player saving
  
          ProfilerFiller profiler = Profiler.get();
+-        profiler.push("tallying");
+-        long tickTime = Util.getNanos() - nano;
+-        int tickIndex = this.tickCount % 100;
+-        this.aggregatedTickTimesNanos = this.aggregatedTickTimesNanos - this.tickTimesNanos[tickIndex];
+-        this.aggregatedTickTimesNanos += tickTime;
+-        this.tickTimesNanos[tickIndex] = tickTime;
+-        this.smoothedTickTimeMillis = this.smoothedTickTimeMillis * 0.8F + (float)tickTime / (float)TimeUtil.NANOSECONDS_PER_MILLISECOND * 0.19999999F;
+-        this.logTickMethodTime(nano);
+-        profiler.pop();
 +        // Paper start - Server Tick Events
 +        long endTime = System.nanoTime();
-+        long remaining = this.nextTickTimeNanos - endTime;
-+        new com.destroystokyo.paper.event.server.ServerTickEndEvent(this.tickCount, ((double)(endTime - this.currentTickStart) / 1000000D), remaining).callEvent();
++        long remaining = scheduledEnd - endTime; // Folia - region ticking
++        new com.destroystokyo.paper.event.server.ServerTickEndEvent((int)io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick(), ((double)(endTime - startTime) / 1000000D), remaining).callEvent(); // Folia - region ticking
 +        // Paper end - Server Tick Events
-         profiler.push("tallying");
-         long tickTime = Util.getNanos() - nano;
-         int tickIndex = this.tickCount % 100;
-@@ -985,22 +_,30 @@
-         this.smoothedTickTimeMillis = this.smoothedTickTimeMillis * 0.8F + (float)tickTime / (float)TimeUtil.NANOSECONDS_PER_MILLISECOND * 0.19999999F;
-         this.logTickMethodTime(nano);
-         profiler.pop();
-+        net.neoforged.neoforge.event.EventHooks.fireServerTickPost(haveTime, this);
++        // Folia - region threading - tick times are tallied per region; the server tick events fire on the global tick
      }
  
      protected void processPacketsAndTick(boolean sprinting) {
@@ -1397,9 +1537,10 @@
 -        profiler.push("scheduledPacketProcessing");
 -        this.packetProcessor.processQueuedPackets();
 -        profiler.pop();
+-        this.tickServer(sprinting ? () -> false : this::haveTime);
 +        // Paper - improve tick loop - moved into runAllTasksAtTickStart
 +        this.runAllTasksAtTickStart(); // Paper - improve tick loop
-         this.tickServer(sprinting ? () -> false : this::haveTime);
++        if (true) throw new UnsupportedOperationException(); // Folia - region threading
 +        // Paper start - rewrite chunk system
 +        final Throwable crash = this.chunkSystemCrash;
 +        if (crash != null) {
@@ -1414,11 +1555,46 @@
  
      private void autoSave() {
 -        this.ticksUntilAutosave = this.computeNextAutosaveInterval();
-+        this.ticksUntilAutosave = this.autosavePeriod; // CraftBukkit
++        //this.ticksUntilAutosave = this.autosavePeriod; // CraftBukkit // Folia - region threading
          LOGGER.debug("Autosave started");
          ProfilerFiller profiler = Profiler.get();
          profiler.push("save");
-@@ -1042,11 +_,12 @@
+@@ -1015,49 +_,42 @@
+         }
+     }
+ 
+-    private int computeNextAutosaveInterval() {
+-        float ticksPerSecond;
+-        if (this.tickRateManager.isSprinting()) {
+-            long estimatedTickTimeNanos = this.getAverageTickTimeNanos() + 1L;
+-            ticksPerSecond = (float)TimeUtil.NANOSECONDS_PER_SECOND / (float)estimatedTickTimeNanos;
+-        } else {
+-            ticksPerSecond = this.tickRateManager.tickrate();
+-        }
+-
+-        int intendedIntervalInSeconds = 300;
+-        return Math.max(100, (int)(ticksPerSecond * 300.0F));
+-    }
++    // Folia - region threading - use absolute time instead of this
+ 
+     public void onTickRateChanged() {
+-        int newAutosaveInterval = this.computeNextAutosaveInterval();
+-        if (newAutosaveInterval < this.ticksUntilAutosave) {
+-            this.ticksUntilAutosave = newAutosaveInterval;
+-        }
++        // Folia - region threading - use absolute time instead of this
+     }
+ 
+     protected abstract SampleLogger getTickTimeLogger();
+ 
+     public abstract boolean isTickTimeLoggingEnabled();
+ 
++    // Folia start - region threading
++    public void rebuildServerStatus() {
++        this.status = this.buildServerStatus();
++    }
++    // Folia end - region threading
++
      private ServerStatus buildServerStatus() {
          ServerStatus.Players players = this.buildPlayerStatus();
          return new ServerStatus(
@@ -1433,7 +1609,11 @@
          );
      }
  
-@@ -1057,7 +_,7 @@
+     private ServerStatus.Players buildPlayerStatus() {
+-        List<ServerPlayer> players = this.playerList.getPlayers();
++        List<ServerPlayer> players = new java.util.ArrayList<>(this.playerList.getPlayers()); // Folia - region threading
+         int maxPlayers = this.getMaxPlayers();
+         if (this.hidesOnlinePlayers()) {
              return new ServerStatus.Players(maxPlayers, players.size(), List.of());
          }
  
@@ -1442,33 +1622,46 @@
          ObjectArrayList<NameAndId> sample = new ObjectArrayList<>(sampleSize);
          int offset = Mth.nextInt(this.random, 0, players.size() - sampleSize);
  
-@@ -1070,15 +_,39 @@
+@@ -1070,33 +_,73 @@
          return new ServerStatus.Players(maxPlayers, players.size(), sample);
      }
  
-+    public final io.papermc.paper.threadedregions.EntityScheduler.EntitySchedulerTickList entitySchedulerTickList = new io.papermc.paper.threadedregions.EntityScheduler.EntitySchedulerTickList(); // Paper - optimise Folia entity scheduler
+-    protected void tickChildren(BooleanSupplier haveTime) {
++    // Folia - region threading - moved to regionised data
 +
-     protected void tickChildren(BooleanSupplier haveTime) {
++    protected void tickChildren(final BooleanSupplier haveTime, final io.papermc.paper.threadedregions.TickRegions.TickRegionData region) { // Folia - region threading
++        final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData(); // Folia - regionised ticking
          ProfilerFiller profiler = Profiler.get();
-         this.getPlayerList().getPlayers().forEach(playerx -> playerx.connection.suspendFlushing());
-+        this.server.getScheduler().mainThreadHeartbeat(); // CraftBukkit
-+        // Paper start - optimise Folia entity scheduler
-+        ((io.papermc.paper.threadedregions.scheduler.FoliaGlobalRegionScheduler)org.bukkit.Bukkit.getGlobalRegionScheduler()).tick();
-+        for (io.papermc.paper.threadedregions.EntityScheduler scheduler : this.entitySchedulerTickList.getAllSchedulers()) {
-+            if (scheduler.isRetired()) {
-+                continue;
-+            }
-+
-+            scheduler.executeTick();
+-        this.getPlayerList().getPlayers().forEach(playerx -> playerx.connection.suspendFlushing());
++        //this.getPlayerList().getPlayers().forEach(playerx -> playerx.connection.suspendFlushing()); // Folia - region threading
++        // Folia start - region threading - implement flush consolidation
++        final List<ServerPlayer> suspendedFlushes = new java.util.ArrayList<>(regionizedWorldData.getLocalPlayers());
++        for (ServerPlayer player : suspendedFlushes) {
++            player.connection.suspendFlushing();
 +        }
-+        // Paper end - optimise Folia entity scheduler
++        // Folia end - region threading - implement flush consolidation
++        //this.server.getScheduler().mainThreadHeartbeat(); // CraftBukkit // Folia - region threading
++        // Paper start - optimise Folia entity scheduler
++        //((io.papermc.paper.threadedregions.scheduler.FoliaGlobalRegionScheduler)org.bukkit.Bukkit.getGlobalRegionScheduler()).tick(); // Folia - region threading - moved to global tick
++        // Folia start - region threading - move to tickRegion
++//        for (io.papermc.paper.threadedregions.EntityScheduler scheduler : this.entitySchedulerTickList.getAllSchedulers()) {
++//            if (scheduler.isRetired()) {
++//                continue;
++//            }
++//
++//            scheduler.executeTick();
++//        }
++//        // Paper end - optimise Folia entity scheduler
++        // Folia end - region threading - move to tickRegion
 +        // Paper end - Folia scheduler API
-+        io.papermc.paper.adventure.providers.ClickCallbackProviderImpl.ADVENTURE_CLICK_MANAGER.handleQueue(this.tickCount); // Paper
-+        io.papermc.paper.adventure.providers.ClickCallbackProviderImpl.DIALOG_CLICK_MANAGER.handleQueue(this.tickCount); // Paper
++        //io.papermc.paper.adventure.providers.ClickCallbackProviderImpl.ADVENTURE_CLICK_MANAGER.handleQueue(this.tickCount); // Paper // Folia - region threading - moved to global tick
++        //io.papermc.paper.adventure.providers.ClickCallbackProviderImpl.DIALOG_CLICK_MANAGER.handleQueue(this.tickCount); // Paper // Folia - region threading - moved to global tick
          profiler.push("commandFunctions");
-         this.getFunctions().tick();
+-        this.getFunctions().tick();
++        //this.getFunctions().tick(); // Folia - region threading - TODO Purge functions
          profiler.pop();
-         if (this.tickRateManager.runsNormally()) {
+-        if (this.tickRateManager.runsNormally()) {
++        if (false && this.tickRateManager.runsNormally()) { // Folia - region threading - move to global tick
              profiler.push("clocks");
 -            this.clockManager.tick();
 +            // Paper start - per-world time
@@ -1483,62 +1676,100 @@
              profiler.pop();
          }
  
-@@ -1088,13 +_,27 @@
+-        if (this.tickCount % 20 == 0) {
++        if (true) { // Folia - region threading
+             profiler.push("timeSync");
+             this.forceGameTimeSynchronization();
              profiler.pop();
          }
  
 +        // CraftBukkit start
 +        // Run tasks that are waiting on processing
-+        while (!this.processQueue.isEmpty()) {
++        if (false) while (!this.processQueue.isEmpty()) { // Folia - region threading
 +            this.processQueue.remove().run();
 +        }
 +
          profiler.push("levels");
-         this.updateEffectiveRespawnData();
- 
-+        this.isIteratingOverLevels = true; // Paper - Throw exception on world create while being ticked
-         for (ServerLevel level : this.getAllLevels()) {
+-        this.updateEffectiveRespawnData();
+-
+-        for (ServerLevel level : this.getAllLevels()) {
++        // Blast - respawn data is synchronised on the global tick
++        if (true) { ServerLevel level = region.world; // Folia - region threading
 +            long tickStart = Util.getNanos();
-+            level.hasPhysicsEvent = org.bukkit.event.block.BlockPhysicsEvent.getHandlerList().getRegisteredListeners().length > 0; // Paper - BlockPhysicsEvent
-+            level.hasEntityMoveEvent = io.papermc.paper.event.entity.EntityMoveEvent.getHandlerList().getRegisteredListeners().length > 0; // Paper - Add EntityMoveEvent
-+            level.hasRidableMoveEvent = org.purpurmc.purpur.event.entity.RidableMoveEvent.getHandlerList().getRegisteredListeners().length > 0; // Purpur - Ridables
-+            level.updateLagCompensationTick(); // Paper - lag compensation
-+            net.minecraft.world.level.block.entity.HopperBlockEntity.skipHopperEvents = level.paperConfig().hopper.disableMoveEvent || org.bukkit.event.inventory.InventoryMoveItemEvent.getHandlerList().getRegisteredListeners().length == 0; // Paper - Perf: Optimize Hoppers
              profiler.push(() -> level + " " + level.dimension().identifier());
              profiler.push("tick");
  
-+            net.neoforged.neoforge.event.EventHooks.fireLevelTickPre(level, haveTime);
++            // Blast - level tick events fire once per world on the global tick
              try {
-                 level.tick(haveTime);
+-                level.tick(haveTime);
++                level.tick(haveTime, region); // Folia - region threading
              } catch (Throwable t) {
-@@ -1102,10 +_,15 @@
+                 CrashReport report = CrashReport.forThrowable(t, "Exception ticking world");
                  level.fillReportDetails(report);
-                 throw new ReportedException(report);
-             }
-+            net.neoforged.neoforge.event.EventHooks.fireLevelTickPost(level, haveTime);
+@@ -1105,39 +_,63 @@
  
              profiler.pop();
              profiler.pop();
-+            this.perWorldTickTimes.computeIfAbsent(level.dimension(), _ -> new long[100])[this.tickCount % 100] = Util.getNanos() - tickStart;
-+            level.explosionDensityCache.clear(); // Paper - Optimize explosions
++            regionizedWorldData.explosionDensityCache.clear(); // Paper - Optimize explosions // Folia - region threading
          }
 +
-+        this.isIteratingOverLevels = false; // Paper - Throw exception on world create while being ticked
++        //this.isIteratingOverLevels = false; // Paper - Throw exception on world create while being ticked // Folia - region threading
  
          profiler.popPush("connection");
-         this.tickConnection();
-@@ -1113,7 +_,7 @@
-         this.playerList.tick();
-         profiler.popPush("debugSubscribers");
-         this.debugSubscribers.tick();
+-        this.tickConnection();
++        regionizedWorldData.tickConnections(); // Folia - region threading
+         profiler.popPush("players");
+-        this.playerList.tick();
+-        profiler.popPush("debugSubscribers");
+-        this.debugSubscribers.tick();
 -        if (this.tickRateManager.runsNormally()) {
-+        if (net.neoforged.neoforge.gametest.GameTestHooks.isGametestEnabled() && this.tickRateManager.runsNormally()) {
-             profiler.popPush("gameTests");
-             GameTestTicker.SINGLETON.tick();
+-            profiler.popPush("gameTests");
+-            GameTestTicker.SINGLETON.tick();
+-        }
++        //this.playerList.tick(); // Folia - region threading
++        // Blast - region threading - debug subscribers, game tests and the activity monitor are ticked by tickGlobal
+ 
+         profiler.popPush("server gui refresh");
+ 
+-        for (Runnable tickable : this.tickables) {
++        if (false) for (Runnable tickable : this.tickables) { // Folia - region threading - TODO WTF is this?
+             tickable.run();
          }
-@@ -1135,9 +_,12 @@
+ 
+         profiler.popPush("send chunks");
+ 
+-        for (ServerPlayer player : this.playerList.getPlayers()) {
++        // Folia start - region threading - implement flush consolidation
++        for (ServerPlayer player : suspendedFlushes) {
++            if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player)) {
++                continue;
++            }
++            player.connection.resumeFlushing();
++        }
++        // Folia end - region threading - implement flush consolidation
++        if (false) for (ServerPlayer player : this.playerList.getPlayers()) { // Folia - region threading
+             player.connection.chunkSender.sendNextChunks(player);
+             player.connection.resumeFlushing();
+         }
+ 
+         profiler.pop();
++    }
++
++    // Blast start - region threading
++    /** region 과 관계없이 서버 전체에 한 번만 실행할 작업. 전역 틱에서 호출한다. */
++    public void tickGlobal() {
++        this.tpsCalculator.doTick();
++        Runnable task;
++        while ((task = this.processQueue.poll()) != null) {
++            task.run();
++        }
++        this.debugSubscribers.tick();
++        if (net.neoforged.neoforge.gametest.GameTestHooks.isGametestEnabled() && this.tickRateManager.runsNormally()) {
++            GameTestTicker.SINGLETON.tick();
++        }
          this.serverActivityMonitor.tick();
      }
++    // Blast end - region threading
  
 -    protected void updateEffectiveRespawnData() {
 -        LevelData.RespawnData respawnData = this.worldData.overworldData().getRespawnData();
@@ -1551,7 +1782,7 @@
          this.effectiveRespawnData = respawnLevel.getWorldBorderAdjustedRespawnData(respawnData);
      }
  
-@@ -1146,9 +_,16 @@
+@@ -1146,9 +_,20 @@
      }
  
      public void forceGameTimeSynchronization() {
@@ -1561,11 +1792,15 @@
          ProfilerFiller profiler = Profiler.get();
          profiler.push("timeSync");
 -        this.playerList.broadcastAll(new ClientboundSetTimePacket(this.overworld().getGameTime(), Map.of()));
-+        // Paper start - per-world time
-+        for (ServerLevel level : this.getAllLevels()) {
-+            this.playerList.broadcastAll(new ClientboundSetTimePacket(level.getGameTime(), Map.of()), level);
++        // Folia start - region threading
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
++        ClientboundSetTimePacket timePacket = new ClientboundSetTimePacket(worldData.world.getGameTime(), Map.of());
++        for (ServerPlayer player : worldData.getLocalPlayers()) {
++            if ((io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick() + player.getId()) % 20 == 0) {
++                player.connection.send(timePacket);
++            }
 +        }
-+        // Paper end - per-world time
++        // Folia end - region threading
          profiler.pop();
      }
  
@@ -1681,17 +1916,19 @@
          this.motd = motd;
      }
  
-@@ -1388,16 +_,20 @@
+@@ -1388,16 +_,22 @@
          int count = 0;
  
          for (ServerPlayer player : this.getPlayerList().getPlayers()) {
 -            if (player.setGameMode(gameType)) {
 -                count++;
++            player.getBukkitEntity().taskScheduler.schedule((ServerPlayer updatedPlayer) -> { // Folia - region threading
 +            // Paper start - Expand PlayerGameModeChangeEvent
-+            org.bukkit.event.player.PlayerGameModeChangeEvent event = player.setGameMode(gameType, org.bukkit.event.player.PlayerGameModeChangeEvent.Cause.DEFAULT_GAMEMODE, null);
++            org.bukkit.event.player.PlayerGameModeChangeEvent event = updatedPlayer.setGameMode(gameType, org.bukkit.event.player.PlayerGameModeChangeEvent.Cause.DEFAULT_GAMEMODE, null); // Folia - region threading
 +            if (event == null || event.isCancelled()) {
-+                continue;
++                return; // Folia - region threading
              }
++            }, null, 1L); // Folia - region threading
 +            count++;
 +            // Paper end - Expand PlayerGameModeChangeEvent
          }
@@ -1705,9 +1942,36 @@
      }
  
      public boolean isReady() {
-@@ -1464,7 +_,7 @@
+@@ -1413,7 +_,7 @@
+     }
+ 
+     public int getTickCount() {
+-        return this.tickCount;
++        throw new UnsupportedOperationException(); // Folia - region threading
+     }
+ 
+     public boolean isUnderSpawnProtection(ServerLevel level, BlockPos pos, Player player) {
+@@ -1449,6 +_,15 @@
+     }
+ 
+     public void invalidateStatus() {
++        // Folia start - region threading
++        if (true) {
++            // we don't need this to notify the global tick region
++            io.papermc.paper.threadedregions.RegionizedServer.getInstance().addTaskWithoutNotify(() -> {
++                io.papermc.paper.threadedregions.RegionizedServer.getInstance().invalidateStatus();
++            });
++            return;
++        }
++        // Folia end - region threading
+         this.lastServerStatus = 0L;
+     }
+ 
+@@ -1463,8 +_,9 @@
+ 
      @Override
      public void executeIfPossible(Runnable command) {
++        if (true) throw new UnsupportedOperationException(); // Folia - region threading
          if (this.isStopped()) {
 -            throw new RejectedExecutionException("Server already shutting down");
 +            throw new io.papermc.paper.util.ServerStopRejectedExecutionException("Server already shutting down"); // Paper - do not prematurely disconnect players on stop
@@ -1880,6 +2144,24 @@
      }
  
      public boolean isEnforceWhitelist() {
+@@ -1786,7 +_,7 @@
+     }
+ 
+     public float getCurrentSmoothedTickTime() {
+-        return this.smoothedTickTimeMillis;
++        return (float)(blast.region.RegionStats.averageTickNanos() / 1.0E6); // Blast - region threading
+     }
+ 
+     public ServerTickRateManager tickRateManager() {
+@@ -1794,7 +_,7 @@
+     }
+ 
+     public long getAverageTickTimeNanos() {
+-        return this.aggregatedTickTimesNanos / Math.min(100, Math.max(this.tickCount, 1));
++        return (long)Math.ceil(blast.region.RegionStats.averageTickNanos()); // Blast - region threading
+     }
+ 
+     public long[] getTickTimesNanos() {
 @@ -1849,7 +_,7 @@
      private void dumpGameRules(Path path) throws IOException {
          try (Writer output = Files.newBufferedWriter(path)) {
@@ -1926,6 +2208,21 @@
      public RegistryAccess.Frozen registryAccess() {
          return this.registries.compositeAccess();
      }
+@@ -2019,13 +_,7 @@
+     }
+ 
+     public ProfileResults stopTimeProfiler() {
+-        if (this.debugCommandProfiler == null) {
+-            return EmptyProfileResults.EMPTY;
+-        }
+-
+-        ProfileResults results = this.debugCommandProfiler.stop(Util.getNanos(), this.tickCount);
+-        this.debugCommandProfiler = null;
+-        return results;
++        throw new UnsupportedOperationException(); // Folia - region threading
+     }
+ 
+     public int getMaxChainedNeighborUpdates() {
 @@ -2034,27 +_,41 @@
  
      public void logChatMessage(Component message, ChatType.Bound chatType, @Nullable String tag) {
@@ -2042,7 +2339,15 @@
      }
  
      public boolean acceptsTransfers() {
-@@ -2204,6 +_,21 @@
+@@ -2197,13 +_,28 @@
+     }
+ 
+     public PacketProcessor packetProcessor() {
+-        return this.packetProcessor;
++        return io.papermc.paper.threadedregions.RegionizedServer.getInstance().packetProcessor; // Blast - region threading
+     }
+ 
+     public ServerDebugSubscribers debugSubscribers() {
          return this.debugSubscribers;
      }
  
@@ -2064,7 +2369,7 @@
      public enum MultiplayerScope {
          OFF("off"),
          LAN("lan");
-@@ -2283,4 +_,53 @@
+@@ -2283,4 +_,44 @@
              };
          }
      }
@@ -2097,24 +2402,15 @@
 +
 +    // Paper start - API to check if the server is sleeping
 +    public boolean isTickPaused() {
-+        return this.emptyTicks > 0 && this.emptyTicks >= this.pauseWhenEmptySeconds() * 20;
++        return false; // Folia - region threading
 +    }
 +
 +    public void addPluginAllowingSleep(final String pluginName, final boolean value) {
-+        if (!value) {
-+            this.pluginsBlockingSleep.add(pluginName);
-+        } else {
-+            this.pluginsBlockingSleep.remove(pluginName);
-+        }
++        // Folia - region threading
 +    }
 +
 +    private void removeDisabledPluginsBlockingSleep() {
-+        if (this.pluginsBlockingSleep.isEmpty()) {
-+            return;
-+        }
-+        this.pluginsBlockingSleep.removeIf(plugin -> (
-+                !io.papermc.paper.plugin.manager.PaperPluginManagerImpl.getInstance().isPluginEnabled(plugin)
-+        ));
++        // Folia - region threading
 +    }
 +    // Paper end - API to check if the server is sleeping
  }

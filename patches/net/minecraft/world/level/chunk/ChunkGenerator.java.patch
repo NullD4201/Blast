@@ -127,6 +127,15 @@
                  StructureStart start = structureManager.getStartForStructure(structure.value(), chunk);
                  if (start != null && start.isValid() && (!createReference || tryAddReference(structureManager, start))) {
                      return Pair.of(config.getLocatePos(start.getChunkPos()), structure);
+@@ -339,7 +_,7 @@
+     }
+ 
+     private static boolean tryAddReference(StructureManager manager, StructureStart start) {
+-        if (start.canBeReferenced()) {
++        if (start.tryReference()) { // Folia - region threading
+             manager.addReference(start);
+             return true;
+         } else {
 @@ -347,7 +_,7 @@
          }
      }

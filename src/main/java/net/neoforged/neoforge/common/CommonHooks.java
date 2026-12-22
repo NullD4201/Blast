@@ -650,22 +650,22 @@ public class CommonHooks {
         DataComponentMap components = itemstack.getComponents();
 
         if (!(itemstack.getItem() instanceof BucketItem)) // if not bucket
-            level.captureBlockSnapshots = true;
+            level.getCurrentWorldData().captureBlockSnapshots = true;
 
         ItemStack copy = itemstack.copy();
         InteractionResult ret = itemstack.getItem().useOn(context);
         if (itemstack.isEmpty())
             EventHooks.onPlayerDestroyItem(player, copy, context.getHand());
 
-        level.captureBlockSnapshots = false;
+        level.getCurrentWorldData().captureBlockSnapshots = false;
 
         if (ret.consumesAction()) {
             // save new item data
             int newSize = itemstack.getCount();
             DataComponentMap newComponents = itemstack.getComponents();
             @SuppressWarnings("unchecked")
-            List<BlockSnapshot> blockSnapshots = (List<BlockSnapshot>) level.capturedBlockSnapshots.clone();
-            level.capturedBlockSnapshots.clear();
+            List<BlockSnapshot> blockSnapshots = (List<BlockSnapshot>) level.getCurrentWorldData().capturedBlockSnapshots.clone();
+            level.getCurrentWorldData().capturedBlockSnapshots.clear();
 
             // make sure to set pre-placement item data for event
             itemstack.setCount(size);
@@ -685,9 +685,9 @@ public class CommonHooks {
                 ret = InteractionResult.FAIL; // cancel placement
                 // revert back all captured blocks
                 for (BlockSnapshot blocksnapshot : Lists.reverse(blockSnapshots)) {
-                    level.restoringBlockSnapshots = true;
+                    level.getCurrentWorldData().restoringBlockSnapshots = true;
                     blocksnapshot.restore(blocksnapshot.getFlags() | Block.UPDATE_CLIENTS);
-                    level.restoringBlockSnapshots = false;
+                    level.getCurrentWorldData().restoringBlockSnapshots = false;
                 }
                 // inform the client that the item was not consumed
                 if (player instanceof ServerPlayer serverPlayer) {
@@ -711,7 +711,7 @@ public class CommonHooks {
                     player.awardStat(Stats.ITEM_USED.get(item));
             }
         }
-        level.capturedBlockSnapshots.clear();
+        level.getCurrentWorldData().capturedBlockSnapshots.clear();
 
         return ret;
     }

@@ -1,0 +1,24 @@
+--- a/net/minecraft/server/commands/ClearInventoryCommands.java
++++ b/net/minecraft/server/commands/ClearInventoryCommands.java
+@@ -75,11 +_,16 @@
+         boolean countingOnly = maxCount == 0;
+ 
+         for (ServerPlayer player : players) {
+-            tracker.track(player, player.getInventory().clearOrCountMatchingItems(predicate, countingOnly, maxCount, player.inventoryMenu.getCraftSlots()));
+-            if (!countingOnly) {
+-                player.containerMenu.broadcastChanges();
+-                player.inventoryMenu.slotsChanged(player.getInventory());
+-            }
++            // Folia start - region threading
++            tracker.track(player);
++            player.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer newPlayer) -> {
++                newPlayer.getInventory().clearOrCountMatchingItems(predicate, countingOnly, maxCount, newPlayer.inventoryMenu.getCraftSlots());
++                if (!countingOnly) {
++                    newPlayer.containerMenu.broadcastChanges();
++                    newPlayer.inventoryMenu.slotsChanged(newPlayer.getInventory());
++                }
++            });
++            // Folia end - region threading
+         }
+ 
+         if (tracker.totalValue() == 0) {

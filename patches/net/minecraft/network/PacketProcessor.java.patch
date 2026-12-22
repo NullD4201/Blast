@@ -9,10 +9,16 @@
      private final Thread runningThread;
      private boolean closed;
  
-@@ -21,16 +_,54 @@
+@@ -21,16 +_,61 @@
          this.runningThread = runningThread;
      }
  
++    // Folia start - region threading
++    public boolean hasPackets() {
++        return !this.packetsToBeHandled.isEmpty();
++    }
++    // Folia end - region threading
++
 +    // Paper start - improve tick loop
 +    public final boolean executeSinglePacket() {
 +        if (this.closed) {
@@ -33,9 +39,10 @@
          return Thread.currentThread() == this.runningThread;
      }
  
-     public <T extends PacketListener> void scheduleIfPossible(T listener, Packet<T> packet) {
-         if (this.closed) {
-+            throw new io.papermc.paper.util.ServerStopRejectedExecutionException("Server already shutting down"); // Paper - do not prematurely disconnect players on stop
+-    public <T extends PacketListener> void scheduleIfPossible(T listener, Packet<T> packet) {
++    public <T extends PacketListener> boolean scheduleIfPossible(final T listener, final Packet<T> packet) { // Folia - region threading - return whether to notify
++        if (this.closed) {
++            throw new io.papermc.paper.util.ServerStopRejectedExecutionException("Packet processor is shut down"); // Paper - do not prematurely disconnect players on stop // Folia - region threading - change exception message
 +        }
 +
 +        // Paper start - improve tick loop
@@ -47,16 +54,17 @@
 +            // only unpark if we are the first packet OR are at the head of the queue
 +            // we unpark if we are at the head in case the main thread emptied the queue
 +            // immediately before we added but after checking isEmpty
-+            java.util.concurrent.locks.LockSupport.unpark(this.runningThread);
++            return true; // Folia - region threading - return whether to notify
 +        }
 +        // Paper end - improve tick loop
++        return false; // Folia - region threading - return whether to notify
 +    }
 +
 +    /// Neo: Enqueue a main thread task from a custom payload packet handler.
 +    /// Use via [net.neoforged.neoforge.network.handling.IPayloadContext#enqueueWork]
 +    @org.jetbrains.annotations.ApiStatus.Internal
 +    public void scheduleIfPossible(Runnable task) {
-+        if (this.closed) {
+         if (this.closed) {
              throw new RejectedExecutionException("Server already shutting down");
 +        } else {
 +            this.packetsToBeHandled.add(new net.neoforged.neoforge.network.handling.QueuedPacket.CustomPayload(task));

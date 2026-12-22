@@ -144,7 +144,14 @@
                      if (Vex.this.getTarget() == null) {
                          Vec3 movement = Vex.this.getDeltaMovement();
                          Vex.this.setYRot(-((float)Mth.atan2(movement.x, movement.z)) * (180.0F / (float)Math.PI));
-@@ -350,7 +_,10 @@
+@@ -344,13 +_,16 @@
+         @Override
+         public void tick() {
+             BlockPos boundOrigin = Vex.this.getBoundOrigin();
+-            if (boundOrigin == null) {
++            if (boundOrigin == null || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor((net.minecraft.server.level.ServerLevel)Vex.this.level(), boundOrigin)) { // Folia - region threading
+                 boundOrigin = Vex.this.blockPosition();
+             }
  
              for (int attempts = 0; attempts < 3; attempts++) {
                  BlockPos testPos = boundOrigin.offset(Vex.this.random.nextInt(15) - 7, Vex.this.random.nextInt(11) - 5, Vex.this.random.nextInt(15) - 7);

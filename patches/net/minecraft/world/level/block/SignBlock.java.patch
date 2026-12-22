@@ -55,7 +55,7 @@
      @Override
      public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity by, ItemStack itemStack) {
          if (!level.isClientSide()
-+            && !level.captureBlockStates && !level.captureBlockSnapshots // Youer - open the editor after the place event instead
++            && !level.getCurrentWorldData().captureBlockStates && !level.getCurrentWorldData().captureBlockSnapshots // Youer - open the editor after the place event instead
              && by instanceof ServerPlayer player
              && state.getBlock() instanceof SignBlock sign
              && level.getBlockEntity(pos) instanceof SignBlockEntity signEntity

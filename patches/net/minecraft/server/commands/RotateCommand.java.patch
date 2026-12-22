@@ -1,0 +1,27 @@
+--- a/net/minecraft/server/commands/RotateCommand.java
++++ b/net/minecraft/server/commands/RotateCommand.java
+@@ -66,18 +_,22 @@
+         );
+     }
+ 
+-    private static int rotate(CommandSourceStack source, Entity entity, Coordinates rotation) {
++    private static int rotate(final CommandSourceStack source, final Entity entityOld, final Coordinates rotation) { // Folia - region threading
+         Vec2 rot = rotation.getRotation(source);
++        entityOld.getBukkitEntity().taskScheduler.scheduleOrExecute((Entity entity) -> { // Folia - region threading
+         float relativeOrAbsoluteYRot = rotation.isYRelative() ? rot.y - entity.getYRot() : rot.y;
+         float relativeOrAbsoluteXRot = rotation.isXRelative() ? rot.x - entity.getXRot() : rot.x;
+         entity.forceSetRotation(relativeOrAbsoluteYRot, rotation.isYRelative(), relativeOrAbsoluteXRot, rotation.isXRelative());
+         source.sendSuccess(() -> Component.translatable("commands.rotate.success", entity.getDisplayName()), true);
++        }); // Folia - region threading
+         return 1;
+     }
+ 
+-    private static int rotate(CommandSourceStack source, Entity entity, LookAt facing) {
++    private static int rotate(final CommandSourceStack source, final Entity entityOld, final LookAt facing) {
++        entityOld.getBukkitEntity().taskScheduler.scheduleOrExecute((Entity entity) -> { // Folia - region threading
+         facing.perform(source, entity);
+         source.sendSuccess(() -> Component.translatable("commands.rotate.success", entity.getDisplayName()), true);
++        }); // Folia - region threading
+         return 1;
+     }
+ }

@@ -1,11 +1,16 @@
 --- a/net/minecraft/world/entity/ai/navigation/GroundPathNavigation.java
 +++ b/net/minecraft/world/entity/ai/navigation/GroundPathNavigation.java
-@@ -41,7 +_,7 @@
+@@ -41,7 +_,12 @@
      }
  
      @Override
 -    public Path createPath(BlockPos pos, int reachRange) {
 +    public Path createPath(BlockPos pos, @org.jspecify.annotations.Nullable Entity entity, int reachRange) { // Paper - EntityPathfindEvent
++        // Folia start - region threading
++        if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor((net.minecraft.server.level.ServerLevel)this.level, pos)) {
++            return null;
++        }
++        // Folia end - region threading
          LevelChunk chunk = this.level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()));
          if (chunk == null) {
              return null;

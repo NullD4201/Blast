@@ -37,7 +37,7 @@ import org.jspecify.annotations.Nullable;
  * the caches underlying map.
  */
 public final class UsernameCache {
-    private static Map<UUID, String> map = new HashMap<>();
+    private static Map<UUID, String> map = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
 
     private static final Path saveFile = FMLLoader.getCurrent().getGameDir().resolve("usernamecache.json");
     private static final Gson gson = new GsonBuilder().setPrettyPrinting().create();
@@ -136,7 +136,12 @@ public final class UsernameCache {
         try (final BufferedReader reader = Files.newBufferedReader(saveFile, Charsets.UTF_8)) {
             @SuppressWarnings("serial")
             Type type = new TypeToken<Map<UUID, String>>() {}.getType();
-            map = gson.fromJson(reader, type);
+            // Blast start - region threading
+            final Map<UUID, String> stored = gson.fromJson(reader, type);
+            if (stored != null) {
+                map = new java.util.concurrent.ConcurrentHashMap<>(stored);
+            }
+            // Blast end - region threading
         } catch (JsonSyntaxException | IOException e) {
             LOGGER.error(USRCACHE, "Could not parse username cache file as valid json, deleting file {}", saveFile, e);
             try {
@@ -147,7 +152,7 @@ public final class UsernameCache {
         } finally {
             // Can sometimes occur when the json file is malformed
             if (map == null) {
-                map = new HashMap<>();
+                map = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
             }
         }
     }

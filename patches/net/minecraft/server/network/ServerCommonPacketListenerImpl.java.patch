@@ -377,7 +377,7 @@
          if (packet.isTerminal()) {
              this.close();
          }
-@@ -175,14 +_,106 @@
+@@ -175,14 +_,101 @@
      }
  
      public void disconnect(Component reason) {
@@ -396,24 +396,19 @@
 +        if (!this.connection.isConnected()) {
 +            return;
 +        }
-+        if (!this.cserver.isPrimaryThread()) {
-+            org.bukkit.craftbukkit.util.Waitable waitable = new org.bukkit.craftbukkit.util.Waitable() {
-+                @Override
-+                protected @Nullable Object evaluate() {
-+                    ServerCommonPacketListenerImpl.this.disconnect(details);
-+                    return null;
-+                }
-+            };
-+
-+            this.server.processQueue.add(waitable);
-+
-+            try {
-+                waitable.get();
-+            } catch (InterruptedException e) {
-+                Thread.currentThread().interrupt();
-+            } catch (java.util.concurrent.ExecutionException e) {
-+                throw new RuntimeException(e);
-+            }
++        // Folia start - region threading
++        boolean onMain;
++        if (this instanceof ServerGamePacketListenerImpl serverGamePacketListener) {
++            onMain = ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(serverGamePacketListener.player);
++        } else if (this instanceof ServerConfigurationPacketListenerImpl configurationPacketListener) {
++            net.minecraft.server.level.ServerPlayer player = configurationPacketListener.switchToMain;
++            onMain = player == null ? io.papermc.paper.threadedregions.RegionizedServer.isGlobalTickThread() : ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player);
++        } else {
++            onMain = io.papermc.paper.threadedregions.RegionizedServer.isGlobalTickThread();
++        }
++        if (!onMain) {
++            this.connection.disconnectSafely(details); // it HAS to be delayed/async to avoid deadlock if we try to wait for another region
++            // Folia end - region threading
 +            return;
 +        }
 +
@@ -487,7 +482,7 @@
  
      protected boolean isSingleplayerOwner() {
          return this.server.isSingleplayerOwner(new NameAndId(this.playerProfile()));
-@@ -199,7 +_,43 @@
+@@ -199,7 +_,48 @@
          return this.latency;
      }
  
@@ -524,6 +519,11 @@
 +
 +    @Override
 +    public net.minecraft.network.PacketProcessor getPacketProcessor() {
++        // Blast start - region threading - play packets run on the region that owns the player
++        if (this instanceof ServerGamePacketListenerImpl gamePacketListener) {
++            return gamePacketListener.player.getBukkitEntity().packetProcessor;
++        }
++        // Blast end - region threading
 +        return this.server.packetProcessor();
 +    }
 +

@@ -42,15 +42,26 @@
          this.entries.add(entry);
          this.lastDamageTime = this.mob.tickCount;
          this.takingDamage = true;
-@@ -55,7 +_,7 @@
+@@ -54,8 +_,8 @@
+     }
  
      private Component getMessageForAssistedFall(Entity attackerEntity, Component attackerName, String messageWithItem, String messageWithoutItem) {
-         ItemStack attackerItem = attackerEntity instanceof LivingEntity livingEntity ? livingEntity.getMainHandItem() : ItemStack.EMPTY;
+-        ItemStack attackerItem = attackerEntity instanceof LivingEntity livingEntity ? livingEntity.getMainHandItem() : ItemStack.EMPTY;
 -        return !attackerItem.isEmpty() && attackerItem.has(DataComponents.CUSTOM_NAME)
++        ItemStack attackerItem = attackerEntity instanceof LivingEntity livingEntity && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(livingEntity) ? livingEntity.getMainHandItem() : ItemStack.EMPTY; // Folia - region threading
 +        return !attackerItem.isEmpty() && (org.purpurmc.purpur.PurpurConfig.playerDeathsAlwaysShowItem || attackerItem.has(DataComponents.CUSTOM_NAME)) // Purpur - always show item in player death messages
              ? Component.translatable(messageWithItem, this.mob.getDisplayName(), attackerName, attackerItem.getDisplayName())
              : Component.translatable(messageWithoutItem, this.mob.getDisplayName(), attackerName);
      }
+@@ -80,7 +_,7 @@
+     }
+ 
+     private static @Nullable Component getDisplayName(@Nullable Entity entity) {
+-        return entity == null ? null : entity.getDisplayName();
++        return entity == null || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(entity) ? null : entity.getDisplayName(); // Folia - region threading
+     }
+ 
+     public Component getDeathMessage() {
 @@ -91,6 +_,11 @@
              DamageSource killingSource = killingBlow.source();
              CombatEntry knockOffEntry = this.getMostSignificantFall();

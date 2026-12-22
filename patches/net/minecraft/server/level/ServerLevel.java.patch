@@ -1,12 +1,11 @@
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -2,6 +_,9 @@
+@@ -2,6 +_,8 @@
  
  import com.google.common.annotations.VisibleForTesting;
  import com.google.common.collect.Lists;
 +import com.mohistmc.youer.YouerConfig;
 +import com.mohistmc.youer.feature.ban.bans.BanEntity;
-+import com.mohistmc.youer.util.tps.TPSCalculator;
  import com.mojang.datafixers.DataFixer;
  import com.mojang.datafixers.util.Pair;
  import com.mojang.logging.LogUtils;
@@ -76,33 +75,52 @@
      public static final BlockPos END_SPAWN_POINT = new BlockPos(100, 50, 0);
      public static final IntProvider RAIN_DELAY = UniformInt.of(12000, 180000);
      public static final IntProvider RAIN_DURATION = UniformInt.of(12000, 24000);
-@@ -194,13 +_,12 @@
+@@ -193,69 +_,481 @@
+     private static final int EMPTY_TIME_NO_TICK = 300;
      private static final int MAX_SCHEDULED_TICKS_PER_TICK = 65536;
      private static final AtomicInteger ENTITY_COUNTER = new AtomicInteger();
-     private final List<ServerPlayer> players = Lists.newArrayList();
+-    private final List<ServerPlayer> players = Lists.newArrayList();
 -    private final ServerChunkCache chunkSource;
++    private final List<ServerPlayer> players = new java.util.concurrent.CopyOnWriteArrayList<>(); // Folia - region threading
 +    public final ServerChunkCache chunkSource;
      private final MinecraftServer server;
 -    public final ServerLevelData serverLevelData;
 -    private final EntityTickList entityTickList = new EntityTickList();
 +    public final io.papermc.paper.world.saveddata.PaperLevelOverrides serverLevelData; // Paper - type
-+    public final EntityTickList entityTickList = new EntityTickList();
++    //private final EntityTickList entityTickList = new EntityTickList(); // Folia - region threading
      private final ServerWaypointManager waypointManager;
      private EnvironmentAttributeSystem environmentAttributes;
 -    public final PersistentEntitySectionManager<Entity> entityManager;
      private final GameEventDispatcher gameEventDispatcher;
      public boolean noSave;
      private final SleepStatus sleepStatus;
-@@ -217,45 +_,500 @@
-     private boolean handlingTick;
+     private int emptyTime;
+     private final PortalForcer portalForcer;
+-    private final LevelTicks<Block> blockTicks = new LevelTicks<>(this::isPositionTickingWithEntitiesLoaded);
+-    private final LevelTicks<Fluid> fluidTicks = new LevelTicks<>(this::isPositionTickingWithEntitiesLoaded);
+-    private final PathTypeCache pathTypesByPosCache = new PathTypeCache();
+-    private final Set<Mob> navigatingMobs = new ObjectOpenHashSet<>();
++    //private final LevelTicks<Block> blockTicks = new LevelTicks<>(this::isPositionTickingWithEntitiesLoaded); // Folia - region threading
++    //private final LevelTicks<Fluid> fluidTicks = new LevelTicks<>(this::isPositionTickingWithEntitiesLoaded); // Folia - region threading
++    //private final PathTypeCache pathTypesByPosCache = new PathTypeCache(); // Folia - region threading
++    //private final Set<Mob> navigatingMobs = new ObjectOpenHashSet<>(); // Folia - region threading
+     private volatile boolean isUpdatingNavigations;
+     protected final Raids raids;
+-    private final ObjectLinkedOpenHashSet<BlockEventData> blockEvents = new ObjectLinkedOpenHashSet<>();
+-    private final List<BlockEventData> blockEventsToReschedule = new ArrayList<>(64);
+-    private boolean handlingTick;
++    //private final ObjectLinkedOpenHashSet<BlockEventData> blockEvents = new ObjectLinkedOpenHashSet<>(); // Folia - region threading
++    //private final List<BlockEventData> blockEventsToReschedule = new ArrayList<>(64); // Folia - region threading
++    //private boolean handlingTick; // Folia - region threading
      private final List<CustomSpawner> customSpawners;
      private @Nullable EnderDragonFight dragonFight;
 -    private final Int2ObjectMap<EnderDragonPart> dragonParts = new Int2ObjectOpenHashMap<>();
      private final BiomeResolver uncachedBiomeResolver;
-+    final Int2ObjectMap<net.neoforged.neoforge.entity.PartEntity<?>> dragonParts = new Int2ObjectOpenHashMap<>();
++    final ca.spottedleaf.concurrentutil.map.concurrent.ints.ConcurrentChainedInt2ReferenceHashTable<net.neoforged.neoforge.entity.PartEntity<?>> dragonParts = new ca.spottedleaf.concurrentutil.map.concurrent.ints.ConcurrentChainedInt2ReferenceHashTable<>(); // Folia - region threading
      private final StructureManager structureManager;
      private final StructureCheck structureCheck;
-     private final boolean tickTime;
+-    private final boolean tickTime;
++    public final boolean tickTime; // Folia - region threading
      private final LevelDebugSynchronizers debugSynchronizers = new LevelDebugSynchronizers(this);
 +    // NeoForge: If present, this level uses its own seed instead of the server's global seed
 +    private final java.util.OptionalLong seedOverride;
@@ -121,13 +139,13 @@
 +    public final net.minecraft.world.level.timers.TimerQueue<net.minecraft.server.MinecraftServer> scheduledEvents;
 +    public final WorldGenSettings worldGenSettings;
 +    private @Nullable ServerClockManager clockManager;
-+    public boolean hasPhysicsEvent = true; // Paper - BlockPhysicsEvent
-+    public boolean hasEntityMoveEvent; // Paper - Add EntityMoveEvent
++    //public boolean hasPhysicsEvent = true; // Paper - BlockPhysicsEvent // Folia - region threading - move to regionised world data
++    //public boolean hasEntityMoveEvent; // Paper - Add EntityMoveEvent // Folia - region threading - move to regionised world data
 +    private static final org.bukkit.craftbukkit.persistence.CraftPersistentDataTypeRegistry DATA_TYPE_REGISTRY = new org.bukkit.craftbukkit.persistence.CraftPersistentDataTypeRegistry();
 +    public final org.bukkit.craftbukkit.persistence.CraftPersistentDataContainer persistentDataContainer = new org.bukkit.craftbukkit.persistence.CraftPersistentDataContainer(DATA_TYPE_REGISTRY);
-+    private final alternate.current.wire.WireHandler wireHandler = new alternate.current.wire.WireHandler(this); // Paper - optimize redstone (Alternate Current)
-+    public boolean hasRidableMoveEvent = false; // Purpur - Ridables
-+    public TPSCalculator tpsCalculator = new TPSCalculator(); // DivineMC - Lag Compensation
++    //private final alternate.current.wire.WireHandler wireHandler = new alternate.current.wire.WireHandler(this); // Paper - optimize redstone (Alternate Current) // Folia - region threading - move to regionised world data
++    //public boolean hasRidableMoveEvent = false; // Purpur - Ridables // Blast - region threading - move to regionised world data
++    // Blast - region threading - lag compensation lives in RegionizedWorldData
 +
 +    @Override
 +    public @Nullable LevelChunk getChunkIfLoaded(int x, int z) {
@@ -155,6 +173,13 @@
 +
 +        int minChunkZ = minBlockZ >> 4;
 +        int maxChunkZ = maxBlockZ >> 4;
++
++        // Folia start - region threading
++        // don't let players move into regions not owned
++        if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this, minChunkX, minChunkZ, maxChunkX, maxChunkZ)) {
++            return false;
++        }
++        // Folia end - region threading
 +
 +        ServerChunkCache chunkProvider = this.getChunkSource();
 +
@@ -211,11 +236,7 @@
 +    private final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler chunkTaskScheduler;
 +    private long lastMidTickFailure;
 +    private long tickedBlocksOrFluids;
-+    private final ca.spottedleaf.moonrise.common.misc.NearbyPlayers nearbyPlayers = new ca.spottedleaf.moonrise.common.misc.NearbyPlayers(this);
-+    private static final LevelChunk[] EMPTY_LEVEL_CHUNKS = new LevelChunk[0];
-+    private final ca.spottedleaf.moonrise.common.list.ReferenceList<LevelChunk> loadedChunks = new ca.spottedleaf.moonrise.common.list.ReferenceList<>(EMPTY_LEVEL_CHUNKS);
-+    private final ca.spottedleaf.moonrise.common.list.ReferenceList<LevelChunk> tickingChunks = new ca.spottedleaf.moonrise.common.list.ReferenceList<>(EMPTY_LEVEL_CHUNKS);
-+    private final ca.spottedleaf.moonrise.common.list.ReferenceList<LevelChunk> entityTickingChunks = new ca.spottedleaf.moonrise.common.list.ReferenceList<>(EMPTY_LEVEL_CHUNKS);
++    // Folia - region threading - move to regionized data
 +
 +    @Override
 +    public final LevelChunk moonrise$getFullChunkIfLoaded(final int chunkX, final int chunkZ) {
@@ -273,7 +294,7 @@
 +
 +    @Override
 +    public final int moonrise$getRegionChunkShift() {
-+        return io.papermc.paper.threadedregions.TickRegions.getRegionChunkShift();
++        return this.regioniser.sectionChunkShift; // Folia - region threading
 +    }
 +
 +    @Override
@@ -386,22 +407,22 @@
 +
 +    @Override
 +    public final ca.spottedleaf.moonrise.common.misc.NearbyPlayers moonrise$getNearbyPlayers() {
-+        return this.nearbyPlayers;
++        return this.getCurrentWorldData().getNearbyPlayers(); // Folia - region threading
 +    }
 +
 +    @Override
 +    public final ca.spottedleaf.moonrise.common.list.ReferenceList<LevelChunk> moonrise$getLoadedChunks() {
-+        return this.loadedChunks;
++        throw new UnsupportedOperationException(); // Folia - region threading
 +    }
 +
 +    @Override
 +    public final ca.spottedleaf.moonrise.common.list.ReferenceList<LevelChunk> moonrise$getTickingChunks() {
-+        return this.tickingChunks;
++        throw new UnsupportedOperationException(); // Folia - region threading
 +    }
 +
 +    @Override
 +    public final ca.spottedleaf.moonrise.common.list.ReferenceList<LevelChunk> moonrise$getEntityTickingChunks() {
-+        return this.entityTickingChunks;
++        throw new UnsupportedOperationException(); // Folia - region threading
 +    }
 +
 +    @Override
@@ -427,76 +448,31 @@
 +    }
 +    // Paper end - rewrite chunk system
 +    // Paper start - chunk tick iteration
-+    private final ca.spottedleaf.moonrise.common.list.ReferenceList<LevelChunk> playerTickingChunks = new ca.spottedleaf.moonrise.common.list.ReferenceList<>(EMPTY_LEVEL_CHUNKS);
-+    private final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap playerTickingRequests = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
++    // Folia - region threading
 +
 +    @Override
 +    public final ca.spottedleaf.moonrise.common.list.ReferenceList<LevelChunk> moonrise$getPlayerTickingChunks() {
-+        return this.playerTickingChunks;
++        throw new UnsupportedOperationException(); // Folia - region threading
 +    }
 +
 +    @Override
 +    public final void moonrise$markChunkForPlayerTicking(final LevelChunk chunk) {
-+        final ChunkPos pos = chunk.getPos();
-+        if (!this.playerTickingRequests.containsKey(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(pos))) {
-+            return;
-+        }
-+
-+        this.playerTickingChunks.add(chunk);
++        // Folia - region threading
 +    }
 +
 +    @Override
 +    public final void moonrise$removeChunkForPlayerTicking(final LevelChunk chunk) {
-+        this.playerTickingChunks.remove(chunk);
++        // Folia - region threading
 +    }
 +
 +    @Override
 +    public final void moonrise$addPlayerTickingRequest(final int chunkX, final int chunkZ) {
-+        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, chunkX, chunkZ, "Cannot add ticking request async");
-+
-+        final long chunkKey = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(chunkX, chunkZ);
-+
-+        if (this.playerTickingRequests.addTo(chunkKey, 1) != 0) {
-+            // already added
-+            return;
-+        }
-+
-+        final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder chunkHolder = ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this).moonrise$getChunkTaskScheduler()
-+                .chunkHolderManager.getChunkHolder(chunkKey);
-+
-+        if (chunkHolder == null || !chunkHolder.isEntityTickingReady()) {
-+            return;
-+        }
-+
-+        this.playerTickingChunks.add((LevelChunk)chunkHolder.getCurrentChunk());
++        // Folia - region threading
 +    }
 +
 +    @Override
 +    public final void moonrise$removePlayerTickingRequest(final int chunkX, final int chunkZ) {
-+        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, chunkX, chunkZ, "Cannot remove ticking request async");
-+
-+        final long chunkKey = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkKey(chunkX, chunkZ);
-+        final int val = this.playerTickingRequests.addTo(chunkKey, -1);
-+
-+        if (val <= 0) {
-+            throw new IllegalStateException("Negative counter");
-+        }
-+
-+        if (val != 1) {
-+            // still has at least one request
-+            return;
-+        }
-+
-+        this.playerTickingRequests.remove(chunkKey);
-+
-+        final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder chunkHolder = ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this).moonrise$getChunkTaskScheduler()
-+                .chunkHolderManager.getChunkHolder(chunkKey);
-+
-+        if (chunkHolder == null || !chunkHolder.isEntityTickingReady()) {
-+            return;
-+        }
-+
-+        this.playerTickingChunks.remove((LevelChunk)chunkHolder.getCurrentChunk());
++        // Folia - region threading
 +    }
 +    // Paper end - chunk tick iteration
  
@@ -654,7 +630,7 @@
              this.chunkSource.chunkScanner(),
              this.registryAccess(),
              server.getStructureTemplateManager(),
-@@ -302,11 +_,35 @@
+@@ -302,11 +_,89 @@
  
          this.sleepStatus = new SleepStatus();
          this.gameEventDispatcher = new GameEventDispatcher(this);
@@ -662,8 +638,9 @@
 +        this.waypointManager = new ServerWaypointManager(this); // Paper - optimize ServerWaypointManager with locator bar disabled
          this.environmentAttributes = EnvironmentAttributeSystem.builder().addDefaultLayers(this).build();
          this.uncachedBiomeResolver = this.getChunkSource().getGenerator().getBiomeSource().createUncachedResolver(this.getChunkSource().randomState());
-         this.updateSkyBrightness();
+-        this.updateSkyBrightness();
 -    }
++        //this.updateSkyBrightness(); // Folia - region threading - delay until first tick
 +
 +        // Paper start - rewrite chunk system
 +        this.moonrise$setEntityLookup(new ca.spottedleaf.moonrise.patches.chunk_system.level.entity.server.ServerEntityLookup(this, (this).new EntityCallbacks()));
@@ -681,7 +658,61 @@
 +        // Paper end - rewrite chunk system
 +        this.getCraftServer().addWorld(this.getWorld()); // CraftBukkit
 +        net.neoforged.neoforge.attachment.LevelAttachmentsSavedData.init(this);
++        this.updateTickData(); // Folia - region threading - make sure it is initialised before ticked
 +    }
++
++    // Folia start - region threading
++    public final io.papermc.paper.threadedregions.TickRegions tickRegions = new io.papermc.paper.threadedregions.TickRegions();
++    public final io.papermc.paper.threadedregions.ThreadedRegionizer<io.papermc.paper.threadedregions.TickRegions.TickRegionData, io.papermc.paper.threadedregions.TickRegions.TickRegionSectionData> regioniser;
++    {
++        this.regioniser = new io.papermc.paper.threadedregions.ThreadedRegionizer<>(
++                (int)Math.max(1L, (8L * 16L * 16L) / (1L << (2 * (io.papermc.paper.threadedregions.TickRegions.getRegionChunkShift())))),
++                (1.0 / 6.0),
++                Math.max(1, 8 / (1 << io.papermc.paper.threadedregions.TickRegions.getRegionChunkShift())),
++                1,
++                io.papermc.paper.threadedregions.TickRegions.getRegionChunkShift(),
++                this,
++                this.tickRegions
++        );
++    }
++    public final io.papermc.paper.threadedregions.RegionizedTaskQueue.WorldRegionTaskData taskQueueRegionData = new io.papermc.paper.threadedregions.RegionizedTaskQueue.WorldRegionTaskData(this);
++
++    public static final record PendingTeleport(Entity.EntityTreeNode rootVehicle, Vec3 to) {}
++    private final it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<PendingTeleport> pendingTeleports = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
++
++    public void pushPendingTeleport(final PendingTeleport teleport) {
++        synchronized (this.pendingTeleports) {
++            this.pendingTeleports.add(teleport);
++        }
++    }
++
++    public boolean removePendingTeleport(final PendingTeleport teleport) {
++        synchronized (this.pendingTeleports) {
++            return this.pendingTeleports.remove(teleport);
++        }
++    }
++
++    public List<PendingTeleport> removeAllRegionTeleports() {
++        final List<PendingTeleport> ret = new ArrayList<>();
++
++        synchronized (this.pendingTeleports) {
++            for (final java.util.Iterator<net.minecraft.server.level.ServerLevel.PendingTeleport> iterator = this.pendingTeleports.iterator(); iterator.hasNext(); ) {
++                final PendingTeleport pendingTeleport = iterator.next();
++                if (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this, pendingTeleport.to())) {
++                    ret.add(pendingTeleport);
++                    iterator.remove();
++                }
++            }
++        }
++
++        return ret;
++    }
++    // Folia end - region threading
++    // Folia start - region threading
++    public void updateTickData() {
++        this.tickData = new io.papermc.paper.threadedregions.RegionizedServer.WorldLevelData(this, this.serverLevelData.getGameTime());
++    }
++    // Folia end - region threading
 +
 +    // Paper start
 +    @Override
@@ -692,7 +723,13 @@
  
      @Override
      public int getNextEntityId() {
-@@ -339,7 +_,7 @@
+@@ -334,12 +_,13 @@
+         return this.uncachedBiomeResolver;
+     }
+ 
++    @Override // Folia - region threading
+     public StructureManager structureManager() {
+         return this.structureManager;
      }
  
      public ServerClockManager clockManager() {
@@ -701,90 +738,124 @@
      }
  
      @Override
-@@ -370,18 +_,40 @@
-         }
+@@ -355,45 +_,47 @@
+         return previous;
+     }
  
-         int percentage = this.getGameRules().get(GameRules.PLAYERS_SLEEPING_PERCENTAGE);
--        if (this.sleepStatus.areEnoughSleeping(percentage) && this.sleepStatus.areEnoughDeepSleeping(percentage, this.players)) {
-+        if (this.purpurConfig.playersSkipNight && this.sleepStatus.areEnoughSleeping(percentage) && this.sleepStatus.areEnoughDeepSleeping(percentage, this.players)) { // Purpur - Config for skipping night
-             Optional<Holder<WorldClock>> defaultClock = this.dimensionType().defaultClock();
-+            org.bukkit.event.world.ClockTimeSkipEvent event = null; // Paper - per-world time
-             if (this.getGameRules().get(GameRules.ADVANCE_TIME) && defaultClock.isPresent()) {
--                this.server.clockManager().moveToTimeMarker(defaultClock.get(), ClockTimeMarkers.WAKE_UP_FROM_SLEEP);
-+                // Neo: Allow mods to control how the clock is adjusted after sleep
-+                var adjustment = net.neoforged.neoforge.event.EventHooks.onSleepFinished(this, new net.neoforged.neoforge.common.util.ClockAdjustment.Marker(ClockTimeMarkers.WAKE_UP_FROM_SLEEP));
-+                if (adjustment != null) {
-+                    adjustment.apply(this.clockManager(), defaultClock.get());
-+                }
-+                // Paper start - per-world time
-+                ServerClockManager.TimerMove timerMove = this.clockManager().resolveTimerMove(defaultClock.get(), ClockTimeMarkers.WAKE_UP_FROM_SLEEP);
-+                if (timerMove != null) {
-+                    event = org.bukkit.craftbukkit.event.CraftEventFactory.createTimeSkipEvent(
-+                        this,
-+                        defaultClock.get(),
-+                        org.bukkit.event.world.ClockTimeSkipEvent.SkipReason.NIGHT_SKIP,
-+                        timerMove.targetTime() - timerMove.currentTime()
-+                    );
-+
-+                    if (event.callEvent()) {
-+                        this.clockManager().setTotalTicks(defaultClock.get(), timerMove.currentTime() + event.getSkipAmount());
-+                    }
-+                }
-+                // Paper end - per-world time
-             }
- 
--            this.wakeUpAllPlayers();
-+            if (event == null || !event.isCancelled()) this.wakeUpAllPlayers(); // Paper - per-world time - only wake up players if time skip event is not cancelled
-             if (this.getGameRules().get(GameRules.ADVANCE_WEATHER) && this.isRaining()) {
-                 this.resetWeatherCycle();
-             }
-         }
- 
-+        this.tpsCalculator.doTick(); // DivineMC - Lag compensation
-+
-         this.updateSkyBrightness();
+-    public void tick(BooleanSupplier haveTime) {
++    public void tick(BooleanSupplier haveTime, final io.papermc.paper.threadedregions.TickRegions.TickRegionData region) { // Folia - regionised ticking
++        final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData = this.getCurrentWorldData(); // Folia - regionised ticking
+         ProfilerFiller profiler = Profiler.get();
+-        this.handlingTick = true;
++        regionizedWorldData.setHandlingTick(true); // Folia - regionised ticking
+         this.environmentAttributes().invalidateTickCache();
+         TickRateManager tickRateManager = this.tickRateManager();
+         boolean runs = tickRateManager.runsNormally();
          if (runs) {
-             this.tickTime();
-@@ -391,9 +_,9 @@
-         if (!this.isDebug() && runs) {
-             long tick = this.getGameTime();
-             profiler.push("blockTicks");
--            this.blockTicks.tick(tick, 65536, this::tickBlock);
-+            this.blockTicks.tick(tick, paperConfig().environment.maxBlockTicks, this::tickBlock); // Paper - configurable max block ticks
-             profiler.popPush("fluidTicks");
--            this.fluidTicks.tick(tick, 65536, this::tickFluid);
-+            this.fluidTicks.tick(tick, paperConfig().environment.maxFluidTicks, this::tickFluid); // Paper - configurable max fluid ticks
+             profiler.push("world border");
+-            this.getWorldBorder().tick();
++            //this.getWorldBorder().tick(); // Folia - regionised ticking
++            // Folia start - regionised ticking
++            // tick per-player world borders here so we can detect duplicates and avoid double ticking
++            it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<WorldBorder> worldBorders = new it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet<>();
++            for (ServerPlayer player : regionizedWorldData.getLocalPlayers()) {
++                if (player.getBukkitEntity().hasClientWorldBorder()) {
++                    worldBorders.add(((org.bukkit.craftbukkit.CraftWorldBorder)player.getBukkitEntity().getWorldBorder()).getHandle());
++                }
++            }
++            for (WorldBorder worldBorder : worldBorders) {
++                worldBorder.tick();
++            }
++            // Folia end - regionised ticking
+             profiler.popPush("weather");
+-            this.advanceWeatherCycle();
++            //this.advanceWeatherCycle(); // Folia - regionised ticking
              profiler.pop();
          }
  
-@@ -411,7 +_,7 @@
+-        int percentage = this.getGameRules().get(GameRules.PLAYERS_SLEEPING_PERCENTAGE);
+-        if (this.sleepStatus.areEnoughSleeping(percentage) && this.sleepStatus.areEnoughDeepSleeping(percentage, this.players)) {
+-            Optional<Holder<WorldClock>> defaultClock = this.dimensionType().defaultClock();
+-            if (this.getGameRules().get(GameRules.ADVANCE_TIME) && defaultClock.isPresent()) {
+-                this.server.clockManager().moveToTimeMarker(defaultClock.get(), ClockTimeMarkers.WAKE_UP_FROM_SLEEP);
+-            }
+-
+-            this.wakeUpAllPlayers();
+-            if (this.getGameRules().get(GameRules.ADVANCE_WEATHER) && this.isRaining()) {
+-                this.resetWeatherCycle();
+-            }
+-        }
+-
+-        this.updateSkyBrightness();
++        // Folia - move into tickSleep()
++
++        //this.updateSkyBrightness(); // Folia - move to global tick
+         if (runs) {
+             this.tickTime();
+         }
  
-         this.handlingTick = false;
+         profiler.push("tickPending");
+         if (!this.isDebug() && runs) {
+-            long tick = this.getGameTime();
++            long tick = this.getRedstoneGameTime(); // Folia - region threading
+             profiler.push("blockTicks");
+-            this.blockTicks.tick(tick, 65536, this::tickBlock);
++            regionizedWorldData.getBlockLevelTicks().tick(tick, paperConfig().environment.maxBlockTicks, this::tickBlock); // Paper - configurable max block ticks // Folia - region threading
+             profiler.popPush("fluidTicks");
+-            this.fluidTicks.tick(tick, 65536, this::tickFluid);
++            regionizedWorldData.getFluidLevelTicks().tick(tick, paperConfig().environment.maxFluidTicks, this::tickFluid); // Paper - configurable max fluid ticks // Folia - region threading
+             profiler.pop();
+         }
+ 
+@@ -409,9 +_,9 @@
+             this.runBlockEvents();
+         }
+ 
+-        this.handlingTick = false;
++        regionizedWorldData.setHandlingTick(false); // Folia - regionised ticking
          profiler.pop();
 -        boolean isActive = this.chunkSource.hasActiveTickets();
-+        boolean isActive = !this.paperConfig().unsupportedSettings.disableWorldTickingWhenEmpty || this.chunkSource.hasActiveTickets() || net.neoforged.neoforge.common.world.chunk.ForcedChunkManager.hasForcedChunks(this); // CraftBukkit - this prevents entity cleanup, other issues on servers with no players // Paper - restore this
++        boolean isActive = true || !this.paperConfig().unsupportedSettings.disableWorldTickingWhenEmpty || this.chunkSource.hasActiveTickets() || net.neoforged.neoforge.common.world.chunk.ForcedChunkManager.hasForcedChunks(this); // CraftBukkit - this prevents entity cleanup, other issues on servers with no players // Paper - restore this
          if (isActive) {
              this.resetEmptyTime();
          }
-@@ -428,6 +_,7 @@
+@@ -423,21 +_,31 @@
+         if (this.emptyTime < 300) {
+             profiler.push("entities");
+             if (this.dragonFight != null && runs) {
++                if (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this, this.dragonFight.origin)) { // Folia - region threading
+                 profiler.push("dragonFight");
+                 this.dragonFight.tick();
                  profiler.pop();
++                } else { // Folia start - region threading
++                    // try to load dragon fight
++                    ChunkPos fightCenter = ChunkPos.containing(this.dragonFight.origin);
++                    this.moonrise$getChunkTaskScheduler().chunkHolderManager.addTicketAtLevel(
++                            TicketType.UNKNOWN, fightCenter, ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.MAX_TICKET_LEVEL,
++                            null
++                    );
++                } // Folia end - region threading
              }
  
+-            this.entityTickList
+-                .forEach(
 +            io.papermc.paper.entity.activation.ActivationRange.activateEntities(this); // Paper - EAR
-             this.entityTickList
-                 .forEach(
++            regionizedWorldData // Folia - regionised ticking
++                .forEachTickingEntity( // Folia - regionised ticking
                      entity -> {
-@@ -436,8 +_,7 @@
+                         if (!entity.isRemoved()) {
+                             if (!tickRateManager.isEntityFrozen(entity)) {
                                  profiler.push("checkDespawn");
                                  entity.checkDespawn();
                                  profiler.pop();
 -                                if (entity instanceof ServerPlayer
 -                                    || this.chunkSource.chunkMap.getDistanceManager().inEntityTickingRange(entity.chunkPosition().pack())) {
++                                if (entity.isRemoved()) return; // Folia - region threading - if we despawned, DON'T TICK IT!
 +                                if (true) { // Paper - rewrite chunk system
                                      Entity vehicle = entity.getVehicle();
                                      if (vehicle != null) {
                                          if (!vehicle.isRemoved() && vehicle.hasPassenger(entity)) {
-@@ -448,20 +_,25 @@
+@@ -448,45 +_,91 @@
                                      }
  
                                      profiler.push("tick");
@@ -806,7 +877,7 @@
 +                this.tickBlockEntities();
 +                profiler.pop();
 +            } // Paper - option to disable ticking
-+            this.spigotConfig.currentPrimedTnt = 0; // Spigot
++            regionizedWorldData.currentPrimedTnt = 0; // Spigot // Folia - regionised ticking
          }
  
          profiler.push("entityManagement");
@@ -815,7 +886,57 @@
          profiler.pop();
          profiler.push("debugSynchronizers");
          if (this.debugSynchronizers.hasAnySubscriberFor(DebugSubscriptions.NEIGHBOR_UPDATES)) {
-@@ -478,7 +_,10 @@
+-            this.neighborUpdater
++            regionizedWorldData.neighborUpdater // Folia - region threading
+                 .setDebugListener(blockPos -> this.debugSynchronizers.broadcastEventToTracking(blockPos, DebugSubscriptions.NEIGHBOR_UPDATES, blockPos));
+         } else {
+-            this.neighborUpdater.setDebugListener(null);
++            regionizedWorldData.neighborUpdater.setDebugListener(null); // Folia - region threading
+         }
+ 
+         this.debugSynchronizers.tick(this.server.debugSubscribers());
+         profiler.pop();
+-        this.chunkSource.randomState().garbageCollect();
+-    }
++        //this.chunkSource.randomState().garbageCollect(); // Folia - region threading - moved to global tick
++    }
++
++    // Folia start - region threading
++    public void tickSleep() {
++        int percentage = this.getGameRules().get(GameRules.PLAYERS_SLEEPING_PERCENTAGE);
++        if (this.purpurConfig.playersSkipNight && this.sleepStatus.areEnoughSleeping(percentage) && this.sleepStatus.areEnoughDeepSleeping(percentage, this.players)) { // Purpur - Config for skipping night
++            Optional<Holder<WorldClock>> defaultClock = this.dimensionType().defaultClock();
++            org.bukkit.event.world.ClockTimeSkipEvent event = null; // Paper - per-world time
++            if (this.getGameRules().get(GameRules.ADVANCE_TIME) && defaultClock.isPresent()) {
++                // Neo: Allow mods to control how the clock is adjusted after sleep
++                var adjustment = net.neoforged.neoforge.event.EventHooks.onSleepFinished(this, new net.neoforged.neoforge.common.util.ClockAdjustment.Marker(ClockTimeMarkers.WAKE_UP_FROM_SLEEP));
++                if (adjustment != null) {
++                    adjustment.apply(this.clockManager(), defaultClock.get());
++                }
++                // Paper start - per-world time
++                ServerClockManager.TimerMove timerMove = this.clockManager().resolveTimerMove(defaultClock.get(), ClockTimeMarkers.WAKE_UP_FROM_SLEEP);
++                if (timerMove != null) {
++                    event = org.bukkit.craftbukkit.event.CraftEventFactory.createTimeSkipEvent(
++                        this,
++                        defaultClock.get(),
++                        org.bukkit.event.world.ClockTimeSkipEvent.SkipReason.NIGHT_SKIP,
++                        timerMove.targetTime() - timerMove.currentTime()
++                    );
++
++                    if (event.callEvent()) {
++                        this.clockManager().setTotalTicks(defaultClock.get(), timerMove.currentTime() + event.getSkipAmount());
++                    }
++                }
++                // Paper end - per-world time
++            }
++
++            if (event == null || !event.isCancelled()) this.wakeUpAllPlayers(); // Paper - per-world time - only wake up players if time skip event is not cancelled
++            if (this.getGameRules().get(GameRules.ADVANCE_WEATHER) && this.isRaining()) {
++                this.resetWeatherCycle();
++            }
++        }
++    }
++    // Folia end - region threading
  
      @Override
      public boolean shouldTickBlocksAt(long chunkPos) {
@@ -827,26 +948,45 @@
      }
  
      protected void tickTime() {
-@@ -486,7 +_,7 @@
-             long time = this.levelData.getGameTime() + 1L;
-             this.serverLevelData.setGameTime(time);
+         if (this.tickTime) {
+-            long time = this.levelData.getGameTime() + 1L;
+-            this.serverLevelData.setGameTime(time);
++            io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData = this.getCurrentWorldData(); // Folia - region threading
++            long time = regionizedWorldData.getRedstoneGameTime() + 1L; // Folia - region threading
++            regionizedWorldData.setRedstoneGameTime(time); // Folia - region threading
              Profiler.get().push("scheduledFunctions");
 -            this.server.getScheduledEvents().tick(this.server, time);
-+            this.scheduledEvents.tick(this.server, time); // Paper - per-level scheduledEvents
++            //this.scheduledEvents.tick(this.server, time); // Paper - per-level scheduledEvents // Folia - region threading - TODO any way to bring this in?
              Profiler.get().pop();
          }
      }
-@@ -502,46 +_,77 @@
-         this.players.stream().filter(LivingEntity::isSleeping).collect(Collectors.toList()).forEach(player -> player.stopSleepInBed(false, false));
-     }
+@@ -499,49 +_,91 @@
  
+     private void wakeUpAllPlayers() {
+         this.sleepStatus.removeAllSleepers();
+-        this.players.stream().filter(LivingEntity::isSleeping).collect(Collectors.toList()).forEach(player -> player.stopSleepInBed(false, false));
+-    }
++        // Folia start - region threading
++        this.players.stream().filter(LivingEntity::isSleeping).collect(Collectors.toList()).forEach((ServerPlayer entityplayer) -> {
++                    // Folia start - region threading
++                    entityplayer.getBukkitEntity().taskScheduler.schedule((ServerPlayer player) -> {
++                        if (player.level() != ServerLevel.this || !player.isSleeping()) {
++                            return;
++                        }
++                        player.stopSleepInBed(false, false);
++                    }, null, 1L);
++                }
++        );
++        // Folia end - region threading
++    }
++
 +    // Paper start - optimise random ticking
-+    private final ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom simpleRandom = new ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom(net.minecraft.world.level.levelgen.RandomSupport.generateUniqueSeed());
++    private final io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource simpleRandom = io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource.INSTANCE; // Folia - region threading
 +
 +    private void optimiseRandomTick(final LevelChunk chunk, final int tickSpeed) {
 +        final LevelChunkSection[] sections = chunk.getSections();
 +        final int minSection = ca.spottedleaf.moonrise.common.util.WorldUtil.getMinSection(this);
-+        final ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom simpleRandom = this.simpleRandom;
++        final io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource simpleRandom = this.simpleRandom; // Folia - region threading
 +        final boolean doubleTickFluids = !ca.spottedleaf.moonrise.common.PlatformHooks.get().configFixMC224294();
 +
 +        final ChunkPos cpos = chunk.getPos();
@@ -891,9 +1031,9 @@
 +        return;
 +    }
 +    // Paper end - optimise random ticking
-+
+ 
      public void tickChunk(LevelChunk chunk, int tickSpeed) {
-+        final ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom simpleRandom = this.simpleRandom; // Paper - optimise random ticking
++        final io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource simpleRandom = this.simpleRandom; // Paper - optimise random ticking // Folia - region threading
          ChunkPos chunkPos = chunk.getPos();
          int minX = chunkPos.getMinBlockX();
          int minZ = chunkPos.getMinBlockZ();
@@ -1082,6 +1222,15 @@
          if (center.getY() == this.getMinY() - 1) {
              center = center.above(2);
          }
+@@ -649,7 +_,7 @@
+     }
+ 
+     public boolean isHandlingTick() {
+-        return this.handlingTick;
++        return this.getCurrentWorldData().isHandlingTick(); // Folia - regionised ticking
+     }
+ 
+     public boolean canSleepThroughNights() {
 @@ -662,8 +_,26 @@
                  int percentage = this.getGameRules().get(GameRules.PLAYERS_SLEEPING_PERCENTAGE);
                  Component message;
@@ -1109,6 +1258,30 @@
                      message = Component.translatable("sleep.players_sleeping", this.sleepStatus.amountSleeping(), this.sleepStatus.sleepersNeeded(percentage));
                  }
  
+@@ -675,6 +_,14 @@
+     }
+ 
+     public void updateSleepingPlayerList() {
++        // Folia start - region threading
++        if (!io.papermc.paper.threadedregions.RegionizedServer.isGlobalTickThread()) {
++            io.papermc.paper.threadedregions.RegionizedServer.getInstance().addTask(() -> {
++                ServerLevel.this.updateSleepingPlayerList();
++            });
++            return;
++        }
++        // Folia end - region threading
+         if (!this.players.isEmpty() && this.sleepStatus.update(this.players)) {
+             this.announceSleepStatus();
+         }
+@@ -715,7 +_,7 @@
+         }
+     }
+ 
+-    private void advanceWeatherCycle() {
++    public void advanceWeatherCycle() { // Folia - region threading - public
+         boolean wasRaining = this.isRaining();
+         if (this.canHaveWeather()) {
+             WeatherData weatherData = this.getWeatherData();
 @@ -756,8 +_,8 @@
                  weatherData.setThunderTime(thunderTime);
                  weatherData.setRainTime(rainTime);
@@ -1120,7 +1293,7 @@
              }
  
              this.oThunderLevel = this.thunderLevel;
-@@ -778,37 +_,49 @@
+@@ -778,37 +_,50 @@
              this.rainLevel = Mth.clamp(this.rainLevel, 0.0F, 1.0F);
          }
  
@@ -1134,7 +1307,7 @@
 -            this.server
 -                .getPlayerList()
 -                .broadcastAll(new ClientboundGameEventPacket(ClientboundGameEventPacket.THUNDER_LEVEL_CHANGE, this.thunderLevel), this.dimension());
-+        for (ServerPlayer player : this.players) {
++        for (ServerPlayer player : players) { // Folia - region threading
 +            if (player.level() == this) {
 +                player.tickWeather();
 +            }
@@ -1151,13 +1324,14 @@
 -            this.server.getPlayerList().broadcastAll(new ClientboundGameEventPacket(ClientboundGameEventPacket.THUNDER_LEVEL_CHANGE, this.thunderLevel));
 -        }
 +            // Only send weather packets to those affected
-+            for (ServerPlayer player : this.players) {
++            for (ServerPlayer player : players) { // Folia - region threading
 +                if (player.level() == this) {
 +                    player.setPlayerWeather((!wasRaining ? org.bukkit.WeatherType.DOWNFALL : org.bukkit.WeatherType.CLEAR), false);
 +                }
 +            }
 +        }
-+        for (ServerPlayer player : this.players) {
++        ServerPlayer[] players = this.players.toArray(new ServerPlayer[0]); // Folia - region threading
++        for (ServerPlayer player : players) { // Folia - region threading
 +            if (player.level() == this) {
 +                player.updateWeather(this.oRainLevel, this.rainLevel, this.oThunderLevel, this.thunderLevel);
 +            }
@@ -1205,7 +1379,7 @@
      }
  
      private void tickBlock(BlockPos pos, Block type) {
-@@ -828,22 +_,60 @@
+@@ -828,34 +_,93 @@
          if (state.is(type)) {
              state.tick(this, pos, this.random);
          }
@@ -1219,13 +1393,10 @@
 +
 +    // Paper start - log detailed entity tick information
 +    // TODO replace with varhandle
-+    static final java.util.concurrent.atomic.AtomicReference<Entity> currentlyTickingEntity = new java.util.concurrent.atomic.AtomicReference<>();
++    // Folia - region threading
 +
 +    public static List<Entity> getCurrentlyTickingEntities() {
-+        Entity ticking = currentlyTickingEntity.get();
-+        List<Entity> ret = java.util.Arrays.asList(ticking == null ? new Entity[0] : new Entity[] { ticking });
-+
-+        return ret;
++        throw new UnsupportedOperationException(); // Folia - region threading
 +    }
 +    // Paper end - log detailed entity tick information
  
@@ -1239,9 +1410,7 @@
 +        // Paper start - log detailed entity tick information
 +        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread("Cannot tick an entity off-main");
 +        try {
-+            if (currentlyTickingEntity.get() == null) {
-+                currentlyTickingEntity.lazySet(entity);
-+            }
++            // Folia - region threading
 +            // Paper end - log detailed entity tick information
 +            ProfilerFiller profiler = Profiler.get();
 +            profiler.push(entity.typeHolder()::getRegisteredName);
@@ -1252,7 +1421,16 @@
 +                entity.commonTick();
 +                if (isActive) { // Paper - EAR 2
 +                    entity.tick();
-+                    entity.postTick(); // CraftBukkit
++        // Folia start - region threading
++        if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(entity)) {
++            // removed from region while ticking
++            return;
++        }
++        if (entity.handlePortal()) {
++            // portalled
++            return;
++        }
++        // Folia end - region threading
 +                } else {entity.inactiveTick();} // Paper - EAR 2
 +                net.neoforged.neoforge.event.EventHooks.fireEntityTickPost(entity);
 +            }
@@ -1264,9 +1442,7 @@
 +                this.tickPassenger(entity, passenger, isActive); // Paper - EAR 2
 +            }// Paper start - log detailed entity tick information
 +        } finally {
-+            if (currentlyTickingEntity.get() == entity) {
-+                currentlyTickingEntity.lazySet(null);
-+            }
++            // Folia - region threading
          }
 +        // Paper end - log detailed entity tick information
      }
@@ -1275,8 +1451,9 @@
 +    private void tickPassenger(Entity vehicle, Entity entity, final boolean isActive) { // Paper - EAR 2
          if (entity.isRemoved() || entity.getVehicle() != vehicle) {
              entity.stopRiding();
-         } else if (entity instanceof Player || this.entityTickList.contains(entity)) {
-@@ -851,11 +_,21 @@
+-        } else if (entity instanceof Player || this.entityTickList.contains(entity)) {
++        } else if (entity instanceof Player || this.getCurrentWorldData().hasEntityTickingEntity(entity)) { // Folia - region threading
+             ProfilerFiller profiler = Profiler.get();
              profiler.push(entity.typeHolder()::getRegisteredName);
              profiler.incrementCounter("tickPassenger");
              entity.commonTick();
@@ -1284,7 +1461,16 @@
 +            // Paper start - EAR 2
 +            if (isActive) {
 +                entity.rideTick();
-+                entity.postTick(); // CraftBukkit
++            // Folia start - region threading
++            if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(entity)) {
++                // removed from region while ticking
++                return;
++            }
++            if (entity.handlePortal()) {
++                // portalled
++                return;
++            }
++            // Folia end - region threading
 +            } else {
 +                entity.setDeltaMovement(Vec3.ZERO);
 +                entity.inactiveTick();
@@ -1327,7 +1513,7 @@
              if (progressListener != null) {
                  progressListener.progressStartNoAbort(Component.translatable("menu.savingLevel"));
              }
-@@ -891,13 +_,18 @@
+@@ -891,16 +_,21 @@
                  progressListener.progressStage(Component.translatable("menu.savingChunks"));
              }
  
@@ -1350,8 +1536,30 @@
 +        // Paper end - add close param
      }
  
-     private void saveLevelData(boolean sync) {
-@@ -960,20 +_,48 @@
+-    private void saveLevelData(boolean sync) {
++    public void saveLevelData(final boolean sync) { // Folia - public
+         SavedDataStorage savedDataStorage = this.getChunkSource().getDataStorage();
+         if (sync) {
+             savedDataStorage.saveAndJoin();
+@@ -955,25 +_,66 @@
+         return result;
+     }
+ 
++    // Folia start - region threading
++    @Nullable
++    public ServerPlayer getRandomLocalPlayer() {
++        List<ServerPlayer> list = this.getLocalPlayers();
++        list = new java.util.ArrayList<>(list);
++        list.removeIf((ServerPlayer player) -> {
++            return !player.isAlive();
++        });
++
++        return list.isEmpty() ? null : (ServerPlayer) list.get(this.random.nextInt(list.size()));
++    }
++    // Folia end - region threading
++
+     public @Nullable ServerPlayer getRandomPlayer() {
+         List<ServerPlayer> players = this.getPlayers(LivingEntity::isAlive);
          return players.isEmpty() ? null : players.get(this.random.nextInt(players.size()));
      }
  
@@ -1452,8 +1660,8 @@
 +            }
 +            if (entity instanceof net.minecraft.world.entity.item.ItemEntity item && item.getItem().isEmpty()) return false; // Paper - Prevent empty items from being added
 +            // Paper start - capture all item additions to the world
-+            if (captureDrops != null && entity instanceof net.minecraft.world.entity.item.ItemEntity item) {
-+                captureDrops.add(item);
++            if (this.getCurrentWorldData().captureDrops != null && entity instanceof net.minecraft.world.entity.item.ItemEntity item) { // Folia - region threading
++                this.getCurrentWorldData().captureDrops.add(item); // Folia - region threading
 +                return true;
 +            }
 +            // Paper end - capture all item additions to the world
@@ -1606,7 +1814,7 @@
          this.server
              .getPlayerList()
              .broadcast(
-@@ -1117,6 +_,12 @@
+@@ -1117,69 +_,103 @@
  
      @Override
      public void gameEvent(Holder<GameEvent> gameEvent, Vec3 position, GameEvent.Context context) {
@@ -1619,10 +1827,18 @@
          this.gameEventDispatcher.post(gameEvent, position, context);
      }
  
-@@ -1129,17 +_,28 @@
+     @Override
+     public void sendBlockUpdated(BlockPos pos, BlockState old, BlockState current, @Block.UpdateFlags int updateFlags) {
+-        if (this.isUpdatingNavigations) {
++        final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData = this.getCurrentWorldData(); // Folia - region threading
++        if (false && this.isUpdatingNavigations) { // Folia - region threading
+             String message = "recursive call to sendBlockUpdated";
+             Util.logAndPauseIfInIde("recursive call to sendBlockUpdated", new IllegalStateException("recursive call to sendBlockUpdated"));
+         }
  
          this.getChunkSource().blockChanged(pos);
-         this.pathTypesByPosCache.invalidate(pos);
+-        this.pathTypesByPosCache.invalidate(pos);
++        regionizedWorldData.pathTypesByPosCache.invalidate(pos); // Folia - region threading
 +        if (this.paperConfig().misc.updatePathfindingOnBlockUpdate) { // Paper - option to disable pathfinding updates
          VoxelShape oldShape = old.getCollisionShape(this, pos);
          VoxelShape newShape = current.getCollisionShape(this, pos);
@@ -1634,7 +1850,8 @@
 -                if (pathNavigation.shouldRecomputePath(pos)) {
 -                    navigationsToUpdate.add(pathNavigation);
 +            try { // Paper - catch CME see below why
-+                for (Mob navigatingMob : this.navigatingMobs) {
++                for (java.util.Iterator<Mob> iterator = regionizedWorldData.getNavigatingMobs(); iterator.hasNext();) { // Folia - region threading
++                Mob navigatingMob = iterator.next(); // Folia - region threading
 +                    PathNavigation pathNavigation = navigatingMob.getNavigation();
 +                    if (pathNavigation.shouldRecomputePath(pos)) {
 +                        navigationsToUpdate.add(pathNavigation);
@@ -1651,9 +1868,15 @@
 +            // Paper end - catch CME see below why
  
              try {
-                 this.isUpdatingNavigations = true;
-@@ -1151,20 +_,35 @@
-                 this.isUpdatingNavigations = false;
+-                this.isUpdatingNavigations = true;
++                //this.isUpdatingNavigations = true; // Folia - region threading
+ 
+                 for (PathNavigation navigation : navigationsToUpdate) {
+                     navigation.recomputePath();
+                 }
+             } finally {
+-                this.isUpdatingNavigations = false;
++                //this.isUpdatingNavigations = false; // Folia - region threading
              }
          }
 +        } // Paper - option to disable pathfinding updates
@@ -1662,33 +1885,44 @@
      @Override
      public void updateNeighborsAt(BlockPos pos, Block sourceBlock) {
 +        // CraftBukkit start
-+        if (this.populating) {
++        if (this.getCurrentWorldData().populating) { // Folia - region threading
 +            return;
 +        }
 +        // CraftBukkit end
-+        if (captureBlockStates) { return; } // Paper - Cancel all physics during placement
++        if (this.getCurrentWorldData().captureBlockStates) { return; } // Paper - Cancel all physics during placement // Folia - region threading
          this.updateNeighborsAt(pos, sourceBlock, ExperimentalRedstoneUtils.initialOrientation(this, null, null));
      }
  
      @Override
      public void updateNeighborsAt(BlockPos pos, Block sourceBlock, @Nullable Orientation orientation) {
-+        if (captureBlockStates) { return; } // Paper - Cancel all physics during placement
+-        this.neighborUpdater.updateNeighborsAtExceptFromFacing(pos, sourceBlock, null, orientation);
++        if (this.getCurrentWorldData().captureBlockStates) { return; } // Paper - Cancel all physics during placement // Folia - region threading
 +        if (net.neoforged.neoforge.event.EventHooks.onNeighborNotify(this, pos, this.getBlockState(pos), java.util.EnumSet.allOf(Direction.class), false).isCanceled()) {
 +            return;
 +        }
-         this.neighborUpdater.updateNeighborsAtExceptFromFacing(pos, sourceBlock, null, orientation);
++        this.getCurrentWorldData().neighborUpdater.updateNeighborsAtExceptFromFacing(pos, sourceBlock, null, orientation); // Folia - region threading
      }
  
      @Override
      public void updateNeighborsAtExceptFromFacing(BlockPos pos, Block blockObject, Direction skipDirection, @Nullable Orientation orientation) {
+-        this.neighborUpdater.updateNeighborsAtExceptFromFacing(pos, blockObject, skipDirection, orientation);
 +        java.util.EnumSet<Direction> directions = java.util.EnumSet.allOf(Direction.class);
 +        directions.remove(skipDirection);
 +        if (net.neoforged.neoforge.event.EventHooks.onNeighborNotify(this, pos, this.getBlockState(pos), directions, false).isCanceled())
 +            return;
-         this.neighborUpdater.updateNeighborsAtExceptFromFacing(pos, blockObject, skipDirection, orientation);
++        this.getCurrentWorldData().neighborUpdater.updateNeighborsAtExceptFromFacing(pos, blockObject, skipDirection, orientation); // Folia - region threading
      }
  
-@@ -1179,7 +_,7 @@
+     @Override
+     public void neighborChanged(BlockPos pos, Block changedBlock, @Nullable Orientation orientation) {
+-        this.neighborUpdater.neighborChanged(pos, changedBlock, orientation);
++        this.getCurrentWorldData().neighborUpdater.neighborChanged(pos, changedBlock, orientation); // Folia - region threading
+     }
+ 
+     @Override
+     public void neighborChanged(BlockState state, BlockPos pos, Block changedBlock, @Nullable Orientation orientation, boolean movedByPiston) {
+-        this.neighborUpdater.neighborChanged(state, pos, changedBlock, orientation, movedByPiston);
++        this.getCurrentWorldData().neighborUpdater.neighborChanged(state, pos, changedBlock, orientation, movedByPiston); // Folia - region threading
      }
  
      @Override
@@ -1697,7 +1931,7 @@
          this.getChunkSource().sendToTrackingPlayersAndSelf(entity, new ClientboundEntityEventPacket(entity, event));
      }
  
-@@ -1208,18 +_,65 @@
+@@ -1208,21 +_,68 @@
          WeightedList<ExplosionParticleInfo> blockParticles,
          Holder<SoundEvent> explosionSound
      ) {
@@ -1763,7 +1997,11 @@
 +        // CraftBukkit end
          ParticleOptions explosionParticle = explosion.isSmall() ? smallExplosionParticles : largeExplosionParticles;
  
-         for (ServerPlayer player : this.players) {
+-        for (ServerPlayer player : this.players) {
++        for (ServerPlayer player : this.getLocalPlayers()) { // Folia - region thraeding
+             if (player.distanceToSqr(center) < 4096.0) {
+                 Optional<Vec3> playerKnockback = Optional.ofNullable(explosion.getHitPlayers().get(player));
+                 player.connection
 @@ -1233,6 +_,7 @@
                      );
              }
@@ -1772,6 +2010,56 @@
      }
  
      private Explosion.BlockInteraction getDestroyType(GameRule<Boolean> gameRule) {
+@@ -1241,14 +_,17 @@
+ 
+     @Override
+     public void blockEvent(BlockPos pos, Block block, int b0, int b1) {
+-        this.blockEvents.add(new BlockEventData(pos, block, b0, b1));
++        this.getCurrentWorldData().pushBlockEvent(new BlockEventData(pos, block, b0, b1)); // Folia - regionised ticking
+     }
+ 
+     private void runBlockEvents() {
+-        this.blockEventsToReschedule.clear();
++        List<BlockEventData> blockEventsToReschedule = new ArrayList<>(64); // Folia - regionised ticking
+ 
+-        while (!this.blockEvents.isEmpty()) {
+-            BlockEventData eventData = this.blockEvents.removeFirst();
++        // Folia start - regionised ticking
++        io.papermc.paper.threadedregions.RegionizedWorldData worldRegionData = this.getCurrentWorldData();
++        BlockEventData eventData;
++        while ((eventData = worldRegionData.removeFirstBlockEvent()) != null) {
++            // Folia end - regionised ticking
+             if (this.shouldTickBlocksAt(eventData.pos())) {
+                 if (this.doBlockEvent(eventData)) {
+                     this.server
+@@ -1264,11 +_,11 @@
+                         );
+                 }
+             } else {
+-                this.blockEventsToReschedule.add(eventData);
++                blockEventsToReschedule.add(eventData); // Folia - regionised ticking
+             }
+         }
+ 
+-        this.blockEvents.addAll(this.blockEventsToReschedule);
++        worldRegionData.pushBlockEvents(blockEventsToReschedule); // Folia - regionised ticking
+     }
+ 
+     private boolean doBlockEvent(BlockEventData eventData) {
+@@ -1277,11 +_,11 @@
+     }
+ 
+     public LevelTicks<Block> getBlockTicks() {
+-        return this.blockTicks;
++        return this.getCurrentWorldData().getBlockLevelTicks(); // Folia - region ticking
+     }
+ 
+     public LevelTicks<Fluid> getFluidTicks() {
+-        return this.fluidTicks;
++        return this.getCurrentWorldData().getFluidLevelTicks(); // Folia - region ticking
+     }
+ 
+     @Override
 @@ -1300,7 +_,24 @@
      public <T extends ParticleOptions> int sendParticles(
          T particle, double x, double y, double z, int count, double xDist, double yDist, double zDist, double speed
@@ -1966,7 +2254,7 @@
 +            final double zSpeed,
 +            final ClientboundLevelParticlesPacket.RandomizationType randomizationType
 +    ) {
-+        return this.sendParticlesSource(this.players, sender, particle, overrideLimiter, alwaysShow, x, y, z, count, xDist, yDist, zDist, xSpeed, ySpeed, zSpeed, randomizationType);
++        return this.sendParticlesSource(this.getLocalPlayers(), sender, particle, overrideLimiter, alwaysShow, x, y, z, count, xDist, yDist, zDist, xSpeed, ySpeed, zSpeed, randomizationType); // Folia - region threading
 +    }
 +
 +    public <T extends ParticleOptions> int sendParticlesSource(
@@ -2022,15 +2310,56 @@
              if (this.sendParticles(player, overrideLimiter, x, y, z, packet)) {
                  result++;
              }
-@@ -1505,7 +_,7 @@
+@@ -1501,12 +_,12 @@
+     @Deprecated
+     public @Nullable Entity getEntityOrPart(int id) {
+         Entity entity = this.getEntities().get(id);
+-        return entity != null ? entity : this.dragonParts.get(id);
++        return entity != null ? entity : this.dragonParts.get(id); // Folia - diff on change
      }
  
      @Override
 -    public Collection<EnderDragonPart> dragonParts() {
+-        return this.dragonParts.values();
 +    public Collection<net.neoforged.neoforge.entity.PartEntity<?>> dragonParts() {
-         return this.dragonParts.values();
++        return this.dragonParts.values(); // Folia - diff on change
      }
  
+     public @Nullable BlockPos findNearestMapStructure(TagKey<Structure> structureTag, BlockPos origin, int maxSearchRadius, boolean createReference) {
+@@ -1532,11 +_,30 @@
+             );
+     }
+ 
++    // Folia start - cache world border
++    private final Object worldBorderInitLock = new Object();
++    private volatile WorldBorder worldBorder;
++    // Folia end - cache world border
++
+     @Override
+     public WorldBorder getWorldBorder() {
+-        WorldBorder worldBorder = this.getDataStorage().computeIfAbsent(WorldBorder.TYPE);
+-        worldBorder.applyInitialSettings(this.levelData.getGameTime());
+-        return worldBorder;
++        // Folia start - cache world border
++        WorldBorder ret = this.worldBorder;
++        if (ret != null) {
++            return ret;
++        }
++        synchronized (this.worldBorderInitLock) {
++            ret = this.worldBorder;
++            if (ret != null) {
++                return ret;
++            }
++
++            ret = this.getDataStorage().computeIfAbsent(WorldBorder.TYPE);
++            ret.applyInitialSettings(this.levelData.getGameTime());
++            this.worldBorder = ret;
++        }
++        return ret;
++        // Folia end - cache world border
+     }
+ 
+     public RecipeManager recipeAccess() {
 @@ -1559,11 +_,11 @@
  
      @Override
@@ -2067,10 +2396,26 @@
      }
  
      @Override
-@@ -1609,6 +_,11 @@
+@@ -1587,7 +_,7 @@
+     public boolean setChunkForced(int chunkX, int chunkZ, boolean forced) {
+         boolean updated = this.chunkSource.updateChunkForced(new ChunkPos(chunkX, chunkZ), forced);
+         if (forced && updated) {
+-            this.getChunk(chunkX, chunkZ);
++            //this.getChunk(chunkX, chunkZ); // Folia - region threading - we must let the chunk load asynchronously
+         }
+ 
+         return updated;
+@@ -1604,11 +_,16 @@
+         Optional<Holder<PoiType>> newType = PoiTypes.forState(newState);
+         if (!Objects.equals(oldType, newType)) {
+             BlockPos immutable = pos.immutable();
+-            oldType.ifPresent(poiType -> this.getServer().execute(() -> {
++            oldType.ifPresent(poiType -> io.papermc.paper.threadedregions.RegionizedServer.getInstance().taskQueue.queueOrExecuteTickTask(this, immutable.getX() >> 4, immutable.getZ() >> 4, () -> { // Folia - region threading
+                 this.getPoiManager().remove(immutable);
                  this.debugSynchronizers.dropPoi(immutable);
              }));
-             newType.ifPresent(poiType -> this.getServer().execute(() -> {
+-            newType.ifPresent(poiType -> this.getServer().execute(() -> {
++            newType.ifPresent(poiType -> io.papermc.paper.threadedregions.RegionizedServer.getInstance().taskQueue.queueOrExecuteTickTask(this, immutable.getX() >> 4, immutable.getZ() >> 4, () -> { // Folia - region threading
 +                // Paper start - Remove stale POIs
 +                if (oldType.isEmpty() && this.getPoiManager().exists(immutable, _ -> true)) {
 +                    this.getPoiManager().remove(immutable);
@@ -2079,15 +2424,26 @@
                  PoiRecord record = this.getPoiManager().add(immutable, (Holder<PoiType>)poiType);
                  if (record != null) {
                      this.debugSynchronizers.registerPoi(record);
-@@ -1665,7 +_,7 @@
+@@ -1642,7 +_,7 @@
+     }
+ 
+     public @Nullable Raid getRaidAt(BlockPos pos) {
+-        return this.raids.getNearbyRaid(pos, 9216);
++        return this.raids.getNearbyRaid(this, pos, 9216); // Folia - make raids thread-safe - add ServerLevel param
+     }
+ 
+     public boolean isRaided(BlockPos pos) {
+@@ -1665,8 +_,8 @@
                  }
              }
  
 -            output.write(String.format(Locale.ROOT, "entities: %s\n", this.entityManager.gatherStats()));
+-            output.write(String.format(Locale.ROOT, "block_entity_tickers: %d\n", this.blockEntityTickers.size()));
 +            output.write(String.format(Locale.ROOT, "entities: %s\n", this.moonrise$getEntityLookup().getDebugInfo()));
-             output.write(String.format(Locale.ROOT, "block_entity_tickers: %d\n", this.blockEntityTickers.size()));
++            //output.write(String.format(Locale.ROOT, "block_entity_tickers: %d\n", this.blockEntityTickers.size())); // Folia - region threading
              output.write(String.format(Locale.ROOT, "block_ticks: %d\n", this.getBlockTicks().count()));
              output.write(String.format(Locale.ROOT, "fluid_ticks: %d\n", this.getFluidTicks().count()));
+             output.write("distance_manager: " + chunkMap.getDistanceManager().getDebugStatus() + "\n");
 @@ -1683,13 +_,13 @@
          Path chunks = rootDir.resolve("chunks.csv");
  
@@ -2104,6 +2460,24 @@
          }
  
          Path entities = rootDir.resolve("entities.csv");
+@@ -1736,7 +_,7 @@
+     private void dumpBlockEntityTickers(Writer output) throws IOException {
+         CsvOutput csvOutput = CsvOutput.builder().addColumn("x").addColumn("y").addColumn("z").addColumn("type").build(output);
+ 
+-        for (TickingBlockEntity ticker : this.blockEntityTickers) {
++        for (TickingBlockEntity ticker : (Iterable<? extends net.minecraft.world.level.block.entity.TickingBlockEntity>)null) { // Folia - region threading
+             BlockPos blockPos = ticker.getPos();
+             csvOutput.writeRow(blockPos.getX(), blockPos.getY(), blockPos.getZ(), ticker.getType());
+         }
+@@ -1744,7 +_,7 @@
+ 
+     @VisibleForTesting
+     public void clearBlockEvents(BoundingBox bb) {
+-        this.blockEvents.removeIf(e -> bb.isInside(e.pos()));
++        this.getCurrentWorldData().removeIfBlockEvents(blockEventData -> bb.isInside(blockEventData.pos())); // Folia - regionised ticking
+     }
+ 
+     public Iterable<Entity> getAllEntities() {
 @@ -1757,12 +_,13 @@
      }
  
@@ -2129,18 +2503,22 @@
      }
  
      @Override
-@@ -1784,8 +_,8 @@
+@@ -1784,10 +_,10 @@
              Locale.ROOT,
              "players: %s, entities: %s [%s], block_entities: %d [%s], block_ticks: %d, fluid_ticks: %d, chunk_source: %s",
              this.players.size(),
 -            this.entityManager.gatherStats(),
 -            getTypeCount(this.entityManager.getEntityGetter().getAll(), e -> e.typeHolder().getRegisteredName()),
+-            this.blockEntityTickers.size(),
+-            getTypeCount(this.blockEntityTickers, TickingBlockEntity::getType),
 +            this.moonrise$getEntityLookup().getDebugInfo(), // Paper - rewrite chunk system
 +            getTypeCount(this.moonrise$getEntityLookup().getAll(), e -> e.typeHolder().getRegisteredName()), // Paper - rewrite chunk system
-             this.blockEntityTickers.size(),
-             getTypeCount(this.blockEntityTickers, TickingBlockEntity::getType),
++            0, // Folia - region threading
++            "null", // Folia - region threading
              this.getBlockTicks().count(),
-@@ -1817,15 +_,26 @@
+             this.getFluidTicks().count(),
+             this.gatherChunkSourceStats()
+@@ -1817,33 +_,44 @@
  
      @Override
      public LevelEntityGetter<Entity> getEntities() {
@@ -2176,7 +2554,19 @@
      }
  
      public void startTickingChunk(LevelChunk levelChunk) {
-@@ -1842,8 +_,8 @@
+-        levelChunk.unpackTicks(this.getGameTime());
++        levelChunk.unpackTicks(this.getRedstoneGameTime()); // Folia - region threading
+     }
+ 
+     public void onStructureStartsAvailable(ChunkAccess chunk) {
+-        this.server.execute(() -> this.structureCheck.onStructureLoad(chunk.getPos(), chunk.getAllStarts()));
++        this.structureCheck.onStructureLoad(chunk.getPos(), chunk.getAllStarts()); // Folia - region threading
+     }
+ 
+     public PathTypeCache getPathTypeCache() {
+-        return this.pathTypesByPosCache;
++        return this.getCurrentWorldData().pathTypesByPosCache; // Folia - region threading
+     }
  
      public void waitForEntities(ChunkPos centerChunk, int radius) {
          List<ChunkPos> chunks = ChunkPos.rangeClosed(centerChunk, radius).toList();
@@ -2301,7 +2691,7 @@
 +    // Paper start - optimize redstone (Alternate Current)
 +    @Override
 +    public alternate.current.wire.WireHandler getWireHandler() {
-+        return wireHandler;
++        return this.getCurrentWorldData().wireHandler; // Folia - region threading
 +    }
 +    // Paper end - optimize redstone (Alternate Current)
 +
@@ -2319,16 +2709,23 @@
          }
  
          public void onDestroyed(Entity entity) {
-@@ -1978,15 +_,22 @@
+@@ -1974,19 +_,27 @@
+                 ServerLevel.this.getWaypointManager().untrackWaypoint(waypoint);
+             }
+ 
+-            ServerLevel.this.getScoreboard().entityRemoved(entity);
++            //ServerLevel.this.getScoreboard().entityRemoved(entity); // Folia - region threading
          }
  
          public void onTickingStart(Entity entity) {
+-            ServerLevel.this.entityTickList.add(entity);
 +            if (entity instanceof net.minecraft.world.entity.Marker && !paperConfig().entities.markers.tick) return; // Paper - Configurable marker ticking
-             ServerLevel.this.entityTickList.add(entity);
++            ServerLevel.this.getCurrentWorldData().addEntityTickingEntity(entity); // Folia - region threading
          }
  
          public void onTickingEnd(Entity entity) {
-             ServerLevel.this.entityTickList.remove(entity);
+-            ServerLevel.this.entityTickList.remove(entity);
++            ServerLevel.this.getCurrentWorldData().removeEntityTickingEntity(entity); // Folia - region threading
 +            // Paper start - Reset pearls when they stop being ticked
 +            if (ServerLevel.this.paperConfig().fixes.disableUnloadedChunkEnderpearlExploit && ServerLevel.this.paperConfig().misc.legacyEnderPearlBehavior && entity instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl pearl) {
 +                pearl.setOwner(null);
@@ -2339,11 +2736,12 @@
          public void onTrackingStart(Entity entity) {
 -            ServerLevel.this.getChunkSource().addEntity(entity);
 +            org.spigotmc.AsyncCatcher.catchOp("entity register"); // Spigot
++            ServerLevel.this.getCurrentWorldData().addLoadedEntity(entity); // Folia - region threading
 +            // ServerLevel.this.getChunkSource().addEntity(entity); // Paper - ignore and warn about illegal addEntity calls instead of crashing server; moved down below valid=true
              if (entity instanceof ServerPlayer player) {
                  ServerLevel.this.players.add(player);
                  if (player.isReceivingWaypoints()) {
-@@ -2001,7 +_,7 @@
+@@ -2001,26 +_,62 @@
              }
  
              if (entity instanceof Mob mob) {
@@ -2352,15 +2750,19 @@
                      String message = "onTrackingStart called during navigation iteration";
                      Util.logAndPauseIfInIde(
                          "onTrackingStart called during navigation iteration", new IllegalStateException("onTrackingStart called during navigation iteration")
-@@ -2011,16 +_,51 @@
-                 ServerLevel.this.navigatingMobs.add(mob);
+                     );
+                 }
+ 
+-                ServerLevel.this.navigatingMobs.add(mob);
++                ServerLevel.this.getCurrentWorldData().addNavigatingMob(mob); // Folia - region threading
              }
  
 -            if (entity instanceof EnderDragon dragon) {
 -                for (EnderDragonPart subEntity : dragon.getSubEntities()) {
+-                    ServerLevel.this.dragonParts.put(subEntity.getId(), subEntity);
 +            if (entity.isMultipartEntity()) {
 +                for(net.neoforged.neoforge.entity.PartEntity<?> subEntity : entity.getParts()) {
-                     ServerLevel.this.dragonParts.put(subEntity.getId(), subEntity);
++                    ServerLevel.this.dragonParts.put(subEntity.getId(), subEntity); // Folia - diff on change
                  }
              }
  
@@ -2383,6 +2785,7 @@
          public void onTrackingEnd(Entity entity) {
 +            org.spigotmc.AsyncCatcher.catchOp("entity unregister"); // Spigot
 +            // Spigot start
++            ServerLevel.this.getCurrentWorldData().removeLoadedEntity(entity); // Folia - region threading
 +            if (entity instanceof Player player) {
 +                // Paper start - Rework map holder tracking
 +                for (final MapItemSavedData map : new java.util.ArrayList<>(player.subscribedMaps)) {
@@ -2419,14 +2822,16 @@
                      );
                  }
  
-                 ServerLevel.this.navigatingMobs.remove(mob);
+-                ServerLevel.this.navigatingMobs.remove(mob);
++                ServerLevel.this.getCurrentWorldData().removeNavigatingMob(mob); // Folia - region threading
              }
  
 -            if (entity instanceof EnderDragon dragon) {
 -                for (EnderDragonPart subEntity : dragon.getSubEntities()) {
+-                    ServerLevel.this.dragonParts.remove(subEntity.getId());
 +            if (entity.isMultipartEntity()) {
 +                for(net.neoforged.neoforge.entity.PartEntity<?> subEntity : entity.getParts()) {
-                     ServerLevel.this.dragonParts.remove(subEntity.getId());
++                    ServerLevel.this.dragonParts.remove(subEntity.getId()); // Folia - diff on change
                  }
              }
  
@@ -2462,11 +2867,11 @@
 +    private long lagCompensationTick = currentLagCompensationTick();
 +
 +    public long getLagCompensationTick() {
-+        return this.lagCompensationTick;
++        return this.getCurrentWorldData().getLagCompensationTick(); // Folia - region threading
 +    }
 +
 +    public void updateLagCompensationTick() {
-+        this.lagCompensationTick = currentLagCompensationTick();
++        throw new UnsupportedOperationException(); // Folia - region threading
 +    }
 +
 +    private static long currentLagCompensationTick() {

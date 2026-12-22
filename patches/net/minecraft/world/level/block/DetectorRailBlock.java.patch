@@ -52,6 +52,17 @@
              if (shouldBePressed && !wasPressed) {
                  BlockState newState = state.setValue(POWERED, true);
                  level.setBlockAndUpdate(pos, newState);
+@@ -109,8 +_,8 @@
+         RailState rail = new RailState(level, pos, state);
+ 
+         for (BlockPos connectionPos : rail.getConnections()) {
+-            BlockState connectionState = level.getBlockState(connectionPos);
+-            level.neighborChanged(connectionState, connectionPos, connectionState.getBlock(), null, false);
++            BlockState connectionState = !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(level, connectionPos, 25) ? null : level.getBlockStateIfLoaded(connectionPos); // Folia - block updates in unloaded chunks
++            if (connectionState != null) level.neighborChanged(connectionState, connectionPos, connectionState.getBlock(), null, false); // Folia - block updates in unloaded chunks
+         }
+     }
+ 
 @@ -176,6 +_,6 @@
  
      @Override

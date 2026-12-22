@@ -1,0 +1,215 @@
+--- a/net/minecraft/server/commands/AttributeCommand.java
++++ b/net/minecraft/server/commands/AttributeCommand.java
+@@ -256,30 +_,62 @@
+         }
+     }
+ 
++    // Folia start - region threading
++    private static void sendMessage(CommandSourceStack src, CommandSyntaxException ex) {
++        src.sendFailure((Component)ex.getRawMessage());
++    }
++    // Folia end - region threading
++
+     private static int getAttributeValue(CommandSourceStack source, Entity target, Holder<Attribute> attribute, double scale) throws CommandSyntaxException {
+-        LivingEntity livingEntity = getEntityWithAttribute(target, attribute);
++        // Folia start - region threading
++        target.getBukkitEntity().taskScheduler.scheduleOrExecute((Entity newTarget) -> {
++            try {
++                // Folia end - region threading
++        LivingEntity livingEntity = getEntityWithAttribute(newTarget, attribute); // Folia - region threading
+         double result = livingEntity.getAttributeValue(attribute);
+         source.sendSuccess(
+-            () -> Component.translatable("commands.attribute.value.get.success", getAttributeDescription(attribute), target.getDisplayName(), result), false
++            () -> Component.translatable("commands.attribute.value.get.success", getAttributeDescription(attribute), newTarget.getDisplayName(), result), false // Folia - region threading
+         );
+-        return (int)(result * scale);
++        return; // Folia - region threading
++        // Folia start - region threading
++            } catch (CommandSyntaxException ex) {
++                sendMessage(source, ex);
++            }
++        });
++        return 0;
++        // Folia end - region threading
+     }
+ 
+     private static int getAttributeBase(CommandSourceStack source, Entity target, Holder<Attribute> attribute, double scale) throws CommandSyntaxException {
+-        LivingEntity livingEntity = getEntityWithAttribute(target, attribute);
++        // Folia start - region threading
++        target.getBukkitEntity().taskScheduler.scheduleOrExecute((Entity newTarget) -> {
++            try {
++                // Folia end - region threading
++        LivingEntity livingEntity = getEntityWithAttribute(newTarget, attribute); // Folia - region threading
+         double result = livingEntity.getAttributeBaseValue(attribute);
+         source.sendSuccess(
+-            () -> Component.translatable("commands.attribute.base_value.get.success", getAttributeDescription(attribute), target.getDisplayName(), result),
++            () -> Component.translatable("commands.attribute.base_value.get.success", getAttributeDescription(attribute), newTarget.getDisplayName(), result), // Folia - region threading
+             false
+         );
+-        return (int)(result * scale);
++        return; // Folia - region threading
++        // Folia start - region threading
++            } catch (CommandSyntaxException ex) {
++                sendMessage(source, ex);
++            }
++        });
++        return 0;
++        // Folia end - region threading
+     }
+ 
+     private static int getAttributeModifier(CommandSourceStack source, Entity target, Holder<Attribute> attribute, Identifier id, double scale) throws CommandSyntaxException {
+-        LivingEntity livingEntity = getEntityWithAttribute(target, attribute);
++        // Folia start - region threading
++        target.getBukkitEntity().taskScheduler.scheduleOrExecute((Entity newTarget) -> {
++            try {
++                // Folia end - region threading
++        LivingEntity livingEntity = getEntityWithAttribute(newTarget, attribute); // Folia - region threading
+         AttributeMap attributes = livingEntity.getAttributes();
+         if (!attributes.hasModifier(attribute, id)) {
+-            throw ERROR_NO_SUCH_MODIFIER.create(target.getDisplayName(), getAttributeDescription(attribute), id);
++            throw ERROR_NO_SUCH_MODIFIER.create(newTarget.getDisplayName(), getAttributeDescription(attribute), id); // Folia - region threading
+         }
+ 
+         double result = attributes.getModifierValue(attribute, id);
+@@ -288,12 +_,19 @@
+                 "commands.attribute.modifier.value.get.success",
+                 Component.translationArg(id),
+                 getAttributeDescription(attribute),
+-                target.getDisplayName(),
++                newTarget.getDisplayName(), // Folia - region threading
+                 result
+             ),
+             false
+         );
+-        return (int)(result * scale);
++        return; // Folia - region threading
++        // Folia start - region threading
++            } catch (CommandSyntaxException ex) {
++                sendMessage(source, ex);
++            }
++        });
++        return 0;
++        // Folia end - region threading
+     }
+ 
+     private static Stream<Identifier> getAttributeModifiers(Entity target, Holder<Attribute> attribute) throws CommandSyntaxException {
+@@ -302,60 +_,104 @@
+     }
+ 
+     private static int setAttributeBase(CommandSourceStack source, Entity target, Holder<Attribute> attribute, double value) throws CommandSyntaxException {
+-        getAttributeInstance(target, attribute).setBaseValue(value);
++        // Folia start - region threading
++        target.getBukkitEntity().taskScheduler.scheduleOrExecute((Entity newTarget) -> {
++            try {
++                // Folia end - region threading
++        getAttributeInstance(newTarget, attribute).setBaseValue(value); // Folia - region threading
+         source.sendSuccess(
+-            () -> Component.translatable("commands.attribute.base_value.set.success", getAttributeDescription(attribute), target.getDisplayName(), value),
++            () -> Component.translatable("commands.attribute.base_value.set.success", getAttributeDescription(attribute), newTarget.getDisplayName(), value), // Folia - region threading
+             false
+         );
+-        return 1;
++        return; // Folia - region threading
++        // Folia start - region threading
++            } catch (CommandSyntaxException ex) {
++                sendMessage(source, ex);
++            }
++        });
++        return 0;
++        // Folia end - region threading
+     }
+ 
+     private static int resetAttributeBase(CommandSourceStack source, Entity target, Holder<Attribute> attribute) throws CommandSyntaxException {
+-        LivingEntity livingTarget = getLivingEntity(target);
++        // Folia start - region threading
++        target.getBukkitEntity().taskScheduler.scheduleOrExecute((Entity newTarget) -> {
++            try {
++                // Folia end - region threading
++        LivingEntity livingTarget = getLivingEntity(newTarget); // Folia - region threading
+         if (!livingTarget.getAttributes().resetBaseValue(attribute)) {
+-            throw ERROR_NO_SUCH_ATTRIBUTE.create(target.getDisplayName(), getAttributeDescription(attribute));
++            throw ERROR_NO_SUCH_ATTRIBUTE.create(newTarget.getDisplayName(), getAttributeDescription(attribute)); // Folia - region threading
+         }
+ 
+         double value = livingTarget.getAttributeBaseValue(attribute);
+         source.sendSuccess(
+-            () -> Component.translatable("commands.attribute.base_value.reset.success", getAttributeDescription(attribute), target.getDisplayName(), value),
++            () -> Component.translatable("commands.attribute.base_value.reset.success", getAttributeDescription(attribute), newTarget.getDisplayName(), value), // Folia - region threading
+             false
+         );
+-        return 1;
++        return; // Folia - region threading
++        // Folia start - region threading
++            } catch (CommandSyntaxException ex) {
++                sendMessage(source, ex);
++            }
++        });
++        return 0;
++        // Folia end - region threading
+     }
+ 
+     private static int addModifier(
+         CommandSourceStack source, Entity target, Holder<Attribute> attribute, Identifier id, double value, AttributeModifier.Operation operation
+     ) throws CommandSyntaxException {
+-        AttributeInstance attributeInstance = getAttributeInstance(target, attribute);
++        // Folia start - region threading
++        target.getBukkitEntity().taskScheduler.scheduleOrExecute((Entity newTarget) -> {
++            try {
++                // Folia end - region threading
++        AttributeInstance attributeInstance = getAttributeInstance(newTarget, attribute); // Folia - region threading
+         AttributeModifier modifier = new AttributeModifier(id, value, operation);
+         if (attributeInstance.hasModifier(id)) {
+-            throw ERROR_MODIFIER_ALREADY_PRESENT.create(target.getDisplayName(), getAttributeDescription(attribute), id);
++            throw ERROR_MODIFIER_ALREADY_PRESENT.create(newTarget.getDisplayName(), getAttributeDescription(attribute), id); // Folia - region threading
+         }
+ 
+         attributeInstance.addPermanentModifier(modifier);
+         source.sendSuccess(
+             () -> Component.translatable(
+-                "commands.attribute.modifier.add.success", Component.translationArg(id), getAttributeDescription(attribute), target.getDisplayName()
++                "commands.attribute.modifier.add.success", Component.translationArg(id), getAttributeDescription(attribute), newTarget.getDisplayName() // Folia - region threading
+             ),
+             false
+         );
+-        return 1;
++        return; // Folia - region threading
++        // Folia start - region threading
++            } catch (CommandSyntaxException ex) {
++                sendMessage(source, ex);
++            }
++        });
++        return 0;
++        // Folia end - region threading
+     }
+ 
+     private static int removeModifier(CommandSourceStack source, Entity target, Holder<Attribute> attribute, Identifier id) throws CommandSyntaxException {
+-        AttributeInstance attributeInstance = getAttributeInstance(target, attribute);
++        // Folia start - region threading
++        target.getBukkitEntity().taskScheduler.scheduleOrExecute((Entity newTarget) -> {
++            try {
++                // Folia end - region threading
++        AttributeInstance attributeInstance = getAttributeInstance(newTarget, attribute); // Folia - region threading
+         if (attributeInstance.removeModifier(id)) {
+             source.sendSuccess(
+                 () -> Component.translatable(
+-                    "commands.attribute.modifier.remove.success", Component.translationArg(id), getAttributeDescription(attribute), target.getDisplayName()
++                    "commands.attribute.modifier.remove.success", Component.translationArg(id), getAttributeDescription(attribute), newTarget.getDisplayName() // Folia - region threading
+                 ),
+                 false
+             );
+-            return 1;
++            return; // Folia - region threading
+         } else {
+-            throw ERROR_NO_SUCH_MODIFIER.create(target.getDisplayName(), getAttributeDescription(attribute), id);
++            throw ERROR_NO_SUCH_MODIFIER.create(newTarget.getDisplayName(), getAttributeDescription(attribute), id); // Folia - region threading
+         }
++        // Folia start - region threading
++            } catch (CommandSyntaxException ex) {
++                sendMessage(source, ex);
++            }
++        });
++        return 0;
++        // Folia end - region threading
+     }
+ 
+     private static Component getAttributeDescription(Holder<Attribute> attribute) {

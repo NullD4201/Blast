@@ -1,5 +1,14 @@
 --- a/net/minecraft/world/entity/ai/goal/FollowOwnerGoal.java
 +++ b/net/minecraft/world/entity/ai/goal/FollowOwnerGoal.java
+@@ -55,7 +_,7 @@
+         if (this.navigation.isDone()) {
+             return false;
+         } else {
+-            return this.tamable.unableToMoveToOwner() ? false : !(this.tamable.distanceToSqr(this.owner) <= this.stopDistance * this.stopDistance);
++            return this.tamable.unableToMoveToOwner() ? false : !(this.owner.level() == this.tamable.level() && this.tamable.distanceToSqr(this.owner) <= this.stopDistance * this.stopDistance);
+         }
+     }
+ 
 @@ -77,7 +_,7 @@
      public void tick() {
          boolean isOwnerFarAway = this.tamable.shouldTryTeleportToOwner();

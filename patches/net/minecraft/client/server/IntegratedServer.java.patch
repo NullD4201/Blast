@@ -23,6 +23,24 @@
          return true;
      }
  
+@@ -128,7 +_,7 @@
+     }
+ 
+     @Override
+-    protected void tickServer(BooleanSupplier haveTime) {
++    public void tickServer(long startTime, long scheduledEnd, long targetBuffer, io.papermc.paper.threadedregions.TickRegions.TickRegionData region) {
+         boolean wasPaused = this.paused;
+         this.paused = Minecraft.getInstance().isPaused() || this.getPlayerList().getPlayers().isEmpty();
+         ProfilerFiller profiler = Profiler.get();
+@@ -146,7 +_,7 @@
+                 this.forceGameTimeSynchronization();
+             }
+ 
+-            super.tickServer(haveTime);
++            super.tickServer(startTime, scheduledEnd, targetBuffer, region);
+             int serverViewDistance = Math.max(2, this.minecraft.options.renderDistance().get());
+             if (serverViewDistance != this.getPlayerList().getViewDistance()) {
+                 LOGGER.info("Changing view distance to {}, from {}", serverViewDistance, this.getPlayerList().getViewDistance());
 @@ -397,6 +_,10 @@
  
      @Override

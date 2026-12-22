@@ -24,6 +24,7 @@
      public static NaturalSpawner.SpawnState createState(
          int spawnableChunkCount, ServerLevel level, NaturalSpawner.ChunkGetter chunkGetter, LocalMobCapCalculator localMobCapCalculator
      ) {
+-        Iterable<Entity> entities = level.getAllEntities();
 +        // Paper start - Optional per player mob spawns
 +        return createState(spawnableChunkCount, level, chunkGetter, localMobCapCalculator, false);
 +        // Paper end - Optional per player mob spawns
@@ -32,7 +33,7 @@
 +    public static NaturalSpawner.SpawnState createState(
 +        int spawnableChunkCount, ServerLevel level, NaturalSpawner.ChunkGetter chunkGetter, LocalMobCapCalculator localMobCapCalculator, boolean countMobs
 +    ) {
-         Iterable<Entity> entities = level.getAllEntities();
++        Iterable<Entity> entities = level.getCurrentWorldData().getLoadedEntities(); // Folia - region threading
          PotentialCalculator spawnPotential = new PotentialCalculator();
          Object2IntOpenHashMap<MobCategory> mobCounts = new Object2IntOpenHashMap<>();
  
@@ -86,7 +87,7 @@
 +            int limit = mobCategory.getMaxInstancesPerChunk();
 +            org.bukkit.entity.SpawnCategory spawnCategory = org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(mobCategory);
 +            if (org.bukkit.craftbukkit.util.CraftSpawnCategory.isValidForLimits(spawnCategory)) {
-+                spawnThisTick = level.ticksPerSpawnCategory.getLong(spawnCategory) != 0 && worlddata.getGameTime() % level.ticksPerSpawnCategory.getLong(spawnCategory) == 0;
++                spawnThisTick = level.ticksPerSpawnCategory.getLong(spawnCategory) != 0 && level.getRedstoneGameTime() % level.ticksPerSpawnCategory.getLong(spawnCategory) == 0; // Folia - region threading
 +                limit = level.getWorld().getSpawnLimit(spawnCategory);
 +            }
 +

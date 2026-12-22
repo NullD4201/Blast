@@ -15,35 +15,30 @@
          Builder<StructureStart> result = ImmutableList.builder();
  
          for (Entry<Structure, LongSet> entry : allReferences.entrySet()) {
-@@ -125,14 +_,29 @@
+@@ -125,14 +_,15 @@
      }
  
      public StructureStart getStructureWithPieceAt(BlockPos blockPos, HolderSet<Structure> structures) {
 -        return this.getStructureWithPieceAt(blockPos, structures::contains);
-+        // Paper start - Fix swamp hut cat generation deadlock
-+        return this.getStructureWithPieceAt(blockPos, structures, null);
-+    }
-+    public StructureStart getStructureWithPieceAt(BlockPos blockPos, HolderSet<Structure> structures, final @Nullable ServerLevelAccessor levelAccessor) {
-+        return this.getStructureWithPieceAt(blockPos, structures::contains, levelAccessor);
-+        // Paper end - Fix swamp hut cat generation deadlock
++        return this.getStructureWithPieceAt(blockPos, structures::contains); // Folia - region threading
      }
  
      public StructureStart getStructureWithPieceAt(BlockPos blockPos, Predicate<Holder<Structure>> predicate) {
-+        // Paper start - Fix swamp hut cat generation deadlock
-+        return this.getStructureWithPieceAt(blockPos, predicate, null);
-+    }
-+
-+    public StructureStart getStructureWithPieceAt(BlockPos blockPos, TagKey<Structure> structureTag, final @Nullable ServerLevelAccessor levelAccessor) {
-+        return this.getStructureWithPieceAt(blockPos, structure -> structure.is(structureTag), levelAccessor);
-+    }
-+
-+    public StructureStart getStructureWithPieceAt(BlockPos blockPos, Predicate<Holder<Structure>> predicate, final @Nullable ServerLevelAccessor levelAccessor) {
-+        // Paper end - Fix swamp hut cat generation deadlock
++        // Folia - region threading
          int sectionX = SectionPos.blockToSectionCoord(blockPos.getX());
          int sectionZ = SectionPos.blockToSectionCoord(blockPos.getZ());
  
 -        for (StructureStart structureStart : this.startsForStructure(sectionX, sectionZ, this.matching(predicate))) {
-+        for (StructureStart structureStart : this.startsForStructure(sectionX, sectionZ, this.matching(predicate), levelAccessor)) { // Paper - Fix swamp hut cat generation deadlock
++        for (StructureStart structureStart : this.startsForStructure(sectionX, sectionZ, this.matching(predicate))) { // Paper - Fix swamp hut cat generation deadlock // Folia - region threading
              if (this.structureHasPieceAt(blockPos, structureStart)) {
                  return structureStart;
              }
+@@ -188,7 +_,7 @@
+     }
+ 
+     public void addReference(StructureStart start) {
+-        start.addReference();
++        //start.addReference(); // Folia - region threading - move to caller
+         this.structureCheck.incrementReference(start.getChunkPos(), start.getStructure());
+     }
+ 

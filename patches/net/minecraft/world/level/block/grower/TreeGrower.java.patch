@@ -38,7 +38,7 @@
 +
 +    // CraftBukkit start
 +    private void setTreeType(Holder<Feature> feature) {
-+        net.minecraft.world.level.block.SaplingBlock.treeType = org.bukkit.craftbukkit.CraftTreeType.fromFeature(feature);
++        net.minecraft.world.level.block.SaplingBlock.treeTypeRT.set(org.bukkit.craftbukkit.CraftTreeType.fromFeature(feature)); // Folia - region threading
 +    }
 +    // CraftBukkit end
  }

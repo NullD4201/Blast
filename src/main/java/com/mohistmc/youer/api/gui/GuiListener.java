@@ -8,7 +8,7 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 
 public class GuiListener {
 
-    public static Map<Player, GUI> openGUI = new HashMap<>();
+    public static Map<Player, GUI> openGUI = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
 
     public static void onInventoryClickEvent(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player p)) {

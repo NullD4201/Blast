@@ -29,9 +29,24 @@ public final class BlastConfig {
     public static volatile long packetCacheBytes = 256L << 20;
     public static volatile boolean nearestPlayerFirst = true;
 
+    /** false 이면 월드마다 region 을 하나만 만들고 스레드 하나로 모두 틱한다. 월드를 만들 때 정해진다. */
+    public static volatile boolean regionThreading = true;
+    /** region 을 틱하는 스레드 수. 0 이하이면 프로세서 수의 1/4 을 사용한다. */
+    public static volatile int regionThreads = 0;
+
+    private static boolean loaded;
+
     private BlastConfig() {}
 
     public static void read(final YamlConfiguration config) {
+        config.addDefault("region-threading.enabled", true);
+        config.addDefault("region-threading.threads", 0);
+        if (!loaded) {
+            // 실행 중에는 region 구조를 바꿀 수 없으므로 재시작해야 바뀐다.
+            regionThreading = config.getBoolean("region-threading.enabled", true);
+            regionThreads = config.getInt("region-threading.threads", 0);
+            loaded = true;
+        }
         // 빛 실행기는 월드를 만들 때 정해지므로 light.mode 는 재시작해야 바뀐다.
         lightMode = option(config, "light.mode", LightMode.VANILLA, LightMode::valueOf);
         packetSharing = option(config, "chunk-packets.share", PacketSharing.AUTO, PacketSharing::valueOf);
@@ -39,6 +54,8 @@ public final class BlastConfig {
         packetCacheBytes = Math.max(0L, config.getLong("chunk-packets.cache-megabytes", 256L)) << 20;
         config.addDefault("chunk-generation.nearest-player-first", true);
         nearestPlayerFirst = config.getBoolean("chunk-generation.nearest-player-first", true);
+        config.setComments("region-threading.enabled", List.of("false: 월드를 나누지 않고 스레드 하나로 틱하는 안전 모드 (재시작 필요)"));
+        config.setComments("region-threading.threads", List.of("0: 프로세서 수의 1/4 (최소 1)"));
         config.setComments("light.mode", List.of("vanilla: 별도의 빛 스레드에서 계산, region: 월드를 틱하는 스레드에서 바로 계산. region 은 틱 시간을 더 사용한다 (재시작 필요)"));
         config.setComments("chunk-packets.share", List.of("auto: ProtocolLib 이 있으면 공유하지 않음, on: 항상 공유, off: 공유하지 않음"));
     }

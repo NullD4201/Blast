@@ -7,7 +7,6 @@ package net.neoforged.neoforge.network.handling;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
-import net.minecraft.network.PacketProcessor;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.ServerCommonPacketListener;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
@@ -27,23 +26,36 @@ public record ServerPayloadContext(ServerCommonPacketListener listener, Identifi
         handle(new ServerboundCustomPayloadPacket(payload));
     }
 
+    // Blast start - region threading
+    private boolean isOwningThread() {
+        return this.listener instanceof ServerPlayerConnection connection
+            ? ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(connection.getPlayer())
+            : io.papermc.paper.threadedregions.RegionizedServer.isGlobalTickThread();
+    }
+
+    private void schedule(Runnable task) {
+        this.listener.getPacketProcessor().scheduleIfPossible(task);
+        if (!(this.listener instanceof ServerPlayerConnection)) {
+            io.papermc.paper.threadedregions.RegionizedServer.getInstance().notifyTasks();
+        }
+    }
+    // Blast end - region threading
+
     @Override
     public CompletableFuture<Void> enqueueWork(Runnable task) {
-        PacketProcessor processor = listener.getPacketProcessor();
-        if (processor.isSameThread()) {
+        if (this.isOwningThread()) { // Blast - region threading
             task.run();
             return CompletableFuture.completedFuture(null);
         }
-        return NetworkRegistry.guard(CompletableFuture.runAsync(task, processor::scheduleIfPossible), this.payloadId);
+        return NetworkRegistry.guard(CompletableFuture.runAsync(task, this::schedule), this.payloadId);
     }
 
     @Override
     public <T> CompletableFuture<T> enqueueWork(Supplier<T> task) {
-        PacketProcessor processor = listener.getPacketProcessor();
-        if (processor.isSameThread()) {
+        if (this.isOwningThread()) { // Blast - region threading
             return CompletableFuture.completedFuture(task.get());
         }
-        return NetworkRegistry.guard(CompletableFuture.supplyAsync(task, processor::scheduleIfPossible), this.payloadId);
+        return NetworkRegistry.guard(CompletableFuture.supplyAsync(task, this::schedule), this.payloadId);
     }
 
     @Override

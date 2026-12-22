@@ -89,7 +89,7 @@
 +    }
 +
 +    // Paper start - Share random for entities to make them more random
-+    public static RandomSource SHARED_RANDOM = new RandomRandomSource();
++    public static RandomSource SHARED_RANDOM = io.papermc.paper.threadedregions.util.ThreadLocalRandomSource.INSTANCE; // Folia - region threading
 +    // Paper start - replace random
 +    private static final class RandomRandomSource extends ca.spottedleaf.moonrise.common.util.ThreadUnsafeRandom {
 +        public RandomRandomSource() {
@@ -197,8 +197,9 @@
 -    private final Set<String> tags = Sets.newHashSet();
 +    private final Set<String> tags = new io.papermc.paper.util.SizeLimitedSet<>(new it.unimi.dsi.fastutil.objects.ObjectOpenHashSet<>(), MAX_ENTITY_TAG_COUNT); // Paper - fully limit tag size - replace set impl
      private final double[] pistonDeltas = new double[]{0.0, 0.0, 0.0};
-     private long pistonDeltasGameTime;
+-    private long pistonDeltasGameTime;
 -    private EntityDimensions dimensions;
++    private long pistonDeltasGameTime = Long.MIN_VALUE; // Folia - region threading
 +    protected EntityDimensions dimensions; // Purpur - Ridables
      private float eyeHeight;
      public boolean isInPowderSnow;
@@ -215,7 +216,7 @@
      private @Nullable BlockState inBlockState = null;
      public static final int MAX_MOVEMENTS_HANDELED_PER_TICK = 100;
      private final ArrayDeque<Entity.Movement> movementThisTick = new ArrayDeque<>(100);
-@@ -307,15 +_,251 @@
+@@ -307,15 +_,268 @@
      protected final InsideBlockEffectApplier.StepBasedCollector insideEffectCollector = new InsideBlockEffectApplier.StepBasedCollector();
      protected final InterpolationHandler interpolationHandler;
      private CustomData customData = CustomData.EMPTY;
@@ -230,7 +231,7 @@
 +    private boolean isAddedToLevel;
 +    // CraftBukkit start
 +    public boolean persist = true;
-+    public boolean visibleByDefault = true;
++    public volatile boolean visibleByDefault = true; // Folia - region threading - volatile
 +    public boolean valid;
 +    public boolean inWorld = false;
 +    public boolean generation;
@@ -422,6 +423,23 @@
 +        }
 +    }
 +    // Paper end - optimise entity tracker
++    // Folia start - region ticking
++    public void updateTicks(long fromTickOffset, long fromRedstoneTimeOffset) {
++        if (this.activatedTick != Integer.MIN_VALUE) {
++            this.activatedTick += fromTickOffset;
++        }
++        if (this.activatedImmunityTick != Integer.MIN_VALUE) {
++            this.activatedImmunityTick += fromTickOffset;
++        }
++        if (this.pistonDeltasGameTime != Long.MIN_VALUE) {
++            this.pistonDeltasGameTime += fromRedstoneTimeOffset;
++        }
++    }
++
++    public boolean canBeSpectated() {
++        return !this.getBukkitEntity().taskScheduler.isRetiredOffThread();
++    }
++    // Folia end - region ticking
 +
 +    // Purpur start - Add canSaveToDisk to Entity
 +    public boolean canSaveToDisk() {
@@ -544,7 +562,7 @@
 +    public void resendPossiblyDesyncedEntityData(ServerPlayer player) {
 +        if (player.getBukkitEntity().canSee(this.getBukkitEntity())) {
 +            ServerLevel level = (ServerLevel) this.level();
-+            net.minecraft.server.level.ChunkMap.TrackedEntity tracker = level == null ? null : level.getChunkSource().chunkMap.entityMap.get(this.getId());
++            net.minecraft.server.level.ChunkMap.TrackedEntity tracker = this.moonrise$getTrackedEntity(); // Folia - region threading
 +            if (tracker == null) {
 +                return;
 +            }
@@ -680,7 +698,7 @@
 +    public void postTick() {
 +        // No clean way to break out of ticking once the entity has been copied to a new world, so instead we move the portalling later in the tick cycle
 +        if (!(this instanceof ServerPlayer) && this.isAlive()) { // Paper - don't attempt to teleport dead entities
-+            this.handlePortal();
++            //this.handlePortal(); // Folia - region threading
 +        }
 +    }
 +    // CraftBukkit end
@@ -700,7 +718,7 @@
          }
  
 -        this.handlePortal();
-+        if (this instanceof ServerPlayer) this.handlePortal(); // CraftBukkit - // Moved up to postTick
++        //if (this instanceof ServerPlayer) this.handlePortal(); // CraftBukkit - Moved up to postTick // Folia - region threading - ONLY allow in postTick()
          if (this.canSpawnSprintParticle()) {
              this.spawnSprintParticle();
          }
@@ -867,8 +885,8 @@
              if (moverType == MoverType.PISTON) {
                  delta = this.limitPistonMovement(delta);
 +                // Paper start - EAR 2
-+                this.activatedTick = Math.max(this.activatedTick, net.minecraft.server.MinecraftServer.currentTick + 20);
-+                this.activatedImmunityTick = Math.max(this.activatedImmunityTick, net.minecraft.server.MinecraftServer.currentTick + 20);
++                this.activatedTick = Math.max(this.activatedTick, io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick() + 20); // Folia - region threading
++                this.activatedImmunityTick = Math.max(this.activatedImmunityTick, io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick() + 20); // Folia - region threading
 +                // Paper end - EAR 2
                  if (delta.equals(Vec3.ZERO)) {
                      return;
@@ -995,6 +1013,15 @@
                  ? getOnPos.atY(Mth.floor(this.position.y - offset))
                  : getOnPos;
          } else {
+@@ -1138,7 +_,7 @@
+             return vec;
+         }
+ 
+-        long currentGameTime = this.level().getGameTime();
++        long currentGameTime = this.level().getRedstoneGameTime(); // Folia - region threading
+         if (currentGameTime != this.pistonDeltasGameTime) {
+             Arrays.fill(this.pistonDeltas, 0.0);
+             this.pistonDeltasGameTime = currentGameTime;
 @@ -1174,34 +_,76 @@
      }
  
@@ -1121,6 +1148,18 @@
      private void checkInsideBlocks(List<Entity.Movement> movements, InsideBlockEffectApplier.StepBasedCollector effectCollector) {
          if (this.isAffectedByBlocks()) {
              LongSet visitedBlocks = this.visitedBlocks;
+@@ -1355,6 +_,11 @@
+                     return false;
+                 }
+ 
++                // Folia start - region threading
++                if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(Entity.this.level, blockIntersection, 16)) {
++                    return false;
++                }
++                // Folia end - region threading
+                 iterations.set(iteration);
+                 BlockState state = this.level().getBlockState(blockIntersection);
+                 if (state.isAir()) {
 @@ -1372,7 +_,7 @@
                          if (insideBlock) {
                              try {
@@ -2015,12 +2054,13 @@
              return false;
          }
  
-@@ -2496,7 +_,29 @@
+@@ -2496,7 +_,31 @@
              }
          }
  
 +        if (!net.neoforged.neoforge.event.EventHooks.canMountEntity(this, entityToRide, true)) return false;
          if (force || this.canRide(entityToRide) && entityToRide.canAddPassenger(this)) {
++            if (this.valid) { // Folia - region threading - suppress entire event logic during worldgen
 +            // CraftBukkit start
 +            if (entityToRide.getBukkitEntity() instanceof Vehicle && this.getBukkitEntity() instanceof org.bukkit.entity.LivingEntity) {
 +                VehicleEnterEvent event = new VehicleEnterEvent((Vehicle) entityToRide.getBukkitEntity(), this.getBukkitEntity());
@@ -2042,6 +2082,7 @@
 +                return false;
 +            }
 +            // CraftBukkit end
++            } // Folia - region threading - suppress entire event logic during worldgen
              if (this.isPassenger()) {
                  this.stopRiding();
              }
@@ -2054,7 +2095,7 @@
          Team team = this.getTeam();
          Team otherTeam = other.getTeam();
          if (team == null) {
-@@ -2538,10 +_,17 @@
+@@ -2538,19 +_,32 @@
      }
  
      public void removeVehicle() {
@@ -2072,8 +2113,10 @@
 +            if (!oldVehicle.removePassenger(this, suppressCancellation)) this.vehicle = oldVehicle; // CraftBukkit // Paper - Force entity dismount during teleportation
              Entity.RemovalReason removalReason = this.getRemovalReason();
              if (removalReason == null || removalReason.shouldDestroy()) {
-                 this.level().gameEvent(this, GameEvent.ENTITY_DISMOUNT, oldVehicle.position);
-@@ -2550,7 +_,13 @@
+-                this.level().gameEvent(this, GameEvent.ENTITY_DISMOUNT, oldVehicle.position);
++                if (!this.hasNullCallback()) this.level().gameEvent(this, GameEvent.ENTITY_DISMOUNT, oldVehicle.position); // Folia - region threading - do not fire game events for entities not added
+             }
+         }
      }
  
      public void stopRiding() {
@@ -2088,7 +2131,7 @@
      }
  
      protected void addPassenger(Entity passenger) {
-@@ -2570,12 +_,60 @@
+@@ -2570,12 +_,62 @@
  
              this.passengers = ImmutableList.copyOf(newPassengers);
          }
@@ -2115,6 +2158,7 @@
              throw new IllegalStateException("Use x.stopRiding(y), not y.removePassenger(x)");
          }
 +        // CraftBukkit start
++        if (this.valid) { // Folia - region threading - suppress entire event logic during worldgen
 +        org.bukkit.craftbukkit.entity.CraftEntity craft = (org.bukkit.craftbukkit.entity.CraftEntity) passenger.getBukkitEntity().getVehicle();
 +        Entity orig = craft == null ? null : craft.getHandle();
 +        if (this.getBukkitEntity() instanceof org.bukkit.entity.Vehicle && passenger.getBukkitEntity() instanceof org.bukkit.entity.LivingEntity) {
@@ -2141,6 +2185,7 @@
 +        if (event.isCancelled()) {
 +            return false;
 +        }
++        } // Folia - region threading - suppress entire event logic during worldgen
 +        // CraftBukkit end
 +
 +        // Purpur start - Ridables
@@ -2168,7 +2213,7 @@
      protected boolean couldAcceptPassenger() {
          return true;
      }
-@@ -2675,15 +_,18 @@
+@@ -2675,20 +_,23 @@
          return Vec3.directionFromRotation(this.getRotationVector());
      }
  
@@ -2189,18 +2234,38 @@
              }
          }
      }
-@@ -2698,7 +_,10 @@
-                     this.setPortalCooldown();
-                     TeleportTransition teleportTransition = this.portalProcess.getPortalDestination(level, this);
-                     if (teleportTransition != null) {
--                        this.teleportToPortalDestination(level, teleportTransition);
-+                        ServerLevel newLevel = teleportTransition.newLevel();
-+                        if ((this instanceof ServerPlayer && newLevel == null) || (newLevel != null && level.isAllowedToEnterPortal(newLevel) && (newLevel.dimension() == level.dimension() || this.canTeleport(level, newLevel)))) { // CraftBukkit - always call event for players
-+                            this.teleport(teleportTransition);
-+                        }
-                     }
  
-                     profiler.pop();
+-    protected void handlePortal() {
++    public boolean handlePortal() { // Folia - region threading - public, ret type -> boolean
+         if (this.level() instanceof ServerLevel level) {
+             this.processPortalCooldown();
+             if (this.portalProcess != null) {
+@@ -2696,17 +_,20 @@
+                     ProfilerFiller profiler = Profiler.get();
+                     profiler.push("portal");
+                     this.setPortalCooldown();
+-                    TeleportTransition teleportTransition = this.portalProcess.getPortalDestination(level, this);
+-                    if (teleportTransition != null) {
+-                        this.teleportToPortalDestination(level, teleportTransition);
++                    // Folia start - region threading
++                    try {
++                        return this.portalProcess.portalAsync(level, this);
++                    } finally {
++                        profiler.pop();
+                     }
+-
+-                    profiler.pop();
++                    // Folia end - region threading
+                 } else if (this.portalProcess.hasExpired()) {
+                     this.portalProcess = null;
+                 }
+             }
+         }
++
++        return false; // Folia - region threading
+     }
+ 
+     public void teleportToPortalDestination(ServerLevel level, TeleportTransition teleportTransition) {
 @@ -2751,6 +_,8 @@
          return !this.passengers.isEmpty();
      }
@@ -2229,10 +2294,15 @@
          this.setSharedFlag(4, swimming);
      }
  
-@@ -2845,6 +_,7 @@
+@@ -2845,6 +_,12 @@
      }
  
      public @Nullable PlayerTeam getTeam() {
++        // Folia start - region threading
++        if (true) {
++            return null;
++        }
++        // Folia end - region threading
 +        if (!this.level().paperConfig().scoreboards.allowNonPlayerEntitiesOnScoreboards && !(this instanceof Player)) { return null; } // Paper - Perf: Disable Scoreboards for non players by default
          return this.level().getScoreboard().getPlayersTeam(this.getScoreboardName());
      }
@@ -2408,10 +2478,796 @@
          try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(this.problemPath(), LOGGER)) {
              TagValueOutput entityData = TagValueOutput.createWithContext(reporter, oldEntity.registryAccess());
              oldEntity.saveWithoutId(entityData);
-@@ -3146,7 +_,66 @@
+@@ -3145,8 +_,852 @@
+         this.portalProcess = oldEntity.portalProcess;
      }
  
++    // Folia start - region threading
++    public static class EntityTreeNode {
++        @Nullable
++        public EntityTreeNode parent;
++        public Entity root;
++        @Nullable
++        public EntityTreeNode[] passengers;
++
++        public EntityTreeNode(EntityTreeNode parent, Entity root) {
++            this.parent = parent;
++            this.root = root;
++        }
++
++        public EntityTreeNode(EntityTreeNode parent, Entity root, EntityTreeNode[] passengers) {
++            this.parent = parent;
++            this.root = root;
++            this.passengers = passengers;
++        }
++
++        public List<EntityTreeNode> getFullTree() {
++            List<EntityTreeNode> ret = new java.util.ArrayList<>();
++            ret.add(this);
++
++            // this is just a BFS except we don't remove from head, we just advance down the list
++            for (int i = 0; i < ret.size(); ++i) {
++                EntityTreeNode node = ret.get(i);
++
++                EntityTreeNode[] passengers = node.passengers;
++                if (passengers == null) {
++                    continue;
++                }
++                for (EntityTreeNode passenger : passengers) {
++                    ret.add(passenger);
++                }
++            }
++
++            return ret;
++        }
++
++        public void restore() {
++            java.util.ArrayDeque<EntityTreeNode> queue = new java.util.ArrayDeque<>();
++            queue.add(this);
++
++            EntityTreeNode curr;
++            while ((curr = queue.pollFirst()) != null) {
++                EntityTreeNode[] passengers = curr.passengers;
++                if (passengers == null) {
++                    continue;
++                }
++
++                List<Entity> newPassengers = new java.util.ArrayList<>();
++                for (EntityTreeNode passenger : passengers) {
++                    queue.add(passenger);
++                    newPassengers.add(passenger.root);
++                    passenger.root.vehicle = curr.root;
++                }
++
++                curr.root.passengers = ImmutableList.copyOf(newPassengers);
++            }
++        }
++
++        public void addTracker() {
++            for (final EntityTreeNode node : this.getFullTree()) {
++                if (node.root.moonrise$getTrackedEntity() != null) {
++                    for (final ServerPlayer player : node.root.level.getLocalPlayers()) {
++                        node.root.moonrise$getTrackedEntity().updatePlayer(player);
++                    }
++                }
++            }
++        }
++
++        public void clearTracker() {
++            for (final EntityTreeNode node : this.getFullTree()) {
++                if (node.root.moonrise$getTrackedEntity() != null) {
++                    node.root.moonrise$getTrackedEntity().moonrise$removeNonTickThreadPlayers();
++                    for (final ServerPlayer player : node.root.level.getLocalPlayers()) {
++                        node.root.moonrise$getTrackedEntity().removePlayer(player);
++                    }
++                }
++            }
++        }
++
++        public void adjustRiders(boolean teleport) {
++            java.util.ArrayDeque<EntityTreeNode> queue = new java.util.ArrayDeque<>();
++            queue.add(this);
++
++            EntityTreeNode curr;
++            while ((curr = queue.pollFirst()) != null) {
++                EntityTreeNode[] passengers = curr.passengers;
++                if (passengers == null) {
++                    continue;
++                }
++
++                for (EntityTreeNode passenger : passengers) {
++                    queue.add(passenger);
++                    curr.root.positionRider(passenger.root, teleport ? Entity::snapTo : Entity::setPos);
++                }
++            }
++        }
++    }
++
++    public void repositionAllPassengers(boolean teleport) {
++        this.makePassengerTree().adjustRiders(teleport);
++    }
++
++    protected EntityTreeNode makePassengerTree() {
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot read passengers off of the main thread");
++
++        EntityTreeNode root = new EntityTreeNode(null, this);
++        java.util.ArrayDeque<EntityTreeNode> queue = new java.util.ArrayDeque<>();
++        queue.add(root);
++        EntityTreeNode curr;
++        while ((curr = queue.pollFirst()) != null) {
++            Entity vehicle = curr.root;
++            List<Entity> passengers = vehicle.passengers;
++            if (passengers.isEmpty()) {
++                continue;
++            }
++
++            EntityTreeNode[] treePassengers = new EntityTreeNode[passengers.size()];
++            curr.passengers = treePassengers;
++
++            for (int i = 0; i < passengers.size(); ++i) {
++                Entity passenger = passengers.get(i);
++                queue.addLast(treePassengers[i] = new EntityTreeNode(curr, passenger));
++            }
++        }
++
++        return root;
++    }
++
++    protected EntityTreeNode detachPassengers() {
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot adjust passengers/vehicle off of the main thread");
++
++        EntityTreeNode root = new EntityTreeNode(null, this);
++        java.util.ArrayDeque<EntityTreeNode> queue = new java.util.ArrayDeque<>();
++        queue.add(root);
++        EntityTreeNode curr;
++        while ((curr = queue.pollFirst()) != null) {
++            Entity vehicle = curr.root;
++            List<Entity> passengers = vehicle.passengers;
++            if (passengers.isEmpty()) {
++                continue;
++            }
++
++            vehicle.passengers = ImmutableList.of();
++
++            EntityTreeNode[] treePassengers = new EntityTreeNode[passengers.size()];
++            curr.passengers = treePassengers;
++
++            for (int i = 0; i < passengers.size(); ++i) {
++                Entity passenger = passengers.get(i);
++                passenger.vehicle = null;
++                queue.addLast(treePassengers[i] = new EntityTreeNode(curr, passenger));
++            }
++        }
++
++        return root;
++    }
++
++    /**
++     * This flag will perform an async load on the chunks determined by
++     * the entity's bounding box before teleporting the entity.
++     */
++    public static final long TELEPORT_FLAG_LOAD_CHUNK = 1L << 0;
++    /**
++     * This flag requires the entity being teleported to be a root vehicle.
++     * Thus, if you want to teleport a non-root vehicle, you must dismount
++     * the target entity before calling teleport, otherwise the
++     * teleport will be refused.
++     */
++    public static final long TELEPORT_FLAG_TELEPORT_PASSENGERS = 1L << 1;
++    /**
++     * The flag will dismount any passengers and dismout from the current vehicle
++     * to teleport if and only if dismounting would result in the teleport being allowed.
++     */
++    public static final long TELEPORT_FLAG_UNMOUNT = 1L << 2;
++
++    protected void placeSingleSync(ServerLevel originWorld, ServerLevel destination, EntityTreeNode treeNode, long teleportFlags) {
++        destination.addDuringTeleport(this);
++    }
++
++    protected final void placeInAsync(ServerLevel originWorld, ServerLevel destination, long teleportFlags,
++                                      EntityTreeNode passengerTree, java.util.function.Consumer<Entity> teleportComplete) {
++        Vec3 pos = this.position();
++        ChunkPos posChunk = new ChunkPos(
++            ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkX(pos),
++            ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkZ(pos)
++        );
++
++        // ensure the region is always ticking in case of a shutdown
++        // otherwise, the shutdown will not be able to complete the shutdown as it requires a ticking region
++        Long teleportHoldId = Long.valueOf(TELEPORT_HOLD_TICKET_GEN.getAndIncrement());
++        destination.moonrise$getChunkTaskScheduler().chunkHolderManager.addTicketAtLevel(
++            TicketType.TELEPORT_HOLD_TICKET, posChunk,
++            ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.MAX_TICKET_LEVEL,
++            teleportHoldId
++        );
++        final ServerLevel.PendingTeleport pendingTeleport = new ServerLevel.PendingTeleport(passengerTree, pos);
++        destination.pushPendingTeleport(pendingTeleport);
++
++        Runnable scheduleEntityJoin = () -> {
++            io.papermc.paper.threadedregions.RegionizedServer.getInstance().taskQueue.queueTickTaskQueue(
++                destination,
++                ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkX(pos), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkZ(pos),
++                () -> {
++                    if (!destination.removePendingTeleport(pendingTeleport)) {
++                        // shutdown logic placed the entity already, and we are shutting down - do nothing to ensure
++                        // we do not produce any errors here
++                        return;
++                    }
++                    destination.moonrise$getChunkTaskScheduler().chunkHolderManager.removeTicketAtLevel(
++                        TicketType.TELEPORT_HOLD_TICKET, posChunk,
++                        ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.MAX_TICKET_LEVEL,
++                        teleportHoldId
++                    );
++                    List<EntityTreeNode> fullTree = passengerTree.getFullTree();
++                    for (EntityTreeNode node : fullTree) {
++                        node.root.placeSingleSync(originWorld, destination, node, teleportFlags);
++                    }
++
++                    // restore passenger tree
++                    passengerTree.restore();
++                    passengerTree.adjustRiders(true);
++
++                    // invoke post dimension change now
++                    for (EntityTreeNode node : fullTree) {
++                        node.root.postChangeDimension();
++                    }
++
++                    if (teleportComplete != null) {
++                        teleportComplete.accept(Entity.this);
++                    }
++                }
++            );
++        };
++
++        if ((teleportFlags & TELEPORT_FLAG_LOAD_CHUNK) != 0L) {
++            destination.loadChunksForMoveAsync(
++                this.getBoundingBox(), ca.spottedleaf.concurrentutil.util.Priority.HIGHER,
++                (chunkList) -> {
++                    for (net.minecraft.world.level.chunk.ChunkAccess chunk : chunkList) {
++                        destination.moonrise$getChunkTaskScheduler().chunkHolderManager.addTicketAtLevel(
++                            TicketType.POST_TELEPORT, chunk.getPos(),
++                            ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.FULL_LOADED_TICKET_LEVEL,
++                            null
++                        );
++                    }
++                    scheduleEntityJoin.run();
++                }
++            );
++        } else {
++            scheduleEntityJoin.run();
++        }
++    }
++
++    protected boolean canTeleportAsync() {
++        return !this.hasNullCallback() && !this.isRemoved() && this.isAlive() && (!(this instanceof net.minecraft.world.entity.LivingEntity livingEntity) || !livingEntity.isSleeping());
++    }
++
++    // Mojang for whatever reason has started storing positions to cache certain physics properties that entities collide with
++    // As usual though, they don't properly do anything to prevent serious desync with respect to the current entity position
++    // We add additional logic to reset these before teleporting to prevent issues with them possibly tripping thread checks.
++    protected void resetStoredPositions() {
++        this.mainSupportingBlockPos = Optional.empty();
++        // this is copied from teleportSetPosition
++        this.movementThisTick.clear();
++    }
++
++    protected void teleportSyncSameRegion(Vec3 pos, Float yaw, Float pitch, Vec3 velocity) {
++        if (yaw != null) {
++            this.setYRot(yaw.floatValue());
++            this.setYHeadRot(yaw.floatValue());
++        }
++        if (pitch != null) {
++            this.setXRot(pitch.floatValue());
++        }
++        if (velocity != null) {
++            this.setDeltaMovement(velocity);
++        }
++        this.snapTo(pos.x, pos.y, pos.z);
++        this.setOldPosAndRot();
++        this.resetStoredPositions();
++    }
++
++    protected final void transform(TeleportTransition telpeort) {
++        PositionMoveRotation move = PositionMoveRotation.calculateAbsolute(
++            PositionMoveRotation.of(this), PositionMoveRotation.of(telpeort), telpeort.relatives()
++        );
++        this.transform(
++            move.position(), Float.valueOf(move.yRot()), Float.valueOf(move.xRot()), move.deltaMovement()
++        );
++    }
++
++    protected void transform(Vec3 pos, Float yaw, Float pitch, Vec3 velocity) {
++        if (yaw != null) {
++            this.setYRot(yaw.floatValue());
++            this.setYHeadRot(yaw.floatValue());
++        }
++        if (pitch != null) {
++            this.setXRot(pitch.floatValue());
++        }
++        if (velocity != null) {
++            this.setDeltaMovement(velocity);
++        }
++        if (pos != null) {
++            this.setPosRaw(pos.x, pos.y, pos.z);
++        }
++        this.setOldPosAndRot();
++    }
++
++    protected final Entity transformForAsyncTeleport(TeleportTransition telpeort) {
++        PositionMoveRotation move = PositionMoveRotation.calculateAbsolute(
++            PositionMoveRotation.of(this), PositionMoveRotation.of(telpeort), telpeort.relatives()
++        );
++        return this.transformForAsyncTeleport(
++            telpeort.newLevel(), telpeort.position(), Float.valueOf(move.yRot()), Float.valueOf(move.xRot()), move.deltaMovement()
++        );
++    }
++
++    protected Entity transformForAsyncTeleport(ServerLevel destination, Vec3 pos, Float yaw, Float pitch, Vec3 velocity) {
++        this.removeAfterChangingDimensions(); // remove before so that any CBEntity#getHandle call affects this entity before copying
++
++        Entity copy = this.getType().create(destination, EntitySpawnReason.DIMENSION_TRAVEL);
++        copy.restoreFrom(this);
++        copy.transform(pos, yaw, pitch, velocity);
++        // vanilla code used to call remove _after_ copying, and some stuff is required to be after copy - so add hook here
++        // for example, clearing of inventory after switching dimensions
++        this.postRemoveAfterChangingDimensions();
++
++        return copy;
++    }
++
++    public final boolean teleportAsync(TeleportTransition teleportTarget, long teleportFlags,
++                                       java.util.function.Consumer<Entity> teleportComplete) {
++        PositionMoveRotation move = PositionMoveRotation.calculateAbsolute(PositionMoveRotation.of(this), PositionMoveRotation.of(teleportTarget), teleportTarget.relatives());
++
++        return this.teleportAsync(
++            teleportTarget.newLevel(), move.position(), Float.valueOf(move.yRot()), Float.valueOf(move.xRot()), move.deltaMovement(),
++            teleportTarget.cause(), teleportFlags, teleportComplete
++        );
++    }
++
++    public final boolean teleportAsync(ServerLevel destination, Vec3 pos, Float yaw, Float pitch, Vec3 velocity,
++                                       org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause, long teleportFlags,
++                                       java.util.function.Consumer<Entity> teleportComplete) {
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot teleport entity async");
++
++        if (!ServerLevel.isInSpawnableBounds(new BlockPos(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getBlockX(pos), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getBlockY(pos), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getBlockZ(pos)))) {
++            return false;
++        }
++
++        if (!this.canTeleportAsync()) {
++            return false;
++        }
++        this.getBukkitEntity(); // force bukkit entity to be created before TPing
++        if ((teleportFlags & TELEPORT_FLAG_UNMOUNT) == 0L) {
++            for (Entity entity : this.getIndirectPassengers()) {
++                if (!entity.canTeleportAsync()) {
++                    return false;
++                }
++                entity.getBukkitEntity(); // force bukkit entity to be created before TPing
++            }
++        } else {
++            this.unRide();
++        }
++
++        if ((teleportFlags & TELEPORT_FLAG_TELEPORT_PASSENGERS) != 0L) {
++            if (this.isPassenger()) {
++                return false;
++            }
++        } else {
++            if (this.isVehicle() || this.isPassenger()) {
++                return false;
++            }
++        }
++
++        // TODO any events that can modify go HERE
++
++        // check for same region
++        if (destination == this.level()
++                && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(destination, ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkX(pos), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkZ(pos), 8)
++                && (((teleportFlags & TELEPORT_FLAG_LOAD_CHUNK) == 0L) || destination.areChunksLoadedForMove(this.getBoundingBoxAt(pos.x, pos.y, pos.z)))) {
++            boolean hasPassengers = !this.passengers.isEmpty();
++            EntityTreeNode passengerTree = this.detachPassengers();
++
++            if (hasPassengers) {
++                // Note: The client does not accept position updates for controlled entities. So, we must
++                // perform a lot of tracker updates here to make it all work out.
++
++                // first, clear the tracker
++                passengerTree.clearTracker();
++            }
++
++            for (EntityTreeNode entity : passengerTree.getFullTree()) {
++                entity.root.teleportSyncSameRegion(pos, yaw, pitch, velocity);
++            }
++
++            if (hasPassengers) {
++                passengerTree.restore();
++                // re-add to the tracker once the tree is restored
++                passengerTree.addTracker();
++
++                // adjust entities to final position
++                passengerTree.adjustRiders(true);
++
++                // the tracker clear/add logic is only used in the same region, as the other logic
++                // performs add/remove from world logic which will also perform add/remove tracker logic
++            }
++
++            if (teleportComplete != null) {
++                teleportComplete.accept(this);
++            }
++            return true;
++        }
++
++        EntityTreeNode passengerTree = this.detachPassengers();
++        List<EntityTreeNode> fullPassengerTree = passengerTree.getFullTree();
++        ServerLevel originWorld = (ServerLevel)this.level;
++
++        for (EntityTreeNode node : fullPassengerTree) {
++            node.root.preChangeDimension();
++        }
++
++        for (EntityTreeNode node : fullPassengerTree) {
++            node.root = node.root.transformForAsyncTeleport(destination, pos, yaw, pitch, velocity);
++        }
++
++        passengerTree.root.placeInAsync(originWorld, destination, teleportFlags, passengerTree, teleportComplete);
++
++        return true;
++    }
++
++    public void preChangeDimension() {
++        if (this instanceof Leashable leashable) {
++            leashable.dropLeash();
++        }
++    }
++
++    public void postChangeDimension() {
++        this.resetStoredPositions();
++    }
++
++    protected static enum PortalType {
++        NETHER, END;
++    }
++
++    public boolean endPortalLogicAsync(BlockPos portalPos) {
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot portal entity async");
++
++        ServerLevel destination = this.level().getServer().getLevel(this.level().getTypeKey() == net.minecraft.world.level.dimension.LevelStem.END ? Level.OVERWORLD : Level.END);
++        if (destination == null) {
++            // wat
++            return false;
++        }
++
++        return this.portalToAsync(destination, portalPos, true, PortalType.END, null);
++    }
++
++    public boolean netherPortalLogicAsync(BlockPos portalPos) {
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot portal entity async");
++
++        ServerLevel destination = this.level().getServer().getLevel(this.level().getTypeKey() == net.minecraft.world.level.dimension.LevelStem.NETHER ? Level.OVERWORLD : Level.NETHER);
++        if (destination == null) {
++            // wat
++            return false;
++        }
++
++        return this.portalToAsync(destination, portalPos, true, PortalType.NETHER, null);
++    }
++
++    private static final java.util.concurrent.atomic.AtomicLong CREATE_PORTAL_DOUBLE_CHECK = new java.util.concurrent.atomic.AtomicLong();
++    private static final java.util.concurrent.atomic.AtomicLong TELEPORT_HOLD_TICKET_GEN = new java.util.concurrent.atomic.AtomicLong();
++
++    // To simplify portal logic, in region threading both players
++    // and non-player entities will create portals. By guaranteeing
++    // that the teleportation can take place, we can simply
++    // remove the entity, find/create the portal, and place async.
++    // If we have to worry about whether the entity may not teleport,
++    // we need to first search, then report back, ...
++    protected void findOrCreatePortalAsync(ServerLevel origin, BlockPos originPortal, ServerLevel destination, PortalType type,
++                                           ca.spottedleaf.concurrentutil.completable.CallbackCompletable<TeleportTransition> portalInfoCompletable) {
++        switch (type) {
++            // end portal logic is quite simple, the spawn in the end is fixed and when returning to the overworld
++            // we just select the spawn position
++            case END: {
++                if (destination.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.END) {
++                    BlockPos targetPos = ServerLevel.END_SPAWN_POINT;
++                    // need to load chunks so we can create the platform
++                    destination.moonrise$loadChunksAsync(
++                        targetPos, 16, // load 16 blocks to be safe from block physics
++                        ca.spottedleaf.concurrentutil.util.Priority.HIGH,
++                        (chunks) -> {
++                            net.minecraft.world.level.levelgen.feature.EndPlatformFeature.createEndPlatform(destination, targetPos.below(), true, null);
++
++                            // the portal obsidian is placed at targetPos.y - 2, so if we want to place the entity
++                            // on the obsidian, we need to spawn at targetPos.y - 1
++                            portalInfoCompletable.complete(
++                                new net.minecraft.world.level.portal.TeleportTransition(
++                                    destination, Vec3.atBottomCenterOf(targetPos.below()), Vec3.ZERO, Direction.WEST.toYRot(), 0.0f,
++                                    false, false,
++                                    Relative.union(Relative.DELTA, Set.of(Relative.X_ROT)),
++                                    TeleportTransition.PLAY_PORTAL_SOUND.then(TeleportTransition.PLACE_PORTAL_TICKET),
++                                    org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.END_PORTAL,
++                                    TeleportTransition.PassengerTeleportationMode.POSITION_RIDER
++                                )
++                            );
++                        }
++                    );
++                } else {
++                    BlockPos spawnPos = destination.getRespawnData().pos();
++                    // need to load chunk for heightmap
++                    destination.moonrise$loadChunksAsync(
++                        spawnPos, 0,
++                        ca.spottedleaf.concurrentutil.util.Priority.HIGH,
++                        (chunks) -> {
++                            BlockPos adjustedSpawn = destination.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spawnPos);
++
++                            // done
++                            portalInfoCompletable.complete(
++                                new net.minecraft.world.level.portal.TeleportTransition(
++                                    destination, Vec3.atBottomCenterOf(adjustedSpawn), Vec3.ZERO, 0.0f, 0.0f,
++                                    false, false,
++                                    Relative.union(Relative.DELTA, Relative.ROTATION),
++                                    TeleportTransition.PLAY_PORTAL_SOUND.then(TeleportTransition.PLACE_PORTAL_TICKET),
++                                    org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.END_PORTAL,
++                                    TeleportTransition.PassengerTeleportationMode.POSITION_RIDER
++                                )
++                            );
++                        }
++                    );
++                }
++
++                break;
++            }
++            // for the nether logic, we need to first load the chunks in radius to empty (so that POI is created)
++            // then we can search for an existing portal using the POI routines
++            // if we don't find a portal, then we bring the chunks in the create radius to full and
++            // create it
++            case NETHER: {
++                // hoisted from the create fallback, so that we can avoid the sync load later if we need it
++                BlockState originalPortalBlock = origin.getBlockStateIfLoaded(originPortal);
++                Direction.Axis originalPortalDirection = originalPortalBlock == null ? Direction.Axis.X :
++                    originalPortalBlock.getOptionalValue(net.minecraft.world.level.block.NetherPortalBlock.AXIS).orElse(Direction.Axis.X);
++                BlockUtil.FoundRectangle originalPortalRectangle =
++                    originalPortalBlock == null || !originalPortalBlock.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_AXIS)
++                        ? null
++                        : BlockUtil.getLargestRectangleAround(
++                            originPortal, originalPortalDirection, 21, Direction.Axis.Y, 21,
++                            (blockpos) -> {
++                                return origin.getBlockStateFromEmptyChunkIfLoaded(blockpos) == originalPortalBlock;
++                            }
++                        );
++
++                boolean destinationIsNether = destination.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.NETHER;
++
++                int portalSearchRadius = origin.paperConfig().environment.portalSearchVanillaDimensionScaling && destinationIsNether ?
++                    (int)(destination.paperConfig().environment.portalSearchRadius / destination.dimensionType().coordinateScale()) :
++                    destination.paperConfig().environment.portalSearchRadius;
++                int portalCreateRadius = destination.paperConfig().environment.portalCreateRadius;
++
++                WorldBorder destinationBorder = destination.getWorldBorder();
++                double dimensionScale = net.minecraft.world.level.dimension.DimensionType.getTeleportationScale(origin.dimensionType(), destination.dimensionType());
++                BlockPos targetPos = destination.getWorldBorder().clampToBounds(this.getX() * dimensionScale, this.getY(), this.getZ() * dimensionScale);
++
++                ca.spottedleaf.concurrentutil.completable.CallbackCompletable<BlockUtil.FoundRectangle> portalFound
++                    = new ca.spottedleaf.concurrentutil.completable.CallbackCompletable<>();
++
++                // post portal find/create logic
++                portalFound.addWaiter(
++                    (BlockUtil.FoundRectangle portal, Throwable thr) -> {
++                        // no portal could be created
++                        if (portal == null) {
++                            portalInfoCompletable.complete(
++                                new TeleportTransition(destination, Vec3.atCenterOf(targetPos), Vec3.ZERO,
++                                    90.0f, 0.0f,
++                                    TeleportTransition.PLAY_PORTAL_SOUND.then(TeleportTransition.PLACE_PORTAL_TICKET))
++                            );
++                            return;
++                        }
++
++                        Vec3 relativePos = originalPortalRectangle == null ?
++                            new Vec3(0.5, 0.0, 0.0) :
++                            Entity.this.getRelativePortalPosition(originalPortalDirection, originalPortalRectangle);
++
++                        portalInfoCompletable.complete(
++                            net.minecraft.world.level.block.NetherPortalBlock.createDimensionTransition(
++                                destination, portal, originalPortalDirection, relativePos,
++                                Entity.this, TeleportTransition.PLAY_PORTAL_SOUND.then(TeleportTransition.PLACE_PORTAL_TICKET)
++                            )
++                        );
++                    }
++                );
++
++                // kick off search for existing portal or creation
++                destination.moonrise$loadChunksAsync(
++                    // add 32 so that the final search for a portal frame doesn't load any chunks
++                    targetPos, portalSearchRadius + 32,
++                    net.minecraft.world.level.chunk.status.ChunkStatus.EMPTY,
++                    ca.spottedleaf.concurrentutil.util.Priority.HIGH,
++                    (chunks) -> {
++                        BlockUtil.FoundRectangle portal =
++                            net.minecraft.world.level.block.NetherPortalBlock.findPortalAround(destination, targetPos, destinationBorder, portalSearchRadius);
++                        if (portal != null) {
++                            portalFound.complete(portal);
++                            return;
++                        }
++
++                        // add tickets so that we can re-search for a portal once the chunks are loaded
++                        Long ticketId = Long.valueOf(CREATE_PORTAL_DOUBLE_CHECK.getAndIncrement());
++                        for (net.minecraft.world.level.chunk.ChunkAccess chunk : chunks) {
++                            destination.moonrise$getChunkTaskScheduler().chunkHolderManager.addTicketAtLevel(
++                                TicketType.NETHER_PORTAL_DOUBLE_CHECK, chunk.getPos(),
++                                ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.MAX_TICKET_LEVEL,
++                                ticketId
++                            );
++                        }
++
++                        // no portal found - create one
++                        destination.moonrise$loadChunksAsync(
++                            targetPos, portalCreateRadius + 32,
++                            ca.spottedleaf.concurrentutil.util.Priority.HIGH,
++                            (chunks2) -> {
++                                // don't need the tickets anymore
++                                // note: we expect removeTicketsAtLevel to add an unknown ticket for us automatically
++                                // if the ticket level were to decrease
++                                for (net.minecraft.world.level.chunk.ChunkAccess chunk : chunks) {
++                                    destination.moonrise$getChunkTaskScheduler().chunkHolderManager.removeTicketAtLevel(
++                                        TicketType.NETHER_PORTAL_DOUBLE_CHECK, chunk.getPos(),
++                                        ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.MAX_TICKET_LEVEL,
++                                        ticketId
++                                    );
++                                }
++
++                                // when two entities portal at the same time, it is possible that both entities reach this
++                                // part of the code - and create a double portal
++                                // to fix this, we just issue another search to try and see if another entity created
++                                // a portal nearby
++                                BlockUtil.FoundRectangle existingTryAgain =
++                                    net.minecraft.world.level.block.NetherPortalBlock.findPortalAround(destination, targetPos, destinationBorder, portalSearchRadius);
++                                if (existingTryAgain != null) {
++                                    portalFound.complete(existingTryAgain);
++                                    return;
++                                }
++
++                                // we do not have the correct entity reference here
++                                BlockUtil.FoundRectangle createdPortal =
++                                    destination.getPortalForcer().createPortal(targetPos, originalPortalDirection, null, portalCreateRadius).orElse(null);
++                                // if it wasn't created, passing null is expected here
++                                portalFound.complete(createdPortal);
++                            }
++                        );
++                    }
++                );
++                break;
++            }
++            default: {
++                throw new IllegalStateException("Unknown portal type " + type);
++            }
++        }
++    }
++
++    public boolean canPortalAsync(ServerLevel to, boolean considerPassengers) {
++        return this.canPortalAsync(to, considerPassengers, false);
++    }
++
++    protected boolean canPortalAsync(ServerLevel to, boolean considerPassengers, boolean skipPassengerCheck) {
++        if (considerPassengers) {
++            if (!skipPassengerCheck && this.isPassenger()) {
++                return false;
++            }
++        } else {
++            if (this.isVehicle() || (!skipPassengerCheck && this.isPassenger())) {
++                return false;
++            }
++        }
++        this.getBukkitEntity(); // force bukkit entity to be created before TPing
++        if (!this.canTeleportAsync()) {
++            return false;
++        }
++        if (considerPassengers) {
++            for (Entity entity : this.passengers) {
++                if (!entity.canPortalAsync(to, true, true)) {
++                    return false;
++                }
++            }
++        }
++
++        return true;
++    }
++
++    protected void prePortalLogic(ServerLevel origin, ServerLevel destination, PortalType type) {
++
++    }
++
++    protected boolean portalToAsync(ServerLevel destination, BlockPos portalPos, boolean takePassengers,
++                                    PortalType type, java.util.function.Consumer<Entity> teleportComplete) {
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot portal entity async");
++        if (!((ServerLevel)this.level).isAllowedToEnterPortal(destination)
++            || !this.canPortalAsync(destination, takePassengers)) {
++            return false;
++        }
++
++        Vec3 initialPosition = this.position();
++        ChunkPos initialPositionChunk = new ChunkPos(
++            ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkX(initialPosition),
++            ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkZ(initialPosition)
++        );
++
++        // first, remove entity/passengers from world
++        EntityTreeNode passengerTree = this.detachPassengers();
++        List<EntityTreeNode> fullPassengerTree = passengerTree.getFullTree();
++        ServerLevel originWorld = (ServerLevel)this.level;
++
++        for (EntityTreeNode node : fullPassengerTree) {
++            node.root.preChangeDimension();
++            node.root.prePortalLogic(originWorld, destination, type);
++        }
++
++        for (EntityTreeNode node : fullPassengerTree) {
++            // we will update pos/rot/speed later
++            node.root = node.root.transformForAsyncTeleport(destination, null, null, null, null);
++            // set portal cooldown
++            node.root.setPortalCooldown();
++        }
++
++        // ensure the region is always ticking in case of a shutdown
++        // otherwise, the shutdown will not be able to complete the shutdown as it requires a ticking region
++        Long teleportHoldId = Long.valueOf(TELEPORT_HOLD_TICKET_GEN.getAndIncrement());
++        originWorld.moonrise$getChunkTaskScheduler().chunkHolderManager.addTicketAtLevel(
++            TicketType.TELEPORT_HOLD_TICKET, initialPositionChunk,
++            ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.MAX_TICKET_LEVEL,
++            teleportHoldId
++        );
++
++        ServerLevel.PendingTeleport beforeFindDestination = new ServerLevel.PendingTeleport(passengerTree, initialPosition);
++        originWorld.pushPendingTeleport(beforeFindDestination);
++
++        ca.spottedleaf.concurrentutil.completable.CallbackCompletable<TeleportTransition> portalInfoCompletable
++            = new ca.spottedleaf.concurrentutil.completable.CallbackCompletable<>();
++
++        portalInfoCompletable.addWaiter((TeleportTransition info, Throwable throwable) -> {
++            if (!originWorld.removePendingTeleport(beforeFindDestination)) {
++                // the shutdown thread has placed us back into the origin world at the original position
++                // we just have to abandon this teleport to prevent duplication
++                return;
++            }
++            originWorld.moonrise$getChunkTaskScheduler().chunkHolderManager.removeTicketAtLevel(
++                TicketType.TELEPORT_HOLD_TICKET, initialPositionChunk,
++                ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.MAX_TICKET_LEVEL,
++                teleportHoldId
++            );
++            // adjust passenger tree to final pos/rot/speed
++            for (EntityTreeNode node : fullPassengerTree) {
++                node.root.transform(info);
++            }
++
++            // place
++            passengerTree.root.placeInAsync(
++                originWorld, destination, Entity.TELEPORT_FLAG_LOAD_CHUNK | (takePassengers ? Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS : 0L),
++                passengerTree,
++                (Entity teleported) -> {
++                    if (info.postTeleportTransition() != null) {
++                        info.postTeleportTransition().onTransition(teleported);
++                    }
++
++                    if (teleportComplete != null) {
++                        teleportComplete.accept(teleported);
++                    }
++                }
++            );
++        });
++
++
++        passengerTree.root.findOrCreatePortalAsync(originWorld, portalPos, destination, type, portalInfoCompletable);
++
++        return true;
++    }
++    // Folia end - region threading
++
      public @Nullable Entity teleport(TeleportTransition transition) {
++        // Folia start - region threading
++        if (true) {
++            throw new UnsupportedOperationException("Must use teleportAsync while in region threading");
++        }
++        // Folia end - region threading
 +        // Paper start - Fix item duplication and teleport issues
 +        if ((!this.isAlive() || !this.valid) && (transition.newLevel() != this.level)) {
 +            LOGGER.warn("Illegal Entity Teleport {} to {}:{}", this, transition.newLevel(), transition.position(), new Throwable());
@@ -2493,9 +3349,16 @@
  
          for (Entity newPassenger : newPassengers) {
              newPassenger.startRiding(newEntity, true, false);
-@@ -3295,9 +_,17 @@
+@@ -3294,10 +_,24 @@
+         }
      }
  
++    // Folia start - region threading - move inventory clearing until after the dimension change
++    protected void postRemoveAfterChangingDimensions() {
++
++    }
++    // Folia end - region threading - move inventory clearing until after the dimension change
++
      protected void removeAfterChangingDimensions() {
 -        this.setRemoved(Entity.RemovalReason.CHANGED_DIMENSION);
 +        this.setRemoved(Entity.RemovalReason.CHANGED_DIMENSION, null); // CraftBukkit - add Bukkit remove cause
@@ -2599,7 +3462,16 @@
      }
  
      public final float getEyeHeight(Pose pose) {
-@@ -3586,6 +_,12 @@
+@@ -3583,9 +_,27 @@
+     }
+ 
+     public void startSeenByPlayer(ServerPlayer player) {
++        // Folia start - region threading
++        if (player.getCamera() == this) {
++            // set camera again
++            player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCameraPacket(this));
++        }
++        // Folia end - region threading
      }
  
      public void stopSeenByPlayer(ServerPlayer player) {
@@ -2609,6 +3481,12 @@
 +            new io.papermc.paper.event.player.PlayerUntrackEntityEvent(player.getBukkitEntity(), this.getBukkitEntity()).callEvent();
 +        }
 +        // Paper end - entity tracking events
++        // Folia start - region threading
++        if (player.getCamera() == this) {
++            // unset camera, the player tick method should TP us close enough again to invoke startSeenByPlayer
++            player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCameraPacket(player));
++        }
++        // Folia end - region threading
      }
  
      public float rotate(Rotation rotation) {
@@ -2737,10 +3615,12 @@
          }
      }
  
-@@ -3917,8 +_,43 @@
+@@ -3917,8 +_,44 @@
      }
  
      public final void setPosRaw(double x, double y, double z) {
+-        if (this.position.x != x || this.position.y != y || this.position.z != z) {
+-            this.position = new Vec3(x, y, z);
 +        // Paper start - Block invalid positions and bounding box
 +        this.setPosRaw(x, y, z, false);
 +    }
@@ -2774,8 +3654,8 @@
 +            return;
 +        }
 +        // Paper end - Block invalid positions and bounding box
-         if (this.position.x != x || this.position.y != y || this.position.z != z) {
--            this.position = new Vec3(x, y, z);
++        boolean posChanged = this.position.x != x || this.position.y != y || this.position.z != z;
++        if (posChanged) { // Folia - region threading
 +            synchronized (this.posLock) { // Paper - detailed watchdog information
 +                this.position = new Vec3(x, y, z);
 +            } // Paper - detailed watchdog information
@@ -2799,7 +3679,7 @@
 +        }
 +        // Paper start - Block invalid positions and bounding box; don't allow desync of pos and AABB
 +        // hanging has its own special logic
-+        if (!(this instanceof net.minecraft.world.entity.decoration.HangingEntity) && (forceBoundingBoxUpdate || this.position.x != x || this.position.y != y || this.position.z != z)) {
++        if (!(this instanceof net.minecraft.world.entity.decoration.HangingEntity) && (forceBoundingBoxUpdate || posChanged)) {
 +            this.setBoundingBox(this.makeBoundingBox());
 +        }
 +        // Paper end - Block invalid positions and bounding box
@@ -2828,7 +3708,92 @@
      }
  
      public void onExplosionHit(@Nullable Entity explosionCausedBy) {
-@@ -4055,23 +_,57 @@
+@@ -4050,28 +_,149 @@
+         return this.removalReason != null;
+     }
+ 
++    // Folia start - region threading
++    public final boolean hasNullCallback() {
++        return this.levelCallback == EntityInLevelCallback.NULL;
++    }
++    // Folia end - region threading
++    // Folia start - fix passenger desync
++    public void fixPassengerDesync() {
++        if (this.isPassenger() || !this.isVehicle()) {
++            return;
++        }
++
++        List<Entity> indirectPassengers = (List<Entity>)this.getIndirectPassengers();
++        List<ChunkPos> positions = new java.util.ArrayList<>(indirectPassengers.size() + 1);
++        positions.add(this.chunkPosition);
++        for (Entity passenger : this.getIndirectPassengers()) {
++            positions.add(passenger.chunkPosition);
++        }
++        int maxDistance = Integer.MIN_VALUE;
++        for (int i = 0; i < positions.size(); ++i) {
++            for (int j = i + 1; j < positions.size(); ++j) {
++                ChunkPos from = positions.get(i);
++                ChunkPos to = positions.get(j);
++
++                int diffX = to.x() - from.x();
++                int diffZ = to.z() - from.z();
++
++                int dist = Math.max(Math.abs(diffX), Math.abs(diffZ));
++                maxDistance = Math.max(maxDistance, dist);
++            }
++        }
++
++        if (maxDistance <= 1) {
++            return;
++        }
++
++        LOGGER.warn("Vehicle " + this + " desynced from passengers by " + maxDistance + " chunks, teleporting to root vehicle");
++        for (Entity passenger : indirectPassengers) {
++            LOGGER.warn("Desynced passenger " + passenger + " has vehicle " + passenger.getVehicle());
++        }
++
++        // force connect the chunks between this entity and its passengers
++        ChunkPos srcChunk = this.chunkPosition;
++        for (Entity passenger : indirectPassengers) {
++            ChunkPos dstChunk = passenger.chunkPosition;
++
++            int srcX = Math.min(srcChunk.x(), dstChunk.x());
++            int dstX = Math.max(srcChunk.x(), dstChunk.x());
++
++            int srcZ = Math.min(srcChunk.z(), dstChunk.z());
++            int dstZ = Math.max(srcChunk.z(), dstChunk.z());
++
++            if (srcX == dstX && srcZ == dstZ) {
++                continue;
++            }
++
++            // along x
++            for (int currX = srcX; currX <= dstX; ++currX) {
++                ChunkPos pos = new ChunkPos(currX, srcZ);
++                ((ServerLevel)this.level()).getChunkSource().addTicketAtLevel(
++                    TicketType.UNKNOWN, pos, ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.MAX_TICKET_LEVEL
++                );
++            }
++
++            // along z
++            for (int currZ = srcZ; currZ <= dstZ; ++currZ) {
++                ChunkPos pos = new ChunkPos(dstX, currZ);
++                ((ServerLevel)this.level()).getChunkSource().addTicketAtLevel(
++                    TicketType.UNKNOWN, pos, ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.MAX_TICKET_LEVEL
++                );
++            }
++        }
++
++        this.teleportAsync(
++            (ServerLevel)this.level(), this.position, null, null, null,
++            org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.UNKNOWN, Entity.TELEPORT_FLAG_LOAD_CHUNK | Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS,
++            null
++        );
++    }
++    // Folia end - fix passenger desync
++
+     public Entity.@Nullable RemovalReason getRemovalReason() {
+         return this.removalReason;
      }
  
      @Override
@@ -2842,6 +3807,9 @@
 +        // Paper end - rewrite chunk system
 +        org.bukkit.craftbukkit.event.CraftEventFactory.callEntityRemoveEvent(this, cause); // CraftBukkit
 +        final boolean alreadyRemoved = this.removalReason != null; // Paper - Folia schedulers
++        // Folia start - region threading
++        this.preRemove(reason);
++        // Folia end - region threading
          if (this.removalReason == null) {
              this.removalReason = reason;
 +            this.removeEventCause = cause; // Paper
@@ -2872,6 +3840,10 @@
 +        // Paper end
 +    }
 +
++    // Folia start - region threading
++    protected void preRemove(Entity.RemovalReason reason) {}
++    // Folia end - region threading
++
 +    // Paper start - Folia schedulers
 +    /**
 +     * Invoked only when the entity is truly removed from the server, never to be added to any world.
@@ -2883,7 +3855,7 @@
 +    // Paper end - Folia schedulers
 +    // Paper start - optimise Folia entity scheduler
 +    public final void registerScheduler() {
-+        this.getBukkitEntity().taskScheduler.registerTo(net.minecraft.server.MinecraftServer.getServer().entitySchedulerTickList);
++        this.getBukkitEntity().taskScheduler.registerTo(io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData().entitySchedulerTickList); // Folia - region threading
 +    }
 +    // Paper end - optimise Folia entity scheduler
  

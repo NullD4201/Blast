@@ -1,0 +1,11 @@
+--- a/net/minecraft/server/commands/SwingCommand.java
++++ b/net/minecraft/server/commands/SwingCommand.java
+@@ -84,7 +_,7 @@
+ 
+         for (Entity entity : targets) {
+             if (entity instanceof LivingEntity livingEntity) {
+-                livingEntity.swing(hand, animation, true);
++                livingEntity.getBukkitEntity().taskScheduler.scheduleOrExecute((LivingEntity target) -> target.swing(hand, animation, true)); // Folia - region threading
+                 tracker.track(livingEntity);
+             }
+         }

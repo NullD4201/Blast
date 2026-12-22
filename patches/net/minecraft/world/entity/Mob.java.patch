@@ -103,6 +103,39 @@
      public MoveControl getMoveControl() {
          return this.getControlledVehicle() instanceof Mob riding ? riding.getMoveControl() : this.moveControl;
      }
+@@ -228,8 +_,20 @@
+         return this.sensing;
+     }
+ 
++    // Folia start - region threading
++    public LivingEntity getTargetRaw() {
++        return this.target;
++    }
++    // Folia end - region threading
++
+     @Override
+     public @Nullable LivingEntity getTarget() {
++        // Folia start - region threading
++        if (this.target != null && (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.target) || this.target.isRemoved())) {
++            this.target = null;
++            return null;
++        }
++        // Folia end - region threading
+         return this.asValidTarget(this.target);
+     }
+ 
+@@ -238,6 +_,11 @@
+     }
+ 
+     protected @Nullable LivingEntity asValidTarget(@Nullable LivingEntity target) {
++        // Folia start - region threading
++        if (target != null && (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(target) || target.isRemoved())) {
++            return null;
++        }
++        // Folia end - region threading
+         if (target instanceof Player player && (player.isCreative() || player.isSpectator())) {
+             return null;
+         } else {
 @@ -245,12 +_,65 @@
          }
      }
@@ -775,7 +808,7 @@
          }
  
          return result;
-@@ -1394,13 +_,25 @@
+@@ -1394,18 +_,44 @@
          }
  
          this.postPiercingAttack();
@@ -802,6 +835,39 @@
          } else {
              this.setDeltaMovement(this.getDeltaMovement().add(0.0, 0.3, 0.0));
          }
+     }
+ 
++    // Folia start - moved from removeAfterChangingDimensions()
++    @Override
++    protected void postRemoveAfterChangingDimensions() {
++        super.postRemoveAfterChangingDimensions();
++
++        for (EquipmentSlot slot : EquipmentSlot.VALUES) {
++            ItemStack itemStack = this.getItemBySlot(slot);
++            if (!itemStack.isEmpty()) {
++                itemStack.setCount(0);
++            }
++        }
++    }
++    // Folia end - moved from removeAfterChangingDimensions()
++
+     @VisibleForTesting
+     public void removeFreeWill() {
+         this.removeAllGoals(goal -> true);
+@@ -1426,12 +_,7 @@
+     protected void removeAfterChangingDimensions() {
+         super.removeAfterChangingDimensions();
+ 
+-        for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+-            ItemStack itemStack = this.getItemBySlot(slot);
+-            if (!itemStack.isEmpty()) {
+-                itemStack.setCount(0);
+-            }
+-        }
++        // Folia - move to postRemoveAfterChangingDimensions()
+     }
+ 
+     @Override
 @@ -1459,7 +_,7 @@
                  Set<WrappedGoal> availableGoals = this.goalSelector.getAvailableGoals();
                  List<DebugGoalInfo.DebugGoal> goalInfo = new ArrayList<>(availableGoals.size());

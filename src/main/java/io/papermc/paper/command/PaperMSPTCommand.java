@@ -42,12 +42,15 @@ public class PaperMSPTCommand {
 
     private int execute(CommandContext<CommandSourceStack> context) {
         CommandSender sender = context.getSource().getSender();
-        MinecraftServer server = MinecraftServer.getServer();
 
         List<Component> times = new ArrayList<>();
-        times.addAll(eval(server.tickTimes5s));
-        times.addAll(eval(server.tickTimes10s));
-        times.addAll(eval(server.tickTimes1m));
+        // Blast start - region threading
+        final io.papermc.paper.threadedregions.TickRegionScheduler.RegionScheduleHandle handle = blast.region.RegionStats.current();
+        final long now = System.nanoTime();
+        times.addAll(eval(handle.getTickReport5s(now)));
+        times.addAll(eval(handle.getTickReport15s(now)));
+        times.addAll(eval(handle.getTickReport1m(now)));
+        // Blast end - region threading
 
         sender.sendMessage(text().content("Server tick times ").color(GOLD)
             .append(text().color(YELLOW)
@@ -63,7 +66,7 @@ public class PaperMSPTCommand {
             ).append(
                 text(" from last 5s"),
                 text(",", GRAY),
-                text(" 10s"),
+                text(" 15s"),
                 text(",", GRAY),
                 text(" 1m"),
                 text(":", YELLOW)
@@ -81,8 +84,7 @@ public class PaperMSPTCommand {
         return Command.SINGLE_SUCCESS;
     }
 
-    private static List<Component> eval(TickData tickData) {
-        TickData.TickReportData reportData = tickData.generateTickReport(null, System.nanoTime(), MinecraftServer.getServer().tickRateManager().nanosecondsPerTick());
+    private static List<Component> eval(TickData.TickReportData reportData) { // Blast - region threading
         double avgD = reportData == null ? 0.0 : reportData.timePerTickData().segmentAll().average() * 1.0E-6D;
         double minD = reportData == null ? 0.0 : reportData.timePerTickData().segmentAll().least() * 1.0E-6D;
         double maxD = reportData == null ? 0.0 : reportData.timePerTickData().segmentAll().greatest() * 1.0E-6D;

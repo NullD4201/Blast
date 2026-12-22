@@ -5,7 +5,7 @@ import ca.spottedleaf.moonrise.common.misc.NearbyPlayers;
 public final class ChunkData {
 
     private int referenceCount = 0;
-    public NearbyPlayers.TrackedChunk nearbyPlayers; // Moonrise - nearby players
+    //public NearbyPlayers.TrackedChunk nearbyPlayers; // Moonrise - nearby players // Folia - region threading
 
     public ChunkData() {
 

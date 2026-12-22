@@ -144,15 +144,15 @@
      private double firstGoodX;
      private double firstGoodY;
      private double firstGoodZ;
-@@ -270,7 +_,23 @@
+@@ -270,18 +_,44 @@
      private int knownMovePacketCount;
      private boolean receivedMovementThisTick;
      private boolean receivedPositionThisTick;
 +    // CraftBukkit start - add fields
-+    private int lastTick = MinecraftServer.currentTick;
++    private long lastTick = Util.getMillis() / 50L; // Folia - region threading
 +    private int allowedPlayerTicks = 1;
-+    private int lastDropTick = MinecraftServer.currentTick;
-+    private int lastBookTick = MinecraftServer.currentTick;
++    private long lastDropTick = Util.getMillis() / 50L; // Folia - region threading
++    private long lastBookTick = Util.getMillis() / 50L; // Folia - region threading
 +    private int dropCount = 0;
 +
 +    private boolean hasMoved = false;
@@ -168,17 +168,29 @@
      private SignedMessageChain.Decoder signedMessageDecoder;
      private final LastSeenMessagesValidator lastSeenMessages = new LastSeenMessagesValidator(20);
      private int nextChatIndex;
-@@ -282,6 +_,9 @@
+     private final MessageSignatureCache messageSignatureCache = MessageSignatureCache.createDefault();
+     private final FutureChain chatMessageChain;
+-    private boolean waitingForSwitchToConfig;
++    public volatile boolean waitingForSwitchToConfig; // Folia - rewrite login process - fix bad ordering of this field write + public
+     private boolean waitingForRespawn;
+     private int clientLoadedTimeoutTimer;
      private int lastSupportedBlocksSend;
      private final ServerCommandSuggestionsProvider commandSuggestionsProvider;
      private int vehiclePositionLastResetAt;
 +    private static final int MAX_SIGN_LINE_LENGTH = Integer.getInteger("Paper.maxSignLength", 80); // Paper - Limit client sign length
 +    private final io.papermc.paper.event.packet.ClientTickEndEvent tickEndEvent; // Paper - add client tick end event
 +    public final io.papermc.paper.connection.PaperPlayerGameConnection playerGameConnection; // Paper
++
++    // Folia start - region threading
++    public net.minecraft.world.level.ChunkPos disconnectPos;
++    private static final java.util.concurrent.atomic.AtomicLong DISCONNECT_TICKET_ID_GENERATOR = new java.util.concurrent.atomic.AtomicLong();
++    public static final net.minecraft.server.level.TicketType<Long> DISCONNECT_TICKET = ca.spottedleaf.moonrise.patches.chunk_system.ticket.ChunkSystemTicketType.create("disconnect_ticket", Long::compareTo);
++    public final Long disconnectTicketId = Long.valueOf(DISCONNECT_TICKET_ID_GENERATOR.getAndIncrement());
++    // Folia end - region threading
  
      public ServerGamePacketListenerImpl(MinecraftServer server, Connection connection, ServerPlayer player, CommonListenerCookie cookie) {
          super(server, connection, cookie);
-@@ -293,9 +_,37 @@
+@@ -293,28 +_,70 @@
          player.connection = this;
          player.getTextFilter().join();
          this.signedMessageDecoder = SignedMessageChain.Decoder.unsigned(player.getUUID(), server::enforceSecureProfile);
@@ -219,7 +231,21 @@
  
      @Override
      public void tick() {
-@@ -310,11 +_,19 @@
++        // Folia start - region threading
++        this.keepConnectionAlive();
++        if (this.player.wonGame) {
++            return;
++        }
++        // Folia end - region threading
+         if (this.ackBlockChangesUpTo > -1) {
+             this.send(new ClientboundBlockChangedAckPacket(this.ackBlockChangesUpTo));
+             this.ackBlockChangesUpTo = -1;
+         }
+ 
+         if (this.server.isPaused() || !this.tickPlayer()) {
+-            this.keepConnectionAlive();
++            //this.keepConnectionAlive(); // Folia - region threading - moved to beginning of method
+             this.chatSpamThrottler.tick();
              this.commandSpamThrottler.tick();
              this.dropSpamThrottler.tick();
              this.commandSuggestionsProvider.tick();
@@ -275,6 +301,26 @@
          return false;
      }
  
+@@ -388,6 +_,19 @@
+         this.lastGoodX = this.player.getX();
+         this.lastGoodY = this.player.getY();
+         this.lastGoodZ = this.player.getZ();
++        // Folia start - support vehicle teleportations
++        this.lastVehicle = this.player.getRootVehicle();
++        if (this.lastVehicle != this.player && this.lastVehicle.getControllingPassenger() == this.player) {
++            this.vehicleFirstGoodX = this.lastVehicle.getX();
++            this.vehicleFirstGoodY = this.lastVehicle.getY();
++            this.vehicleFirstGoodZ = this.lastVehicle.getZ();
++            this.vehicleLastGoodX = this.lastVehicle.getX();
++            this.vehicleLastGoodY = this.lastVehicle.getY();
++            this.vehicleLastGoodZ = this.lastVehicle.getZ();
++        } else {
++            this.lastVehicle = null;
++        }
++        // Folia end - support vehicle teleportations
+     }
+ 
+     @Override
 @@ -429,11 +_,36 @@
      @Override
      public void handlePlayerInput(ServerboundPlayerInputPacket packet) {
@@ -339,7 +385,7 @@
                  double oldX = vehicle.getX();
                  double oldY = vehicle.getY();
                  double oldZ = vehicle.getZ();
-@@ -472,7 +_,51 @@
+@@ -472,7 +_,52 @@
                  double zDist = targetZ - this.vehicleFirstGoodZ;
                  double expectedDist = vehicle.getDeltaMovement().lengthSqr();
                  double movedDist = xDist * xDist + yDist * yDist + zDist * zDist;
@@ -354,9 +400,10 @@
 +                double otherFieldZ = targetZ - this.vehicleLastGoodZ;
 +                movedDist = Math.max(movedDist, (otherFieldX * otherFieldX + otherFieldY * otherFieldY + otherFieldZ * otherFieldZ) - 1);
 +                // Paper end - fix large move vectors killing the server
-+                this.allowedPlayerTicks += (System.currentTimeMillis() / 50) - this.lastTick;
++                int currTick = (int)(Util.getMillis() / 50); // Folia - region threading
++                this.allowedPlayerTicks += currTick - this.lastTick; // Folia - region threading
 +                this.allowedPlayerTicks = Math.max(this.allowedPlayerTicks, 1);
-+                this.lastTick = (int) (System.currentTimeMillis() / 50);
++                this.lastTick = (int) currTick; // Folia - region threading
 +
 +                ++this.receivedMovePacketCount;
 +                int i = this.receivedMovePacketCount - this.knownMovePacketCount;
@@ -400,7 +447,7 @@
                  double oyDist = yDist;
                  xDist = targetX - vehicle.getX();
                  yDist = targetY - vehicle.getY();
-@@ -500,25 +_,90 @@
+@@ -500,25 +_,91 @@
                  zDist = targetZ - vehicle.getZ();
                  movedDist = xDist * xDist + yDist * yDist + zDist * zDist;
                  boolean fail = false;
@@ -431,6 +478,7 @@
  
                  vehicle.absSnapTo(targetX, targetY, targetZ, targetYRot, targetXRot);
 +                resyncPlayerWithVehicle(vehicle); // Neo - Resync player position on vehicle moving
++                vehicle.repositionAllPassengers(false); // Folia - region threading - correct passenger positions for all mounted entities
 +                // CraftBukkit start - fire PlayerMoveEvent
 +                org.bukkit.entity.Player player = this.getCraftPlayer();
 +                if (!this.hasMoved) {
@@ -463,7 +511,7 @@
 +
 +                    // If the event is cancelled we move the player back to their old location.
 +                    if (event.isCancelled()) {
-+                        this.internalTeleport(from);
++                        this.player.getBukkitEntity().teleportAsync(from, PlayerTeleportEvent.TeleportCause.PLUGIN); // Folia - region threading
 +                        return;
 +                    }
 +
@@ -471,7 +519,7 @@
 +                    // there to avoid any 'Moved wrongly' or 'Moved too quickly' errors.
 +                    // We only do this if the Event was not cancelled.
 +                    if (!oldTo.equals(event.getTo()) && !event.isCancelled()) {
-+                        this.player.getBukkitEntity().teleport(event.getTo(), PlayerTeleportEvent.TeleportCause.PLUGIN);
++                        this.player.getBukkitEntity().teleportAsync(event.getTo(), PlayerTeleportEvent.TeleportCause.PLUGIN); // Folia - region threading
 +                        return;
 +                    }
 +
@@ -493,7 +541,7 @@
                  this.clientVehicleIsFloating = oyDist >= -0.03125
                      && !vehicleRestsOnSomething
                      && !this.server.allowFlight()
-@@ -540,17 +_,59 @@
+@@ -540,19 +_,74 @@
          }
      }
  
@@ -551,12 +599,29 @@
          if (packet.id() == this.awaitingTeleport) {
 -            if (this.awaitingPositionFromClient == null || containsInvalidValues(packet.x(), packet.y(), packet.z(), packet.yRot(), packet.xRot())) {
 -                this.disconnect(Component.translatable("multiplayer.disconnect.invalid_player_movement"));
+-                return;
+-            }
 +            if (this.awaitingPositionFromClient == null) {
 +                ServerGamePacketListenerImpl.LOGGER.warn("Disconnected on accept teleport packet. Was not expecting position data from client at this time"); // Purpur - Add more logger output for invalid movement kicks
 +                this.disconnect(Component.translatable("multiplayer.disconnect.invalid_player_movement"), org.bukkit.event.player.PlayerKickEvent.Cause.INVALID_PLAYER_MOVEMENT); // Paper - kick event cause
-                 return;
-             }
++                return;
++            }
++
++            // Folia start - do not allow out of region teleport accept
++            if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(
++                    this.player.level(),
++                    ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(this.awaitingPositionFromClient.x),
++                    ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(this.awaitingPositionFromClient.z),
++                    1)
++            ) {
++                LOGGER.warn("Disconnecting '" + this.player.getScoreboardName() + "' for out of region teleport accept");
++                this.disconnect(Component.translatable("multiplayer.disconnect.invalid_player_movement"), org.bukkit.event.player.PlayerKickEvent.Cause.INVALID_PLAYER_MOVEMENT);
++                return;
++            }
++            // Folia end - do not allow out of region teleport accept
  
+             this.player
+                 .absSnapTo(
 @@ -567,14 +_,14 @@
              this.lastGoodZ = this.awaitingPositionFromClient.z;
              this.player.hasChangedDimension();
@@ -809,7 +874,7 @@
              if (!menu.stillValid(this.player)) {
                  LOGGER.debug("Player {} interacted with invalid menu {}", this.player, menu);
                  return;
-@@ -998,37 +_,106 @@
+@@ -998,37 +_,112 @@
  
      @Override
      public void handleEditBook(ServerboundEditBookPacket packet) {
@@ -857,11 +922,11 @@
 +        }
 +        // Paper end - Book size limits
 +        // CraftBukkit start
-+        if (this.lastBookTick + 20 > MinecraftServer.currentTick) {
++        if (this.lastBookTick + 20 > this.lastTick) { // Folia - region threading
 +            this.disconnectAsync(Component.literal("Book edited too quickly!"), org.bukkit.event.player.PlayerKickEvent.Cause.ILLEGAL_ACTION); // Paper - kick event cause // Paper - add proper async disconnect
 +            return;
 +        }
-+        this.lastBookTick = MinecraftServer.currentTick;
++        this.lastBookTick = this.lastTick; // Folia - region threading
 +        // CraftBukkit end
          int slot = packet.slot();
          if (Inventory.isHotbarSlot(slot) || slot == 40) {
@@ -876,9 +941,16 @@
              Consumer<List<FilteredText>> handler = title.isPresent()
 -                ? filteredContents -> this.signBook(filteredContents.get(0), filteredContents.subList(1, filteredContents.size()), slot)
 -                : filteredContents -> this.updateBookContents(filteredContents, slot);
+-            this.filterTextPacket(contents).thenAcceptAsync(handler, this.server);
 +                    ? filteredContents -> this.signBook(filteredContents.get(0), filteredContents.subList(1, filteredContents.size()), slot, hasSignPerm) // Purpur - Allow color codes in books
 +                    : filteredContents -> this.updateBookContents(filteredContents, slot, hasEditPerm); // Purpur - Allow color codes in books
-             this.filterTextPacket(contents).thenAcceptAsync(handler, this.server);
++            // Folia start - region threading
++            this.filterTextPacket(contents).thenAcceptAsync(handler, this.player::queuePacketTask).whenComplete((Object res, Throwable thr) -> {
++                if (thr != null) {
++                    LOGGER.error("Failed to handle book update packet", thr);
++                }
++            });
++            // Folia end - region threading
          }
      }
  
@@ -986,15 +1058,16 @@
              if (this.player.isSleeping()) {
                  if (movedDist > 1.0) {
                      this.teleport(this.player.getX(), this.player.getY(), this.player.getZ(), targetYRot, targetXRot);
-@@ -1143,17 +_,56 @@
+@@ -1143,17 +_,57 @@
                  if (level.tickRateManager().runsNormally()) {
                      this.receivedMovePacketCount++;
                      int deltaPackets = this.receivedMovePacketCount - this.knownMovePacketCount;
 -                    if (deltaPackets > 5) {
 +                    // CraftBukkit start - handle custom speeds and skipped ticks
-+                    this.allowedPlayerTicks += (System.currentTimeMillis() / 50) - this.lastTick;
++                    int currTick = (int)(Util.getMillis() / 50); // Folia - region threading
++                    this.allowedPlayerTicks += currTick - this.lastTick; // Folia - region threading
 +                    this.allowedPlayerTicks = Math.max(this.allowedPlayerTicks, 1);
-+                    this.lastTick = (int) (System.currentTimeMillis() / 50);
++                    this.lastTick = currTick; // Folia - region threading
 +
 +                    if (deltaPackets > Math.max(this.allowedPlayerTicks, 5)) {
 +                    // CraftBukkit end - handle custom speeds and skipped ticks
@@ -1169,7 +1242,7 @@
 +
 +                        // If the event is cancelled we move the player back to their old location.
 +                        if (event.isCancelled()) {
-+                            this.internalTeleport(from);
++                            this.player.getBukkitEntity().teleportAsync(from, PlayerTeleportEvent.TeleportCause.PLUGIN); // Folia - region threading
 +                            return;
 +                        }
 +
@@ -1177,7 +1250,7 @@
 +                        // there to avoid any 'Moved wrongly' or 'Moved too quickly' errors.
 +                        // We only do this if the Event was not cancelled.
 +                        if (!oldTo.equals(event.getTo()) && !event.isCancelled()) {
-+                            this.player.getBukkitEntity().teleport(event.getTo(), PlayerTeleportEvent.TeleportCause.PLUGIN);
++                            this.player.getBukkitEntity().teleportAsync(event.getTo(), PlayerTeleportEvent.TeleportCause.PLUGIN); // Folia - region threading
 +                            return;
 +                        }
 +
@@ -1442,9 +1515,9 @@
                      if (!this.player.isSpectator()) {
 +                        // limit how quickly items can be dropped
 +                        // If the ticks aren't the same then the count starts from 0 and we update the lastDropTick.
-+                        if (this.lastDropTick != MinecraftServer.currentTick) {
++                        if (this.lastDropTick != io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick()) { // Folia - region threading
 +                            this.dropCount = 0;
-+                            this.lastDropTick = MinecraftServer.currentTick;
++                            this.lastDropTick = io.papermc.paper.threadedregions.RegionizedServer.getCurrentTick(); // Folia - region threading
 +                        } else {
 +                            // Else we increment the drop count and check the amount.
 +                            this.dropCount++;
@@ -1476,7 +1549,7 @@
                  case ABORT_DESTROY_BLOCK:
                  case STOP_DESTROY_BLOCK:
 +                    // Paper start - Don't allow digging into unloaded chunks
-+                    if (this.player.level().getChunkIfLoadedImmediately(pos.getX() >> 4, pos.getZ() >> 4) == null || !this.player.isWithinBlockInteractionRange(pos, 1.0)) {
++                    if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.player.level(), pos.getX() >> 4, pos.getZ() >> 4, 8) || this.player.level().getChunkIfLoadedImmediately(pos.getX() >> 4, pos.getZ() >> 4) == null || !this.player.isWithinBlockInteractionRange(pos, 1.0)) { // Folia - region threading - don't destroy blocks not owned
 +                        this.player.connection.ackBlockChangesUpTo(packet.getSequence());
 +                        return;
 +                    }
@@ -1544,7 +1617,7 @@
          if (this.hasClientLoaded()) {
              this.ackBlockChangesUpTo(packet.sequence());
              ServerLevel level = this.player.level();
-@@ -1411,6 +_,11 @@
+@@ -1411,8 +_,13 @@
              if (itemStack.isItemEnabled(level.enabledFeatures())) {
                  BlockHitResult blockHit = packet.hitResult();
                  Vec3 location = blockHit.getLocation();
@@ -1554,8 +1627,11 @@
 +                }
 +                // Paper end - improve distance check
                  BlockPos pos = blockHit.getBlockPos();
-                 if (this.player.isWithinBlockInteractionRange(pos, 1.0)) {
+-                if (this.player.isWithinBlockInteractionRange(pos, 1.0)) {
++                if (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.player.level(), pos.getX() >> 4, pos.getZ() >> 4, 8) &&  this.player.isWithinBlockInteractionRange(pos, 1.0)) { // Folia - do not allow players to interact with blocks outside the current region
                      Vec3 distance = location.subtract(Vec3.atCenterOf(pos));
+                     double limit = 1.0000001;
+                     if (Math.abs(distance.x()) < 1.0000001 && Math.abs(distance.y()) < 1.0000001 && Math.abs(distance.z()) < 1.0000001) {
 @@ -1426,18 +_,22 @@
                              this.player.sendBuildLimitMessage(false, minY);
                          } else {
@@ -1688,11 +1764,11 @@
                  Entity entity = packet.getEntity(level);
                  if (entity != null) {
 -                    this.player.teleportTo(level, entity.getX(), entity.getY(), entity.getZ(), Set.of(), entity.getYRot(), entity.getXRot(), true);
-+                    this.player.teleportTo(level, entity.getX(), entity.getY(), entity.getZ(), Set.of(), entity.getYRot(), entity.getXRot(), true, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.SPECTATE); // CraftBukkit
++                    io.papermc.paper.threadedregions.TeleportUtils.teleport(this.player, false, entity, null, null, Entity.TELEPORT_FLAG_LOAD_CHUNK, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.SPECTATE, null); // Folia - region threading
                      return;
                  }
              }
-@@ -1523,18 +_,46 @@
+@@ -1523,18 +_,50 @@
      @Override
      public void onDisconnect(DisconnectionDetails details) {
          LOGGER.info("{} lost connection: {}", this.player.getPlainTextName(), details.reason().getString());
@@ -1707,6 +1783,8 @@
 +        // Paper start - Fix kick event leave message not being sent
 +        this.removePlayerFromWorld(null);
 +    }
++
++    public boolean hackSwitchingConfig; // Folia - rewrite login process
 +
 +    private void removePlayerFromWorld(final @Nullable DisconnectionDetails details) {
 +        // Paper end - Fix kick event leave message not being sent
@@ -1733,6 +1811,8 @@
 +            quitMessage = details.quitMessage().map(io.papermc.paper.adventure.PaperAdventure::asAdventure).orElse(null);
 +        }
 +        quitMessage = this.server.getPlayerList().remove(this.player, quitMessage); // Paper - pass in quitMessage to fix kick message not being used
++        if (!this.hackSwitchingConfig) this.disconnectPos = this.player.chunkPosition(); // Folia - region threading - note: only set after removing, since it can tick the player
++        if (!this.hackSwitchingConfig) this.player.level().moonrise$getChunkTaskScheduler().chunkHolderManager.addTicketAtLevel(DISCONNECT_TICKET, this.disconnectPos, ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.MAX_TICKET_LEVEL, this.disconnectTicketId); // Folia - region threading - force chunk to be loaded so that the region is not lost
 +        if ((quitMessage != null) && !quitMessage.equals(net.kyori.adventure.text.Component.empty())) {
 +            this.server.getPlayerList().broadcastSystemMessage(PaperAdventure.asVanilla(quitMessage), false);
 +            // Paper end - Adventure
@@ -1914,7 +1994,7 @@
 -            this.server.execute(chatHandler);
 +            // CraftBukkit start
 +            if (sync) {
-+                this.server.execute(chatHandler);
++                this.player.getBukkitEntity().taskScheduler.schedule((ServerPlayer player) -> chatHandler.run(), null, 1L);
 +            } else {
 +                chatHandler.run();
 +            }
@@ -1931,7 +2011,7 @@
                  this.disconnect(CHAT_VALIDATION_FAILED);
                  return Optional.empty();
              }
-@@ -1729,31 +_,96 @@
+@@ -1729,31 +_,97 @@
          return false;
      }
  
@@ -2000,6 +2080,7 @@
 +        if (s.isEmpty()) {
 +            LOGGER.warn(this.player.getScoreboardName() + " tried to send an empty message");
 +        } else if (getCraftPlayer().isConversing()) {
++            if (true) throw new UnsupportedOperationException(); // Folia - region threading
 +            final String conversationInput = s;
 +            this.server.processQueue.add(new Runnable() {
 +                @Override
@@ -2172,7 +2253,7 @@
              }
          }
      }
-@@ -1860,6 +_,17 @@
+@@ -1860,9 +_,37 @@
          return this.connection.getRemoteAddress();
      }
  
@@ -2188,8 +2269,29 @@
 +    // Spigot end
 +
      public void switchToConfig() {
-         this.waitingForSwitchToConfig = true;
+-        this.waitingForSwitchToConfig = true;
++        // Folia start - rewrite login process
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this.player, "Cannot switch config off-main");
++        if (io.papermc.paper.threadedregions.RegionizedServer.isGlobalTickThread()) {
++            throw new IllegalStateException("Cannot switch config while on global tick thread");
++        }
++        // Folia end - rewrite login process
++        // Folia start - rewrite login process - fix bad ordering of this field write - move after removed from world
++        // the field write ordering is bad as it allows the client to send the response packet before the player is
++        // removed from the world
++        // Folia end - rewrite login process - fix bad ordering of this field write - move after removed from world
++        try { // Folia - rewrite login process - move connection ownership to global region
++            this.hackSwitchingConfig = true; // Folia - rewrite login process - avoid adding logout ticket here
          this.removePlayerFromWorld();
++        } finally { // Folia start - rewrite login process - move connection ownership to global region
++            io.papermc.paper.threadedregions.RegionizedWorldData worldData = this.player.level().getCurrentWorldData();
++            worldData.removeConnection(this.player);
++            // once waitingForSwitchToConfig is set, the global tick thread will own the connection
++        } // Folia end - rewrite login process - move connection ownership to global region
++        this.waitingForSwitchToConfig = true; // Folia - rewrite login process - fix bad ordering of this field write - moved down
+         this.send(ClientboundStartConfigurationPacket.INSTANCE);
+         this.connection.setupOutboundProtocol(ConfigurationProtocols.CLIENTBOUND);
+     }
 @@ -1875,20 +_,28 @@
      @Override
      public void handleAttack(ServerboundAttackPacket packet) {
@@ -2205,7 +2307,8 @@
 +            }
 +            // Spigot end
              this.player.resetLastActionTime();
-             if (target != null && level.getWorldBorder().isWithinBounds(target.blockPosition())) {
+-            if (target != null && level.getWorldBorder().isWithinBounds(target.blockPosition())) {
++            if (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(target) && target != null && level.getWorldBorder().isWithinBounds(target.blockPosition())) { // Folia - region threading - do not allow interaction of entities outside the current region
                  AABB targetBounds = target.getBoundingBox();
                  ItemStack mainHandItem = this.player.getMainHandItem();
 -                if (this.player.isWithinAttackRange(mainHandItem, targetBounds, 3.0)) {
@@ -2222,7 +2325,7 @@
                              LOGGER.warn("Player {} tried to attack an invalid entity", this.player.getPlainTextName());
                          } else if (mainHandItem.isItemEnabled(level.enabledFeatures())) {
                              if (!this.player.cannotAttackWithItem(mainHandItem, 5)) {
-@@ -1898,15 +_,29 @@
+@@ -1898,18 +_,32 @@
                      }
                  }
              }
@@ -2251,7 +2354,11 @@
 +            // Spigot end
              this.player.resetLastActionTime();
              this.player.setShiftKeyDown(packet.usingSecondaryAction());
-             if (target != null && level.getWorldBorder().isWithinBounds(target.blockPosition())) {
+-            if (target != null && level.getWorldBorder().isWithinBounds(target.blockPosition())) {
++            if (target != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(target) && level.getWorldBorder().isWithinBounds(target.blockPosition())) { // Folia - region threading
+                 AABB targetBounds = target.getBoundingBox();
+                 if (this.player.isWithinEntityInteractionRange(targetBounds, 3.0)) {
+                     InteractionHand hand = packet.hand();
 @@ -1917,6 +_,58 @@
                      ItemStack tool = this.player.getItemInHand(hand);
                      if (tool.isItemEnabled(level.enabledFeatures())) {
@@ -2333,20 +2440,38 @@
                          if (target.isPickable()) {
                              this.player.setCamera(target);
                          }
-@@ -1959,7 +_,7 @@
+@@ -1958,8 +_,14 @@
+         switch (action) {
              case PERFORM_RESPAWN:
                  if (this.player.wonGame) {
++                    // Folia start - region threading
++                    if (true) {
++                        this.player.exitEndCredits();
++                        return;
++                    }
++                    // Folia end - region threading
                      this.player.wonGame = false;
 -                    this.player = this.server.getPlayerList().respawn(this.player, true, Entity.RemovalReason.CHANGED_DIMENSION);
 +                    this.player = this.server.getPlayerList().respawn(this.player, true, Entity.RemovalReason.CHANGED_DIMENSION, PlayerRespawnEvent.RespawnReason.END_PORTAL); // CraftBukkit
                      this.resetPosition();
                      this.restartClientLoadTimerAfterRespawn();
                      CriteriaTriggers.CHANGED_DIMENSION.trigger(this.player, Level.END, Level.OVERWORLD);
-@@ -1968,11 +_,11 @@
+@@ -1968,11 +_,22 @@
                          return;
                      }
  
 -                    this.player = this.server.getPlayerList().respawn(this.player, false, Entity.RemovalReason.KILLED);
++                    // Folia start - region threading
++                    if (true) {
++                        this.player.respawn((ServerPlayer player) -> {
++                            if (this.server.isHardcore()) {
++                                this.player.setGameMode(GameType.SPECTATOR, org.bukkit.event.player.PlayerGameModeChangeEvent.Cause.HARDCORE_DEATH, null); // Paper - Expand PlayerGameModeChangeEvent
++                                this.player.level().getGameRules().set(GameRules.SPECTATORS_GENERATE_CHUNKS, false, this.player.level()); // CraftBukkit - per-world
++                            }
++                        }, org.bukkit.event.player.PlayerRespawnEvent.RespawnReason.DEATH);
++                        return;
++                    }
++                    // Folia end - region threading
 +                    this.player = this.server.getPlayerList().respawn(this.player, false, Entity.RemovalReason.KILLED, PlayerRespawnEvent.RespawnReason.DEATH); // CraftBukkit
                      this.resetPosition();
                      this.restartClientLoadTimerAfterRespawn();
@@ -2822,11 +2947,12 @@
              } else if (drop && validData) {
                  if (this.dropSpamThrottler.isUnderThreshold()) {
                      this.dropSpamThrottler.increment();
-@@ -2120,15 +_,34 @@
+@@ -2120,15 +_,41 @@
  
      @Override
      public void handleSignUpdate(ServerboundSignUpdatePacket packet) {
 -        List<String> lines = packet.lines().stream().map(ChatFormatting::stripFormatting).collect(Collectors.toList());
+-        this.filterTextPacket(lines).thenAcceptAsync(filteredLines -> this.updateSignText(packet, (List<FilteredText>)filteredLines), this.server);
 +        // Paper start - limit client sign length
 +        final java.util.function.UnaryOperator<String> lineLimiter = line -> {
 +            if (MAX_SIGN_LINE_LENGTH <= 0) return line;
@@ -2836,7 +2962,14 @@
 +        };
 +        List<String> lines = packet.lines().stream().map(lineLimiter).map(ChatFormatting::stripFormatting).collect(Collectors.toList());
 +        // Paper end - limit client sign length
-         this.filterTextPacket(lines).thenAcceptAsync(filteredLines -> this.updateSignText(packet, (List<FilteredText>)filteredLines), this.server);
++        // Folia start - region threading
++        this.filterTextPacket(lines).thenAcceptAsync(filteredLines -> this.updateSignText(packet, (List<FilteredText>)filteredLines), this.player::queuePacketTask)
++                .whenComplete((Object res, Throwable thr) -> {
++            if (thr != null) {
++                LOGGER.error("Failed to handle sign update packet", thr);
++            }
++        });
++        // Folia end - region threading
      }
  
      private void updateSignText(ServerboundSignUpdatePacket packet, List<FilteredText> lines) {
@@ -2957,7 +3090,7 @@
          this.chatMessageChain
              .append(
                  () -> {
-+                    this.server.executeBlocking(() -> { // Paper - Broadcast chat session update s
++                    io.papermc.paper.threadedregions.RegionizedServer.getInstance().blockOn(() -> { // Paper - Broadcast chat session update sync // Folia - region threading
                      this.player.setChatSession(chatSession);
                      this.server
                          .getPlayerList()
@@ -3009,7 +3142,7 @@
          this.clientLoadedTimeoutTimer = 0;
      }
  
-@@ -2317,4 +_,80 @@
+@@ -2317,4 +_,68 @@
          this.waitingForRespawn = false;
          this.clientLoadedTimeoutTimer = 60;
      }
@@ -3034,19 +3167,7 @@
 +
 +    @Override
 +    public void disconnectAsync(final net.minecraft.network.DisconnectionDetails disconnectionInfo) {
-+        if (this.cserver.isPrimaryThread()) {
-+            this.disconnect(disconnectionInfo);
-+            return;
-+        }
-+
-+        this.connection.setReadOnly();
-+        this.server.scheduleOnMain(() -> {
-+            this.disconnect(disconnectionInfo);
-+            if (this.player.quitReason == null) {
-+                // cancelled
-+                this.connection.enableAutoRead();
-+            }
-+        });
++        this.disconnect(disconnectionInfo); // Folia - threaded regions
 +    }
 +
 +    public final boolean isDisconnected() {

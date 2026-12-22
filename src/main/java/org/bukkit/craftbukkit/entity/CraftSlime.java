@@ -10,6 +10,7 @@ public class CraftSlime extends CraftAbstractCubeMob implements Slime, CraftEnem
 
     @Override
     public net.minecraft.world.entity.monster.cubemob.Slime getHandle() {
+        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this.entity, "Accessing entity state off owning region's thread"); // Folia - region threading
         return (net.minecraft.world.entity.monster.cubemob.Slime) this.entity;
     }
 }

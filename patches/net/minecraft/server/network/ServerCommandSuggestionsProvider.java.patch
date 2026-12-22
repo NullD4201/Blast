@@ -27,3 +27,12 @@
                  } catch (Exception e) {
                      LOGGER.error("Failed to resolve command suggestions for {}", this.player.getGameProfile().name(), e);
                  }
+@@ -65,7 +_,7 @@
+ 
+     private void trySchedule() {
+         if (this.hasBudget) {
+-            this.player.level().getServer().execute(this::tryProcessRequest);
++            this.player.getBukkitEntity().taskScheduler.schedule((ServerPlayer player) -> this.tryProcessRequest(), null, 1L); // Folia - region threading
+         }
+     }
+ 

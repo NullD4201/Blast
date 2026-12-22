@@ -1,0 +1,30 @@
+--- a/net/minecraft/server/commands/RecipeCommand.java
++++ b/net/minecraft/server/commands/RecipeCommand.java
+@@ -94,7 +_,12 @@
+         CommandResponseTracker<ServerPlayer> response = CommandResponseTracker.create();
+ 
+         for (ServerPlayer player : players) {
+-            response.track(player, player.awardRecipes(recipes));
++            // Folia start - region threading
++            response.track(player);
++            player.getBukkitEntity().taskScheduler.schedule((ServerPlayer newPlayer) -> {
++                newPlayer.awardRecipes(recipes);
++            }, null, 1L);
++            // Folia end - region threading
+         }
+ 
+         return response.sendFeedback(source, true, RESPONSE_GIVE);
+@@ -104,7 +_,12 @@
+         CommandResponseTracker<ServerPlayer> response = CommandResponseTracker.create();
+ 
+         for (ServerPlayer player : players) {
+-            response.track(player, player.resetRecipes(recipes));
++            // Folia start - region threading
++            response.track(player);
++            player.getBukkitEntity().taskScheduler.schedule((ServerPlayer newPlayer) -> {
++                newPlayer.resetRecipes(recipes);
++            }, null, 1L);
++            // Folia end - region threading
+         }
+ 
+         return response.sendFeedback(source, true, RESPONSE_TAKE);

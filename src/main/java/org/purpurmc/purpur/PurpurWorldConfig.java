@@ -2152,8 +2152,8 @@ public class PurpurWorldConfig {
     public boolean magmaCubeControllable = true;
     public String magmaCubeMaxHealth = "size * size";
     public String magmaCubeAttackDamage = "size";
-    public Map<Integer, Double> magmaCubeMaxHealthCache = new HashMap<>();
-    public Map<Integer, Double> magmaCubeAttackDamageCache = new HashMap<>();
+    public Map<Integer, Double> magmaCubeMaxHealthCache = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
+    public Map<Integer, Double> magmaCubeAttackDamageCache = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
     public boolean magmaCubeTakeDamageFromWater = false;
     public boolean magmaCubeAlwaysDropExp = false;
     private void magmaCubeSettings() {
@@ -2397,8 +2397,8 @@ public class PurpurWorldConfig {
     public boolean phantomAllowGriefing = false;
     public String phantomMaxHealth = "20.0";
     public String phantomAttackDamage = "6 + size";
-    public Map<Integer, Double> phantomMaxHealthCache = new HashMap<>();
-    public Map<Integer, Double> phantomAttackDamageCache = new HashMap<>();
+    public Map<Integer, Double> phantomMaxHealthCache = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
+    public Map<Integer, Double> phantomAttackDamageCache = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
     public double phantomAttackedByCrystalRadius = 0.0D;
     public float phantomAttackedByCrystalDamage = 1.0F;
     public double phantomOrbitCrystalRadius = 0.0D;
@@ -2969,8 +2969,8 @@ public class PurpurWorldConfig {
     public boolean slimeControllable = true;
     public String slimeMaxHealth = "size * size";
     public String slimeAttackDamage = "size";
-    public Map<Integer, Double> slimeMaxHealthCache = new HashMap<>();
-    public Map<Integer, Double> slimeAttackDamageCache = new HashMap<>();
+    public Map<Integer, Double> slimeMaxHealthCache = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
+    public Map<Integer, Double> slimeAttackDamageCache = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
     public boolean slimeTakeDamageFromWater = false;
     public boolean slimeAlwaysDropExp = false;
     private void slimeSettings() {

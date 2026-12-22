@@ -31,7 +31,7 @@ public class BlockEventDispatcher {
 
     @SubscribeEvent(receiveCanceled = true)
     public void onBlockDrops(BlockDropsEvent event) {
-        if (event.getLevel().captureDrops != null) {
+        if (event.getLevel().getCurrentWorldData().captureDrops != null) {
             return; // Paper - player block breaks are handled by ServerPlayerGameMode with a full drop capture
         }
         org.bukkit.block.Block block = CraftBlock.at(event.getLevel(), event.getPos());

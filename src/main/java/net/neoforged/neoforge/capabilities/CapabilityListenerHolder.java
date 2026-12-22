@@ -38,7 +38,7 @@ public class CapabilityListenerHolder {
     /**
      * Adds a listener.
      */
-    public void addListener(BlockPos pos, ICapabilityInvalidationListener listener) {
+    public synchronized void addListener(BlockPos pos, ICapabilityInvalidationListener listener) {
         pos = pos.immutable();
         var chunkHolder = byChunkThenBlock.computeIfAbsent(ChunkPos.pack(pos), l -> new Long2ReferenceOpenHashMap<>());
         var listenersSet = chunkHolder.computeIfAbsent(pos.asLong(), l -> new ObjectOpenHashSet<>());
@@ -54,36 +54,56 @@ public class CapabilityListenerHolder {
      * Invalidates listeners at a specific block position.
      */
     public void invalidatePos(BlockPos pos) {
-        var chunkHolder = byChunkThenBlock.get(ChunkPos.pack(pos));
-        if (chunkHolder != null) {
-            var caches = chunkHolder.get(pos.asLong());
-            if (caches != null)
-                invalidateList(caches);
+        // Blast start - region threading
+        final Set<ListenerReference> caches;
+        final ListenerReference[] references;
+        synchronized (this) {
+            var chunkHolder = byChunkThenBlock.get(ChunkPos.pack(pos));
+            caches = chunkHolder == null ? null : chunkHolder.get(pos.asLong());
+            if (caches == null) {
+                return;
+            }
+            references = caches.toArray(ListenerReference[]::new);
         }
+        invalidateList(caches, references);
+        // Blast end - region threading
     }
 
     /**
      * Invalidates listeners at a specific chunk position.
      */
     public void invalidateChunk(ChunkPos chunkPos) {
-        var chunkHolder = byChunkThenBlock.get(chunkPos.pack());
-        if (chunkHolder != null) {
+        // Blast start - region threading
+        final java.util.Map<Set<ListenerReference>, ListenerReference[]> lists = new java.util.IdentityHashMap<>();
+        synchronized (this) {
+            var chunkHolder = byChunkThenBlock.get(chunkPos.pack());
+            if (chunkHolder == null) {
+                return;
+            }
             for (var caches : chunkHolder.values())
-                invalidateList(caches);
+                lists.put(caches, caches.toArray(ListenerReference[]::new));
         }
+        lists.forEach(this::invalidateList);
+        // Blast end - region threading
     }
 
-    private void invalidateList(Set<ListenerReference> caches) {
-        caches.removeIf(ref -> {
+    // Blast start - region threading - listeners run without holding the lock
+    private void invalidateList(Set<ListenerReference> caches, ListenerReference[] references) {
+        for (var ref : references) {
             var listener = ref.get();
-            return listener == null || !listener.onInvalidate();
-        });
+            if (listener == null || !listener.onInvalidate()) {
+                synchronized (this) {
+                    caches.remove(ref);
+                }
+            }
+        }
     }
+    // Blast end - region threading
 
     /**
      * Poll the reference queue, and remove garbage-collected listener references entries from {@link #byChunkThenBlock}.
      */
-    public void clean() {
+    public synchronized void clean() {
         while (true) {
             ListenerReference ref = (ListenerReference) queue.poll();
             if (ref == null)

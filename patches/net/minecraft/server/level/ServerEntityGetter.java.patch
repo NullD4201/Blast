@@ -1,0 +1,30 @@
+--- a/net/minecraft/server/level/ServerEntityGetter.java
++++ b/net/minecraft/server/level/ServerEntityGetter.java
+@@ -16,15 +_,15 @@
+     ServerLevel getLevel();
+ 
+     default @Nullable Player getNearestPlayer(TargetingConditions targetConditions, LivingEntity source) {
+-        return this.getNearestEntity(this.players(), targetConditions, source, source.getX(), source.getY(), source.getZ());
++        return this.getNearestEntity(this.getLocalPlayers(), targetConditions, source, source.getX(), source.getY(), source.getZ()); // Folia - region threading
+     }
+ 
+     default @Nullable Player getNearestPlayer(TargetingConditions targetConditions, LivingEntity source, double x, double y, double z) {
+-        return this.getNearestEntity(this.players(), targetConditions, source, x, y, z);
++        return this.getNearestEntity(this.getLocalPlayers(), targetConditions, source, x, y, z); // Folia - region threading
+     }
+ 
+     default @Nullable Player getNearestPlayer(TargetingConditions targetConditions, double x, double y, double z) {
+-        return this.getNearestEntity(this.players(), targetConditions, null, x, y, z);
++        return this.getNearestEntity(this.getLocalPlayers(), targetConditions, null, x, y, z); // Folia - region threading
+     }
+ 
+     default <T extends LivingEntity> @Nullable T getNearestEntity(
+@@ -89,7 +_,7 @@
+     default List<Player> getNearbyPlayers(TargetingConditions targetConditions, LivingEntity source, AABB bb) {
+         List<Player> foundPlayers = new ArrayList<>();
+ 
+-        for (Player player : this.players()) {
++        for (Player player : this.getLocalPlayers()) { // Folia - region threading
+             if (bb.contains(player.getX(), player.getY(), player.getZ()) && targetConditions.test(this.getLevel(), source, player)) {
+                 foundPlayers.add(player);
+             }

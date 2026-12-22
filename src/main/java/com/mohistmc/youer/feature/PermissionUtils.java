@@ -11,8 +11,8 @@ import org.bukkit.craftbukkit.entity.CraftHumanEntity;
 
 public class PermissionUtils {
 
-    private static final Map<CraftHumanEntity, String> cache_console = new HashMap<>();
-    private static final Map<CraftHumanEntity, String> cache_player = new HashMap<>();
+    private static final Map<CraftHumanEntity, String> cache_console = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
+    private static final Map<CraftHumanEntity, String> cache_player = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
 
     public static void debug(CraftHumanEntity player, StackTraceElement[] elements, String permission) {
         if (YouerConfig.permissions_debug_console) {

@@ -1,31 +1,42 @@
 --- a/net/minecraft/world/entity/npc/wanderingtrader/WanderingTraderSpawner.java
 +++ b/net/minecraft/world/entity/npc/wanderingtrader/WanderingTraderSpawner.java
-@@ -37,30 +_,38 @@
+@@ -30,50 +_,58 @@
+     private static final int SPAWN_CHANCE_INCREASE = 25;
+     private static final int SPAWN_ONE_IN_X_CHANCE = 10;
+     private static final int NUMBER_OF_SPAWN_ATTEMPTS = 10;
+-    private final RandomSource random = RandomSource.create();
++    private final RandomSource random = io.papermc.paper.threadedregions.util.ThreadLocalRandomSource.INSTANCE; // Folia - region threading
+     private final SavedDataStorage savedDataStorage;
+-    private int tickDelay;
+-    private @Nullable WanderingTraderData traderData;
++    // Folia - moved to global data
  
      public WanderingTraderSpawner(SavedDataStorage savedDataStorage) {
          this.savedDataStorage = savedDataStorage;
 -        this.tickDelay = 1200;
-+        this.tickDelay = Integer.MIN_VALUE; // Paper - Add Wandering Trader spawn rate config options
-         this.traderData = null;
+-        this.traderData = null;
++        // Folia - moved to global data
      }
  
      @Override
 -    public void tick(ServerLevel level, boolean spawnEnemies) {
 +    public void tick(final ServerLevel level, final boolean spawnEnemies) {
++        WanderingTraderData data = this.getTraderData(); // Folia - moved up
 +        // Paper start - Add Wandering Trader spawn rate config options
-+        if (this.tickDelay == Integer.MIN_VALUE) {
-+            this.tickDelay = level.paperConfig().entities.spawning.wanderingTrader.spawnMinuteLength;
-+            WanderingTraderData data = this.getTraderData();
++        if (data.tickDelay == Integer.MIN_VALUE) { // Folia - moved to WanderingTraderData
++            data.tickDelay = level.paperConfig().entities.spawning.wanderingTrader.spawnMinuteLength; // Folia - moved to WanderingTraderData
++            // Folia - move up
 +            data.setSpawnDelay(level.paperConfig().entities.spawning.wanderingTrader.spawnDayLength);
 +            data.setSpawnChance(level.paperConfig().entities.spawning.wanderingTrader.spawnChanceMin);
 +        }
          if (level.getGameRules().get(GameRules.SPAWN_WANDERING_TRADERS)) {
 -            if (--this.tickDelay <= 0) {
 -                this.tickDelay = 1200;
-+            if (this.tickDelay - 1 <= 0) { // Paper - Prevent tickDelay going below 0
-+                this.tickDelay = level.paperConfig().entities.spawning.wanderingTrader.spawnMinuteLength;
-                 WanderingTraderData data = this.getTraderData();
+-                WanderingTraderData data = this.getTraderData();
 -                int spawnDelay = data.spawnDelay() - 1200;
++            if (data.tickDelay - 1 <= 0) { // Paper - Prevent tickDelay going below 0 // Folia - moved to WanderingTraderData
++                data.tickDelay = level.paperConfig().entities.spawning.wanderingTrader.spawnMinuteLength; // Folia - moved to WanderingTraderData
++                // Folia - move up
 +                int spawnDelay = data.spawnDelay() - level.paperConfig().entities.spawning.wanderingTrader.spawnMinuteLength;
                  data.setSpawnDelay(spawnDelay);
                  if (spawnDelay <= 0) {
@@ -44,10 +55,28 @@
                      }
                  }
 -            }
-+            } else { this.tickDelay--; } // Paper - Prevent tickDelay going below 0
++            } else { data.tickDelay--; } // Paper - Prevent tickDelay going below 0 // Folia - moved to WanderingTraderData
          }
      }
  
+     private WanderingTraderData getTraderData() {
+-        if (this.traderData == null) {
+-            this.traderData = this.savedDataStorage.computeIfAbsent(WanderingTraderData.TYPE);
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData(); // Folia - region threading
++        if (worldData.wanderingTraderData == null) { // Folia - region threading
++            worldData.wanderingTraderData = new net.minecraft.world.level.saveddata.WanderingTraderData(); // Folia - region threading
+         }
+ 
+-        return this.traderData;
++        return worldData.wanderingTraderData; // Folia - region threading
+     }
+ 
+     private boolean spawn(ServerLevel level) {
+-        Player player = level.getRandomPlayer();
++        Player player = level.getRandomLocalPlayer(); // Folia - region threading
+         if (player == null) {
+             return true;
+         }
 @@ -93,13 +_,13 @@
                  return false;
              }

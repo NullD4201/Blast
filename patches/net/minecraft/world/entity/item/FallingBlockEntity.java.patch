@@ -67,6 +67,7 @@
              this.applyGravity();
              this.move(MoverType.SELF, this.getDeltaMovement());
              this.applyEffectsFromBlocks();
+-            this.handlePortal();
 +            // Paper start - Configurable falling blocks height nerf
 +            if (this.level().paperConfig().fixes.fallingBlockHeightNerf.test(v -> this.getY() > v)) {
 +                if (this.dropItem && this.level() instanceof final ServerLevel serverLevel && serverLevel.getGameRules().get(GameRules.ENTITY_DROPS)) {
@@ -76,7 +77,7 @@
 +                return;
 +            }
 +            // Paper end - Configurable falling blocks height nerf
-             this.handlePortal();
++            //this.handlePortal(); // Folia - region threading
              if (this.level() instanceof ServerLevel serverLevel && (this.isAlive() || this.forceTickAfterTeleportToDuplicate)) {
                  BlockPos pos = this.blockPosition();
                  boolean isConcrete = this.blockState.getBlock() instanceof ConcretePowderBlock;

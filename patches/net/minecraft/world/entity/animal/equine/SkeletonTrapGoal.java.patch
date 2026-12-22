@@ -20,7 +20,7 @@
      public void tick() {
          ServerLevel level = (ServerLevel)this.horse.level();
 +        // Neo: Trigger the trap in a tick task to avoid crashes when mods add goals to skeleton horses (MC-206338 / MinecraftForge#7509)
-+        level.getServer().schedule(new net.minecraft.server.TickTask(level.getServer().getTickCount(), () -> {
++        this.horse.getBukkitEntity().taskScheduler.schedule((net.minecraft.world.entity.Entity scheduledHorse) -> { // Blast - region threading
 +        if (!this.horse.isAlive()) return;
 +        if (!new com.destroystokyo.paper.event.entity.SkeletonHorseTrapEvent((org.bukkit.entity.SkeletonHorse) this.horse.getBukkitEntity(), this.eligiblePlayers).callEvent()) return; // Paper
          DifficultyInstance difficulty = level.getCurrentDifficultyAt(this.horse.blockPosition());
@@ -51,7 +51,7 @@
                  }
              }
          }
-+        }));
++        }, null, 1L);
      }
  
      private @Nullable AbstractHorse createHorse(DifficultyInstance difficulty) {

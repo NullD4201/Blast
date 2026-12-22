@@ -5,25 +5,32 @@
      private int absoluteMaxSize = 29999984;
      private WorldBorder.BorderExtent extent = new WorldBorder.StaticBorderExtent(5.999997E7F);
 +    public net.minecraft.server.level.@org.jspecify.annotations.Nullable ServerLevel world; // CraftBukkit
-+    private int lastTick = -1; // Paper - Prevent ticking virtual world borders multiple times per server tick
++    // Folia - region threadeing - duplicates are checked by tick loop
  
      public WorldBorder() {
          this(WorldBorder.Settings.DEFAULT);
-@@ -57,6 +_,20 @@
+@@ -45,6 +_,8 @@
+         this.settings = settings;
+     }
+ 
++    // Folia - region threading - TODO make this shit thread-safe
++
+     public boolean isWithinBounds(BlockPos pos) {
+         return this.isWithinBounds(pos.getX(), pos.getZ());
+     }
+@@ -57,6 +_,18 @@
          return this.isWithinBounds(pos.getMinBlockX(), pos.getMinBlockZ()) && this.isWithinBounds(pos.getMaxBlockX(), pos.getMaxBlockZ());
      }
  
 +    // Paper start - Bound treasure maps to world border
-+    private final BlockPos.MutableBlockPos mutPos = new BlockPos.MutableBlockPos();
++    private static final ThreadLocal<BlockPos.MutableBlockPos> mutPos = ThreadLocal.withInitial(() -> new BlockPos.MutableBlockPos()); // Folia - region threading
 +
 +    public boolean isBlockInBounds(int x, int z) {
-+        this.mutPos.set(x, 64, z);
-+        return this.isWithinBounds(this.mutPos);
++        return this.isWithinBounds(mutPos.get().set(x, 64, z)); // Folia - region threading
 +    }
 +
 +    public boolean isChunkInBounds(int chunkX, int chunkZ) {
-+        this.mutPos.set(((chunkX << 4) + 15), 64, (chunkZ << 4) + 15);
-+        return this.isWithinBounds(this.mutPos);
++        return this.isWithinBounds(mutPos.get().set(((chunkX << 4) + 15), 64, (chunkZ << 4) + 15)); // Folia - region threading
 +    }
 +    // Paper end - Bound treasure maps to world border
 +
@@ -97,16 +104,11 @@
          this.listeners.add(listener);
      }
  
-@@ -279,6 +_,12 @@
+@@ -279,6 +_,7 @@
      }
  
      public void tick() {
-+        // Paper start - Prevent ticking virtual world borders multiple times per server tick
-+        if (this.lastTick == net.minecraft.server.MinecraftServer.currentTick) {
-+            return;
-+        }
-+        this.lastTick = net.minecraft.server.MinecraftServer.currentTick;
-+        // Paper end - Prevent ticking virtual world borders multiple times per server tick
++        // Folia - region threadeing - duplicates are checked by tick loop
          this.extent = this.extent.update();
      }
  

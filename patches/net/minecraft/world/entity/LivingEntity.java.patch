@@ -105,7 +105,16 @@
      private @Nullable LivingEntity lastHurtMob;
      private int lastHurtMobTimestamp;
      private float speed;
-@@ -282,14 +_,40 @@
+@@ -270,7 +_,7 @@
+     private BlockPos lastPos;
+     private Optional<BlockPos> lastClimbablePos = Optional.empty();
+     private @Nullable DamageSource lastDamageSource;
+-    private long lastDamageStamp;
++    private long lastDamageStamp = Long.MIN_VALUE; // Folia - region threading
+     protected int autoSpinAttackTicks;
+     protected float autoSpinAttackDmg;
+     protected @Nullable ItemStack autoSpinAttackItemStack;
+@@ -282,14 +_,60 @@
      private final EnumMap<EquipmentSlot, Reference2ObjectMap<Enchantment, Set<EnchantmentLocationBasedEffect>>> activeLocationDependentEnchantments = new EnumMap<>(
          EquipmentSlot.class
      );
@@ -132,6 +141,26 @@
 +    public int invulnerableDuration = LivingEntity.DAMAGE_COOLDOWN_DURATION; // Paper - configurable invulnerable duration
 +    protected boolean shouldBurnInDay = false; public boolean shouldBurnInDay() { return this.shouldBurnInDay; } public void setShouldBurnInDay(boolean shouldBurnInDay) { this.shouldBurnInDay = shouldBurnInDay; } // Purpur - API for any mob to burn daylight
 +    // CraftBukkit end
++    // Folia start - region threading
++    @Override
++    public void updateTicks(long fromTickOffset, long fromRedstoneTimeOffset) {
++        super.updateTicks(fromTickOffset, fromRedstoneTimeOffset);
++        if (this.lastDamageStamp != Long.MIN_VALUE) {
++            this.lastDamageStamp += fromRedstoneTimeOffset;
++        }
++    }
++
++    @Override
++    public boolean canBeSpectated() {
++        return super.canBeSpectated() && this.getHealth() > 0.0F;
++    }
++
++    @Override
++    protected void resetStoredPositions() {
++        super.resetStoredPositions();
++        this.lastClimbablePos = Optional.empty();
++    }
++    // Folia end - region threading
 +
 +    // CraftBukkit end
 +    public EntityDamageEvent bukkitEntityDamageEvent;
@@ -231,6 +260,15 @@
                      }
                  } else if (this.getAirSupply() < this.getMaxAirSupply() && MobEffectUtil.shouldEffectsRefillAirsupply(this)) {
                      this.setAirSupply(this.increaseAirSupply(this.getAirSupply()));
+@@ -480,7 +_,7 @@
+ 
+         if (this.isDeadOrDying() && this.level().shouldTickDeath(this)) {
+             this.tickDeath();
+-        }
++        } else { this.broadcastedDeath = false; } // Folia - region threading
+ 
+         if (this.lastHurtByPlayerMemoryTime > 0) {
+             this.lastHurtByPlayerMemoryTime--;
 @@ -501,14 +_,25 @@
              }
          }
@@ -246,7 +284,7 @@
 +    private void lagCompensation() {
 +        if (this.level().isClientSide()) return;
 +
-+        for (int i = 0; i < ((ServerLevel) this.level()).tpsCalculator.applicableMissedTicks(); i++) {
++        for (int i = 0; i < ((ServerLevel) this.level()).getCurrentWorldData().tpsCalculator.applicableMissedTicks(); i++) {
 +            tickEffects();
 +        }
 +    }
@@ -258,12 +296,19 @@
      }
  
      @Override
-@@ -577,7 +_,7 @@
+@@ -573,11 +_,13 @@
+         return true;
+     }
+ 
++    public boolean broadcastedDeath = false; // Folia - region threading
+     protected void tickDeath() {
          this.deathTime++;
          if (this.deathTime >= 20 && !this.level().isClientSide() && !this.isRemoved()) {
-             this.level().broadcastEntityEvent(this, (byte)60);
+-            this.level().broadcastEntityEvent(this, (byte)60);
 -            this.remove(Entity.RemovalReason.KILLED);
-+            this.remove(Entity.RemovalReason.KILLED, EntityRemoveEvent.Cause.DEATH); // CraftBukkit - add Bukkit remove cause
++            this.level().broadcastEntityEvent(this, (byte)60); this.broadcastedDeath = true; // Folia - region threading - death has been broadcasted
++            if (!(this instanceof ServerPlayer)) this.remove(Entity.RemovalReason.KILLED, EntityRemoveEvent.Cause.DEATH); // CraftBukkit - add Bukkit remove cause // Folia - region threading - don't remove, we want the tick scheduler to be running
++            if ((this instanceof ServerPlayer)) this.unRide(); // Folia - region threading - unmount player when dead
          }
      }
  
@@ -473,7 +518,8 @@
 +        // CraftBukkit end
 +        this.setHealth(input.getFloatOr("Health", this.getMaxHealth()), false); // Paper - Fix MC-17876
          this.hurtTime = input.getShortOr("HurtTime", (short)0);
-         this.deathTime = input.getShortOr("DeathTime", (short)0);
+-        this.deathTime = input.getShortOr("DeathTime", (short)0);
++        this.deathTime = input.getShortOr("DeathTime", (short)0); this.broadcastedDeath = false; // Folia - region threading
          this.setSharedFlag(7, input.getBooleanOr("FallFlying", false));
          input.read("sleeping_pos", BlockPos.CODEC).ifPresentOrElse(sleepingPos -> {
 +            if (this.position().distanceToSqr(sleepingPos.getX(), sleepingPos.getY(), sleepingPos.getZ()) < Mth.square(16)) { // Paper - The sleeping pos will always also set the actual pos, so a desync suggests something is wrong
@@ -608,7 +654,7 @@
      }
  
      public Collection<MobEffectInstance> getActiveEffects() {
-@@ -1008,30 +_,88 @@
+@@ -1008,30 +_,89 @@
      }
  
      public final boolean addEffect(MobEffectInstance newEffect) {
@@ -636,6 +682,7 @@
 +
 +    public boolean addEffect(final MobEffectInstance newEffect, final @Nullable Entity source, final EntityPotionEffectEvent.Cause cause, final boolean fireEvent) {
 +        // Paper end - Don't fire sync event during generation
++        if (!this.hasNullCallback()) ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot add effects to entities asynchronously"); // Folia - region threading
 +        if (this.tickingEffects) {
 +            this.deferredEffectUpdates.offer(() -> this.addEffect(newEffect, source, cause, fireEvent));
 +            return true;
@@ -1049,6 +1096,15 @@
              this.playHurtSound(source);
              this.playSecondaryHurtSound(source);
          }
+@@ -1271,7 +_,7 @@
+         boolean success = !blocked || damage > 0.0F;
+         if (success) {
+             this.lastDamageSource = source;
+-            this.lastDamageStamp = this.level().getGameTime();
++            this.lastDamageStamp = this.level().getRedstoneGameTime(); // Folia - region threading
+ 
+             for (MobEffectInstance effect : this.getActiveEffects()) {
+                 effect.onMobHurt(level, this, source, damage);
 @@ -1289,6 +_,10 @@
              CriteriaTriggers.PLAYER_HURT_ENTITY.trigger(sourcePlayer, this, source, originalDamage, damage, blocked);
          }
@@ -1271,6 +1327,15 @@
                  player.awardStat(Stats.ITEM_USED.get(protectionItem.getItem()));
                  CriteriaTriggers.USED_TOTEM.trigger(player, protectionItem);
                  protectionItem.causeUseVibration(this, GameEvent.ITEM_INTERACT_FINISH);
+@@ -1428,7 +_,7 @@
+     }
+ 
+     public @Nullable DamageSource getLastDamageSource(int damageSourceTimeout) {
+-        return this.level().getGameTime() - this.lastDamageStamp > damageSourceTimeout ? null : this.lastDamageSource;
++        return this.lastDamageStamp == Long.MIN_VALUE || this.level().getRedstoneGameTime() - this.lastDamageStamp > damageSourceTimeout ? null : this.lastDamageSource; // Folia - region threading
+     }
+ 
+     protected void playHurtSound(DamageSource source) {
 @@ -1455,31 +_,57 @@
          }
      }
@@ -1418,9 +1483,9 @@
 +        // CraftBukkit start - Update getExpReward() above if the removed if() changes!
 +        if (!(this instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon)) { // CraftBukkit - SPIGOT-2420: Special case ender dragon will drop the xp over time
 +            int reward = net.neoforged.neoforge.event.EventHooks.getExperienceDrop(this, this.getLastHurtByPlayer(), this.getExperienceReward(level, killer));
-+            ExperienceOrb.fake_award.set(true);
++            ExperienceOrb.fake_award.get().set(true);
 +            ExperienceOrb.award((ServerLevel) this.level(), this.position(), reward);
-+            ExperienceOrb.awardWithDirection(level, this.position(), Vec3.ZERO, ExperienceOrb.fake_award_amount.getAndSet(0), this instanceof ServerPlayer ? org.bukkit.entity.ExperienceOrb.SpawnReason.PLAYER_DEATH : org.bukkit.entity.ExperienceOrb.SpawnReason.ENTITY_DEATH, killer, this); // Paper
++            ExperienceOrb.awardWithDirection(level, this.position(), Vec3.ZERO, ExperienceOrb.fake_award_amount.get().getAndSet(0), this instanceof ServerPlayer ? org.bukkit.entity.ExperienceOrb.SpawnReason.PLAYER_DEATH : org.bukkit.entity.ExperienceOrb.SpawnReason.ENTITY_DEATH, killer, this); // Paper
 +            this.expToDrop = 0;
          }
 +        // CraftBukkit end
@@ -1683,6 +1748,19 @@
          }
      }
  
+@@ -1969,10 +_,10 @@
+     }
+ 
+     public @Nullable LivingEntity getKillCredit() {
+-        if (this.lastHurtByPlayer != null) {
++        if (this.lastHurtByPlayer != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.lastHurtByPlayer.getEntity(this.level(), Player.class))) { // Folia - region threading
+             return this.lastHurtByPlayer.getEntity(this.level(), Player.class);
+         } else {
+-            return this.lastHurtByMob != null ? this.lastHurtByMob.getEntity(this.level(), LivingEntity.class) : null;
++            return this.lastHurtByMob != null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.lastHurtByMob.getEntity(this.level(), LivingEntity.class)) ? this.lastHurtByMob.getEntity(this.level(), LivingEntity.class) : null; // Folia - region threading
+         }
+     }
+ 
 @@ -1989,8 +_,18 @@
      }
  
@@ -1725,6 +1803,15 @@
          this.hurtDuration = 10;
          this.hurtTime = this.hurtDuration;
          SoundEvent hurtSound = this.getHurtSound(source);
+@@ -2046,7 +_,7 @@
+         }
+ 
+         this.lastDamageSource = source;
+-        this.lastDamageStamp = this.level().getGameTime();
++        this.lastDamageStamp = this.level().getRedstoneGameTime(); // Folia - region threading
+     }
+ 
+     @Override
 @@ -2160,13 +_,17 @@
  
      private void swapHandItems() {
@@ -2063,7 +2150,7 @@
 +            // Purpur start - Ridables
 +            if (getRider() != null) {
 +                getRider().resetLastActionTime();
-+                if (((ServerLevel) level()).hasRidableMoveEvent && this instanceof Mob) {
++                if (((ServerLevel) level()).getCurrentWorldData().hasRidableMoveEvent && this instanceof Mob) {
 +                    Location from = new Location(level().getWorld(), xo, yo, zo, this.yRotO, this.xRotO);
 +                    Location to = new Location(level().getWorld(), getX(), getY(), getZ(), this.getYRot(), this.getXRot());
 +                    org.purpurmc.purpur.event.entity.RidableMoveEvent event = new org.purpurmc.purpur.event.entity.RidableMoveEvent((org.bukkit.entity.Mob) this.getBukkitEntity(), (org.bukkit.entity.Player) getRider().getBukkitEntity(), from, to.clone());
@@ -2127,7 +2214,7 @@
 +        // Paper start - Add EntityMoveEvent
 +        // Purpur start - Ridables
 +        if (this.xo != this.getX() || this.yo != this.getY() || this.zo != this.getZ() || this.yRotO != this.getYRot() || this.xRotO != this.getXRot()) {
-+            if (((ServerLevel) this.level()).hasEntityMoveEvent && !(this instanceof Player)) {
++        if (((ServerLevel) this.level()).getCurrentWorldData().hasEntityMoveEvent && !(this instanceof Player)) { // Folia - region threading
 +                // Purpur end - Ridables
 +                Location from = new Location(this.level().getWorld(), this.xo, this.yo, this.zo, this.yRotO, this.xRotO);
 +                Location to = new Location(this.level().getWorld(), this.getX(), this.getY(), this.getZ(), this.getYRot(), this.getXRot());
@@ -2141,7 +2228,7 @@
 +            // Purpur start - Ridables
 +            if (getRider() != null) {
 +                getRider().resetLastActionTime();
-+                if (((ServerLevel) level()).hasRidableMoveEvent && this instanceof Mob) {
++                if (((ServerLevel) level()).getCurrentWorldData().hasRidableMoveEvent && this instanceof Mob) {
 +                    Location from = new Location(level().getWorld(), xo, yo, zo, this.yRotO, this.xRotO);
 +                    Location to = new Location(level().getWorld(), getX(), getY(), getZ(), this.getYRot(), this.getXRot());
 +                    org.purpurmc.purpur.event.entity.RidableMoveEvent event = new org.purpurmc.purpur.event.entity.RidableMoveEvent((org.bukkit.entity.Mob) getBukkitLivingEntity(), (org.bukkit.entity.Player) getRider().getBukkitEntity(), from, to.clone());
@@ -2616,7 +2703,7 @@
      public boolean isSuppressingSlidingDownLadder() {
          return this.isShiftKeyDown();
      }
-@@ -3646,10 +_,49 @@
+@@ -3646,46 +_,126 @@
      }
  
      public boolean randomTeleport(double xx, double yy, double zz, boolean showParticles, TagKey<Block> avoidanceTag) {
@@ -2668,7 +2755,11 @@
          double y = yy;
          Level level = this.level();
          WorldBorder worldBorder = level.getWorldBorder();
-@@ -3660,32 +_,73 @@
+         Vec3 clamped = worldBorder.clampVec3ToBound(xx, y, zz);
+         BlockPos.MutableBlockPos pos = BlockPos.containing(clamped).mutable();
+-        if (level.hasChunkAt(pos)) {
++        if (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor((ServerLevel)level, pos) && level.hasChunkAt(pos)) { // Folia - region threading
+             while (pos.getY() > level.getMinY()) {
                  pos.move(Direction.DOWN);
                  BlockState state = level.getBlockState(pos);
                  if (state.is(BlockTags.ENTITIES_CAN_TELEPORT_TO)) {
@@ -2781,6 +2872,18 @@
      }
  
      public void stopSleeping() {
+@@ -3835,6 +_,11 @@
+                 this.setXRot(0.0F);
+             }
+         });
++        // Folia start - separate out
++        this.stopSleepingRaw();
++    }
++    public void stopSleepingRaw() {
++        // Folia end - separate out
+         Vec3 pos = this.position();
+         this.setPose(Pose.STANDING);
+         this.setPos(pos.x, pos.y, pos.z);
 @@ -3852,7 +_,7 @@
      }
  

@@ -955,7 +955,7 @@ public class CraftEventFactory {
         return false;
     }
 
-    public static BlockPos sourceBlockOverride = null; // SPIGOT-7068: Add source block override, not the most elegant way but better than passing down a BlockPos up to five methods deep.
+    public static final ThreadLocal<BlockPos> sourceBlockOverrideRT = new ThreadLocal<>(); // SPIGOT-7068: Add source block override, not the most elegant way but better than passing down a BlockPos up to five methods deep. // Folia - region threading
 
     public static boolean handleBlockSpreadEvent(LevelAccessor level, BlockPos source, BlockPos target, net.minecraft.world.level.block.state.BlockState state, @net.minecraft.world.level.block.Block.UpdateFlags int flags) {
         return handleBlockSpreadEvent(level, source, target, state, flags, false);
@@ -971,7 +971,7 @@ public class CraftEventFactory {
         CraftBlockState snapshot = CraftBlockStates.getBlockState(level, target);
         snapshot.setBlock(state);
 
-        BlockSpreadEvent event = new BlockSpreadEvent(snapshot.getBlock(), CraftBlock.at(level, sourceBlockOverride != null ? sourceBlockOverride : source), snapshot);
+        BlockSpreadEvent event = new BlockSpreadEvent(snapshot.getBlock(), CraftBlock.at(level, CraftEventFactory.sourceBlockOverrideRT.get() != null ? CraftEventFactory.sourceBlockOverrideRT.get() : source), snapshot); // Folia - region threading
         if (event.callEvent()) {
             boolean result = snapshot.place(flags);
             return !checkSetResult || result;
@@ -2449,7 +2449,7 @@ public class CraftEventFactory {
 
     }
 
-    private static BlockLockCheckEvent LAST_BLOCK_LOCK_CHECK_EVENT = null;
+    private static final ThreadLocal<BlockLockCheckEvent> LAST_BLOCK_LOCK_CHECK_EVENT = new ThreadLocal<>(); // Folia - region threading
 
     public static boolean callBlockLockCheckEvent(
         BlockEntity blockEntity,
@@ -2469,7 +2469,7 @@ public class CraftEventFactory {
             if (event.getResult() == org.bukkit.event.Event.Result.ALLOW) {
                 return true;
             } else if (event.getResult() == org.bukkit.event.Event.Result.DENY || !code.canUnlock(player, event.isUsingCustomKeyItemStack() ? org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(event.getKeyItem()) : player.getMainHandItem())) {
-                LAST_BLOCK_LOCK_CHECK_EVENT = event;
+                LAST_BLOCK_LOCK_CHECK_EVENT.set(event); // Folia - region threading
                 return false;
             }
         }
@@ -2477,9 +2477,9 @@ public class CraftEventFactory {
     }
 
     public static boolean sendChestLockedNotifications(Vec3 pos) {
-        if (LAST_BLOCK_LOCK_CHECK_EVENT != null) {
-            final io.papermc.paper.event.block.BlockLockCheckEvent event = LAST_BLOCK_LOCK_CHECK_EVENT;
-            LAST_BLOCK_LOCK_CHECK_EVENT = null;
+        final BlockLockCheckEvent event = LAST_BLOCK_LOCK_CHECK_EVENT.get(); // Folia - region threading
+        LAST_BLOCK_LOCK_CHECK_EVENT.remove(); // Folia - region threading
+        if (event != null) { // Folia - region threading
             if (event.getLockedMessage() != null) {
                 event.getPlayer().sendActionBar(event.getLockedMessage());
             }

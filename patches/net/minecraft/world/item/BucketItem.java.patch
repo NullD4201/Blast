@@ -14,7 +14,7 @@
  import org.jspecify.annotations.Nullable;
  
  public class BucketItem extends Item implements DispensibleContainerItem {
-+    static @Nullable ItemStack itemLeftInHandAfterPlayerBucketEmptyEvent = null; // Paper - Fix PlayerBucketEmptyEvent result itemstack
++    static final ThreadLocal<@Nullable ItemStack> itemLeftInHandAfterPlayerBucketEmptyEvent = new ThreadLocal<>(); // Paper - Fix PlayerBucketEmptyEvent result itemstack // Folia - region threading
      public final Fluid content;
  
      public BucketItem(Fluid content, Item.Properties properties) {
@@ -55,16 +55,18 @@
                              if (!level.isClientSide()) {
                                  CriteriaTriggers.FILLED_BUCKET.trigger((ServerPlayer)player, taken);
                              }
-@@ -99,6 +_,13 @@
+@@ -99,6 +_,15 @@
      }
  
      public static ItemStack getEmptySuccessItem(ItemStack itemStack, Player player) {
 +        // Paper start - Fix PlayerBucketEmptyEvent result itemstack
-+        if (itemLeftInHandAfterPlayerBucketEmptyEvent != null) {
-+            ItemStack itemInHand = itemLeftInHandAfterPlayerBucketEmptyEvent;
-+            itemLeftInHandAfterPlayerBucketEmptyEvent = null;
++        // Folia start - region threading
++        final ItemStack itemInHand = itemLeftInHandAfterPlayerBucketEmptyEvent.get();
++        if (itemInHand != null) {
++            itemLeftInHandAfterPlayerBucketEmptyEvent.remove();
 +            return itemInHand;
 +        }
++        // Folia end - region threading
 +        // Paper end - Fix PlayerBucketEmptyEvent result itemstack
          return !player.hasInfiniteMaterials() ? new ItemStack(Items.BUCKET) : itemStack;
      }
@@ -105,7 +107,7 @@
 +                    player.containerMenu.sendAllDataToRemote(); // SPIGOT-4541
 +                    return false;
 +                }
-+                itemLeftInHandAfterPlayerBucketEmptyEvent = event.getItemStack() != null ? event.getItemStack().equals(org.bukkit.inventory.ItemStack.of(org.bukkit.Material.BUCKET)) ? null : org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(event.getItemStack()) : ItemStack.EMPTY; // Paper - Fix PlayerBucketEmptyEvent result itemstack
++                    itemLeftInHandAfterPlayerBucketEmptyEvent.set(event.getItemStack() != null ? event.getItemStack().equals(org.bukkit.inventory.ItemStack.of(org.bukkit.Material.BUCKET)) ? null : org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(event.getItemStack()) : ItemStack.EMPTY); // Paper - Fix PlayerBucketEmptyEvent result itemstack // Folia - region threading
 +            }
 +            // CraftBukkit end
              if (canPlaceFluidInsideBlock) {
@@ -132,7 +134,7 @@
                      }
  
                      if (!level.setBlock(pos, this.content.defaultFluidState().createLegacyBlock(), 11) && !blockState.getFluidState().isSource()) {
-+                        itemLeftInHandAfterPlayerBucketEmptyEvent = null; // Paper - Fix PlayerBucketEmptyEvent result itemstack
++                        itemLeftInHandAfterPlayerBucketEmptyEvent.remove(); // Paper - Fix PlayerBucketEmptyEvent result itemstack // Folia - region threading
                          return false;
                      }
  

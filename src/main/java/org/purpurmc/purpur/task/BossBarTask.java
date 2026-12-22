@@ -14,7 +14,7 @@ import java.util.UUID;
 import org.purpurmc.purpur.util.MinecraftInternalPlugin;
 
 public abstract class BossBarTask extends BukkitRunnable {
-    private final Map<UUID, BossBar> bossbars = new HashMap<>();
+    private final Map<UUID, BossBar> bossbars = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
     private boolean started;
 
     abstract BossBar createBossBar();

@@ -1,6 +1,6 @@
 --- a/net/minecraft/server/commands/SummonCommand.java
 +++ b/net/minecraft/server/commands/SummonCommand.java
-@@ -88,6 +_,7 @@
+@@ -88,21 +_,25 @@
          ServerLevel level = source.getLevel();
          Entity entity = EntityType.loadEntityRecursive(entityTag, level, new EntitySpawnRequest(EntitySpawnReason.COMMAND, false), e -> {
              e.snapTo(pos.x, pos.y, pos.z, e.getYRot(), e.getXRot());
@@ -8,11 +8,26 @@
              return e;
          });
          if (entity == null) {
-@@ -98,6 +_,7 @@
-             mob.finalizeSpawn(source.getLevel(), source.getLevel().getCurrentDifficultyAt(entity.blockPosition()), EntitySpawnReason.COMMAND, null);
+             throw ERROR_FAILED.create();
          }
  
++        // Folia start - region threading
++        io.papermc.paper.threadedregions.RegionizedServer.getInstance().taskQueue.queueOrExecuteTickTask(
++                level, entity.chunkPosition().x(), entity.chunkPosition().z(), () -> {
++                    // Folia end - region threading
 +        entity.spawnReason(org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.COMMAND);
-         if (!level.tryAddFreshEntityWithPassengers(entity)) {
-             throw ERROR_DUPLICATE_UUID.create();
-         } else {
+         if (finalize && entity instanceof Mob mob) {
+             mob.finalizeSpawn(source.getLevel(), source.getLevel().getCurrentDifficultyAt(entity.blockPosition()), EntitySpawnReason.COMMAND, null);
+         }
++        level.tryAddFreshEntityWithPassengers(entity, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.COMMAND); // Folia - region threading
++        }); // Folia - region threading
+ 
+-        if (!level.tryAddFreshEntityWithPassengers(entity)) {
+-            throw ERROR_DUPLICATE_UUID.create();
+-        } else {
+-            return entity;
+-        }
++        return entity; // Folia - region threading - the add is queued
+     }
+ 
+     private static int spawnEntity(CommandSourceStack source, Holder.Reference<EntityType<?>> type, Vec3 pos, CompoundTag nbt, boolean finalize) throws CommandSyntaxException {

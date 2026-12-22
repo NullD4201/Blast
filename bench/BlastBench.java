@@ -86,6 +86,7 @@ public final class BlastBench {
         final AtomicLong chunks = new AtomicLong();
         final AtomicLong bytes = new AtomicLong();
         final AtomicLong corrections = new AtomicLong();
+        final AtomicLong deaths = new AtomicLong();
         long lastGameTime = Long.MIN_VALUE, lastTimeArrival;
         final List<long[]> timePackets = java.util.Collections.synchronizedList(new ArrayList<>());
         double fillSum, footSum;
@@ -94,6 +95,8 @@ public final class BlastBench {
         private Socket socket;
         private OutputStream out;
         private int threshold = -1;
+        volatile boolean reconnect;
+        private volatile int sequence;
         private final Object writeLock = new Object();
 
         Bot(int index, int port, CountDownLatch joined) {
@@ -105,6 +108,25 @@ public final class BlastBench {
 
         @Override
         public void run() {
+            do {
+                this.reconnect = false;
+                this.connect();
+                if (this.reconnect) {
+                    this.loaded.clear();
+                    this.threshold = -1;
+                    this.inPlay = false;
+                    this.closed = false;
+                    this.closeReason = "";
+                    try {
+                        Thread.sleep(1000);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                }
+            } while (this.reconnect);
+        }
+
+        private void connect() {
             try {
                 this.socket = new Socket();
                 this.socket.setTcpNoDelay(true);
@@ -117,7 +139,7 @@ public final class BlastBench {
                     this.play(in);
                 }
             } catch (Throwable t) {
-                if (!this.stopping) {
+                if (!this.stopping && !this.reconnect) {
                     if (this.closeReason.isEmpty()) this.closeReason = t.toString();
                 }
             } finally {
@@ -198,7 +220,7 @@ public final class BlastBench {
             int batch = PLAY_IN.get("chunk_batch_finished"), position = PLAY_IN.get("player_position");
             int time = PLAY_IN.get("set_time"), keepAlive = PLAY_IN.get("keep_alive"), ping = PLAY_IN.get("ping");
             int disconnect = PLAY_IN.get("disconnect"), restart = PLAY_IN.get("start_configuration");
-            int respawn = PLAY_IN.get("respawn");
+            int respawn = PLAY_IN.get("respawn"), killed = PLAY_IN.get("player_combat_kill");
             while (true) {
                 FriendlyByteBuf p = this.read(in);
                 int id = p.readVarInt();
@@ -231,6 +253,10 @@ public final class BlastBench {
                     this.send(PLAY_OUT.get("pong"), b -> b.writeInt(key));
                 } else if (id == respawn) {
                     this.loaded.clear();
+                    this.send(PLAY_OUT.get("player_loaded"), b -> { });
+                } else if (id == killed) {
+                    this.deaths.incrementAndGet();
+                    this.send(PLAY_OUT.get("client_command"), b -> b.writeVarInt(0)); // 리스폰
                 } else if (id == disconnect) {
                     throw this.kicked(p);
                 } else if (id == restart) {
@@ -269,6 +295,34 @@ public final class BlastBench {
                 this.send(PLAY_OUT.get("move_player_pos"), b -> ServerboundMovePlayerPacket.Pos.STREAM_CODEC.encode(b,
                     new ServerboundMovePlayerPacket.Pos(this.x, this.y, this.z, false, false)));
                 this.send(PLAY_OUT.get("client_tick_end"), b -> { });
+            } catch (IOException e) {
+                this.close();
+            }
+        }
+
+        /** 발밑 근처의 블록을 부수고, 들고 있는 블록을 놓고, 대화와 명령어를 보낸다. */
+        void act(java.util.Random random) {
+            if (!this.inPlay || this.closed) return;
+            try {
+                net.minecraft.core.BlockPos ground = net.minecraft.core.BlockPos.containing(this.x + random.nextInt(5) - 2, FLY_Y - 1, this.z + random.nextInt(5) - 2);
+                net.minecraft.core.Direction up = net.minecraft.core.Direction.UP;
+                this.send(PLAY_OUT.get("set_carried_item"), b -> b.writeShort(random.nextInt(9)));
+                switch (random.nextInt(4)) {
+                    case 0 -> {
+                        var packet = new net.minecraft.network.protocol.game.ServerboundPlayerActionPacket(
+                            net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, ground, up, ++this.sequence);
+                        this.send(PLAY_OUT.get("player_action"), b -> net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.STREAM_CODEC.encode(b, packet));
+                    }
+                    case 1, 2 -> {
+                        var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(ground).add(0, 0.5, 0), up, ground, false);
+                        var packet = new net.minecraft.network.protocol.game.ServerboundUseItemOnPacket(net.minecraft.world.InteractionHand.MAIN_HAND, hit, ++this.sequence);
+                        this.send(PLAY_OUT.get("use_item_on"), b -> net.minecraft.network.protocol.game.ServerboundUseItemOnPacket.STREAM_CODEC.encode(b, packet));
+                    }
+                    default -> {
+                        if (random.nextInt(10) != 0) return;
+                        this.send(PLAY_OUT.get("chat_command"), b -> b.writeUtf(random.nextBoolean() ? "me 이동 중" : "msg Bot00 안녕"));
+                    }
+                }
             } catch (IOException e) {
                 this.close();
             }
@@ -522,7 +576,7 @@ public final class BlastBench {
         ticker.scheduleAtFixedRate(() -> bots.forEach(Bot::tick), 0, 50, TimeUnit.MILLISECONDS);
 
         OutputStream console = server.getOutputStream();
-        if (!o.scenario.equals("L")) { // 지형에 부딪히지 않는 높이로 올린 뒤 스폰 주변 청크가 채워지기를 기다린다.
+        if (!o.scenario.equals("L") && !o.scenario.equals("S")) { // 지형에 부딪히지 않는 높이로 올린 뒤 스폰 주변 청크가 채워지기를 기다린다.
             for (Bot b : bots) {
                 double a = 2 * Math.PI * b.index / o.bots;
                 teleport(console, b, 8 * Math.cos(a), 8 * Math.sin(a));
@@ -552,10 +606,18 @@ public final class BlastBench {
                     b.velX = 5.6;
                 }
             }
-            default -> throw new IllegalArgumentException("시나리오는 I, R, L, M 중 하나입니다");
+            case "S" -> { // 흩어져서 활동한다. 이동과 활동은 scatter 에서 처리한다.
+                for (Bot b : bots) {
+                    teleport(console, b, hubX(b), hubZ(b));
+                }
+                Thread.sleep(5000);
+                for (Bot b : bots) buildHub(console, b);
+            }
+            default -> throw new IllegalArgumentException("시나리오는 I, R, L, M, S 중 하나입니다");
         }
         for (int s = 0; s < o.seconds && server.isAlive(); s++) {
             if (o.scenario.equals("M")) mutate(console, bots, s);
+            if (o.scenario.equals("S")) scatter(console, bots, s);
             Thread.sleep(1000);
             bots.forEach(Bot::sample);
         }
@@ -596,6 +658,7 @@ public final class BlastBench {
             chunks / seconds, fill / o.bots, foot / o.bots, corrections, lost, alive ? String.format(Locale.ROOT, "%.0f", cpu) : "null",
             memory / 1073741824.0, errors.get(), alive);
         System.out.println(json);
+        System.out.printf("  사망 %d회%n", bots.stream().mapToLong(b -> b.deaths.get()).sum());
         for (Bot b : bots) if (b.closed) System.out.println("  " + b.name + ": " + b.closeReason);
         Files.createDirectories(o.result.getParent());
         Files.writeString(o.result, json + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
@@ -630,6 +693,95 @@ public final class BlastBench {
             int away = second / 3 % 2;
             for (Bot b : bots) teleport(console, b, b.index % 2 == away ? 1000 : b.index % 16 - 8, 0);
         }
+        console.flush();
+    }
+
+    // ------------------------------------------------------------------ 흩어진 봇의 활동
+
+    /** 앞의 10명은 400블록 간격, 나머지는 3000블록 간격으로 떨어져 활동한다. */
+    static double hubX(Bot b) {
+        return b.index < 10 ? 400.0 * b.index : 3000.0 * (b.index % 8 + 1);
+    }
+
+    static double hubZ(Bot b) {
+        return b.index < 10 ? 0 : 3000.0 * (b.index / 8);
+    }
+
+    static void buildHub(OutputStream console, Bot b) throws IOException {
+        int x = (int) hubX(b), z = (int) hubZ(b), y = FLY_Y - 1;
+        StringBuilder text = new StringBuilder();
+        text.append(String.format("fill %d %d %d %d %d %d stone%n", x - 60, y, z - 60, x + 60, y, z + 60));
+        for (String item : List.of("sand 64", "redstone_block 64", "hopper 16", "chest 16", "oak_sapling 64", "water_bucket", "bone_meal 64", "tnt 16", "flint_and_steel")) {
+            text.append("give ").append(b.name).append(' ').append(item).append('\n');
+        }
+        if (b.index % 2 == 1) text.append("gamemode survival ").append(b.name).append('\n');
+        // 관찰자 두 개를 마주 보게 놓으면 끝나지 않는 레드스톤 신호가 만들어진다.
+        text.append(String.format("setblock %d %d %d observer[facing=east]%n", x, y + 1, z));
+        text.append(String.format("setblock %d %d %d observer[facing=west]%n", x + 1, y + 1, z));
+        text.append(String.format("setblock %d %d %d sticky_piston[facing=up]%n", x - 1, y + 1, z));
+        text.append(String.format("setblock %d %d %d redstone_wire%n", x + 2, y + 1, z));
+        for (int i = 0; i < 4; i++) text.append(String.format("setblock %d %d %d hopper[facing=east]{Items:[{Slot:0b,id:\"minecraft:stone\",count:64}]}%n", x + i, y + 1, z + 4));
+        text.append(String.format("setblock %d %d %d chest%n", x + 4, y + 1, z + 4));
+        text.append(String.format("setblock %d %d %d spawner{SpawnData:{entity:{id:\"minecraft:zombie\"}},Delay:20s}%n", x + 8, y + 1, z + 8));
+        text.append(String.format("setblock %d %d %d sculk_sensor%n", x - 4, y + 1, z));
+        console.write(text.toString().getBytes(StandardCharsets.UTF_8));
+        console.flush();
+    }
+
+    static void scatter(OutputStream console, List<Bot> bots, int second) throws IOException {
+        var random = new java.util.Random(second * 31L);
+        String[] mobs = {"zombie", "villager", "creeper", "cow", "skeleton", "tnt", "minecart", "oak_boat", "iron_golem", "slime", "enderman", "wolf",
+            "lightning_bolt", "experience_orb", "phantom", "bee", "allay", "fox", "witch", "pillager", "chicken", "ender_dragon", "wither", "armor_stand"};
+        StringBuilder text = new StringBuilder();
+        for (Bot b : bots) {
+            double hx = hubX(b), hz = hubZ(b);
+            if (b.index < 10) { // 옆 봇의 자리까지 왕복하면서 region 을 합치고 나눈다.
+                b.velX = second / 40 % 2 == 0 ? 20 : -20;
+                b.velZ = 0;
+            } else { // 자기 자리 주위를 달린다.
+                double a = 0.14 * second;
+                b.velX = (hx + 40 * Math.cos(a) - b.x) / 2;
+                b.velZ = (hz + 40 * Math.sin(a) - b.z) / 2;
+                double speed = Math.hypot(b.velX, b.velZ);
+                if (speed > 8) { // 리스폰하거나 다른 곳으로 옮겨진 봇은 scatter 가 되돌릴 때까지 기다린다.
+                    b.velX = b.velX / speed * 8;
+                    b.velZ = b.velZ / speed * 8;
+                }
+            }
+            for (int i = 0; i < 3; i++) b.act(random);
+            if (b.index % 6 == second % 6) {
+                int x = (int) hx + random.nextInt(60) - 30, z = (int) hz + random.nextInt(60) - 30;
+                String mob = mobs[random.nextInt(mobs.length)];
+                if (random.nextInt(8) != 0 && (mob.equals("ender_dragon") || mob.equals("wither"))) mob = "zombie";
+                text.append(String.format("summon %s %d %d %d%n", mob, x, FLY_Y, z));
+                String[] blocks = {"water", "lava", "sand", "air", "fire", "oak_sapling", "campfire", "stone", "redstone_block", "slime_block"};
+                text.append(String.format("fill %d %d %d %d %d %d %s%n", x, FLY_Y, z, x + 2, FLY_Y + random.nextInt(3), z + 2, blocks[random.nextInt(blocks.length)]));
+            }
+        }
+        // 한 명씩 차례로: 다른 봇에게 순간이동, 네더로 이동, 사망, 재접속. 10초 뒤 자기 자리로 돌아온다.
+        int turn = second / 5;
+        Bot one = bots.get(turn * 7 % bots.size());
+        if (second % 5 == 0) {
+            switch (turn % 4) {
+                case 0 -> text.append("minecraft:tp ").append(one.name).append(' ').append(bots.get((one.index + 23) % bots.size()).name).append('\n');
+                case 1 -> text.append(String.format("fill %d %d %d %d %d %d nether_portal%n", (int) one.x - 6, FLY_Y, (int) one.z - 6, (int) one.x + 6, FLY_Y + 1, (int) one.z + 6));
+                case 2 -> text.append("kill ").append(one.name).append('\n');
+                default -> {
+                    one.reconnect = true;
+                    one.close();
+                }
+            }
+            if (turn >= 2) {
+                Bot back = bots.get((turn - 2) * 7 % bots.size());
+                text.append(String.format(Locale.ROOT, "minecraft:tp %s %.1f %d %.1f%n", back.name, hubX(back) + 20, FLY_Y, hubZ(back)));
+            }
+        }
+        if (second % 60 == 30) { // 절반이 서로의 자리로 모였다가 흩어진다.
+            for (Bot b : bots) if (b.index >= 10 && b.index % 2 == 0) teleport(console, b, hubX(bots.get(b.index + 1)) + 10, hubZ(bots.get(b.index + 1)));
+        } else if (second % 60 == 50) {
+            for (Bot b : bots) if (b.index >= 10 && b.index % 2 == 0) teleport(console, b, hubX(b), hubZ(b));
+        }
+        console.write(text.toString().getBytes(StandardCharsets.UTF_8));
         console.flush();
     }
 

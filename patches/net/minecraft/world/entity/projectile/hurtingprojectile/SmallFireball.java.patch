@@ -17,7 +17,7 @@
      public SmallFireball(Level level, LivingEntity mob, Vec3 direction) {
          super(EntityTypes.SMALL_FIREBALL, mob, direction, level);
 +        // CraftBukkit start
-+        if (this.getOwner() != null && this.getOwner() instanceof Mob) {
++        if (mob != null && mob instanceof Mob) { // Folia - region threading
 +            isIncendiary = (level instanceof ServerLevel serverlevel) && serverlevel.getGameRules().get(GameRules.MOB_GRIEFING, serverlevel.purpurConfig.fireballsMobGriefingOverride); // Purpur - Add mobGriefing override to everything affected
 +        }
 +        // CraftBukkit end

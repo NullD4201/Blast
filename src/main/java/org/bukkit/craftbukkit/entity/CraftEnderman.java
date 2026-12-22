@@ -19,6 +19,7 @@ public class CraftEnderman extends CraftMonster implements org.bukkit.entity.End
 
     @Override
     public Enderman getHandle() {
+        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this.entity, "Accessing entity state off owning region's thread"); // Folia - region threading
         return (Enderman) this.entity;
     }
 

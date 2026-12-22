@@ -171,11 +171,11 @@
          }
      }
  
-+    public static AtomicBoolean fake_award = new AtomicBoolean(false);
-+    public static AtomicInteger fake_award_amount = new AtomicInteger(0);
++    public static final ThreadLocal<AtomicBoolean> fake_award = ThreadLocal.withInitial(AtomicBoolean::new); // Blast - region threading
++    public static final ThreadLocal<AtomicInteger> fake_award_amount = ThreadLocal.withInitial(AtomicInteger::new); // Blast - region threading
      public static void award(ServerLevel level, Vec3 pos, int amount) {
-+        if (fake_award.getAndSet(false)) {
-+            fake_award_amount.set(amount);
++        if (fake_award.get().getAndSet(false)) {
++            fake_award_amount.get().set(amount);
 +            return;
 +        }
          awardWithDirection(level, pos, Vec3.ZERO, amount);

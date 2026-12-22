@@ -8,3 +8,12 @@
              level.setBlockAndUpdate(pos, state.setValue(POWER, target));
          }
      }
+@@ -101,7 +_,7 @@
+     }
+ 
+     private static void tickEntity(Level level, BlockPos blockPos, BlockState blockState, DaylightDetectorBlockEntity blockEntity) {
+-        if (level.getGameTime() % 20L == 0L) {
++        if (level.getRedstoneGameTime() % 20L == 0L) { // Folia - region threading
+             updateSignalStrength(blockState, level, blockPos);
+         }
+     }

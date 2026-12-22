@@ -1,6 +1,6 @@
 --- a/net/minecraft/server/waypoints/ServerWaypointManager.java
 +++ b/net/minecraft/server/waypoints/ServerWaypointManager.java
-@@ -20,15 +_,25 @@
+@@ -20,15 +_,20 @@
      private final Set<ServerPlayer> players = new HashSet<>();
      private final Table<ServerPlayer, WaypointTransmitter, WaypointTransmitter.Connection> connections = HashBasedTable.create();
  
@@ -13,12 +13,12 @@
 +    }
 +
      public void trackWaypoint(WaypointTransmitter waypoint) {
-         this.waypoints.add(waypoint);
- 
-+        if (!this.locatorBarEnabled) return; // Paper - optimize ServerWaypointManager with locator bar disabled
-         for (ServerPlayer player : this.players) {
-             this.createConnection(player, waypoint);
-         }
+-        this.waypoints.add(waypoint);
+-
+-        for (ServerPlayer player : this.players) {
+-            this.createConnection(player, waypoint);
+-        }
++        // Folia - region threading
      }
  
      public void updateWaypoint(WaypointTransmitter waypoint) {
@@ -26,27 +26,47 @@
          if (this.waypoints.contains(waypoint)) {
              Map<ServerPlayer, WaypointTransmitter.Connection> playerConnection = Tables.transpose(this.connections).row(waypoint);
              SetView<ServerPlayer> potentialPlayers = Sets.difference(this.players, playerConnection.keySet());
-@@ -52,8 +_,10 @@
-     public void addPlayer(ServerPlayer player) {
-         this.players.add(player);
+@@ -50,37 +_,15 @@
+     }
  
+     public void addPlayer(ServerPlayer player) {
+-        this.players.add(player);
+-
 -        for (WaypointTransmitter waypoint : this.waypoints) {
 -            this.createConnection(player, waypoint);
-+        if (this.locatorBarEnabled) { // Paper - optimize ServerWaypointManager with locator bar disabled
-+            for (WaypointTransmitter waypoint : this.waypoints) {
-+                this.createConnection(player, waypoint);
-+            }
-         }
- 
-         if (player.isTransmittingWaypoint()) {
-@@ -62,6 +_,7 @@
+-        }
+-
+-        if (player.isTransmittingWaypoint()) {
+-            this.trackWaypoint(player);
+-        }
++        // Folia - region threading
      }
  
      public void updatePlayer(ServerPlayer player) {
-+        if (!this.locatorBarEnabled) return; // Paper - optimize ServerWaypointManager with locator bar disabled
-         Map<WaypointTransmitter, WaypointTransmitter.Connection> waypointConnections = this.connections.row(player);
-         SetView<WaypointTransmitter> potentialWaypoints = Sets.difference(this.waypoints, waypointConnections.keySet());
+-        Map<WaypointTransmitter, WaypointTransmitter.Connection> waypointConnections = this.connections.row(player);
+-        SetView<WaypointTransmitter> potentialWaypoints = Sets.difference(this.waypoints, waypointConnections.keySet());
+-
+-        for (Entry<WaypointTransmitter, WaypointTransmitter.Connection> waypointConnection : ImmutableSet.copyOf(waypointConnections.entrySet())) {
+-            this.updateConnection(player, waypointConnection.getKey(), waypointConnection.getValue());
+-        }
+-
+-        for (WaypointTransmitter waypoint : potentialWaypoints) {
+-            this.createConnection(player, waypoint);
+-        }
++        // Folia - region threading
+     }
  
+     public void removePlayer(ServerPlayer player) {
+-        this.connections.row(player).values().removeIf(connection -> {
+-            connection.disconnect();
+-            return true;
+-        });
+-        this.untrackWaypoint(player);
+-        this.players.remove(player);
++        // Folia - region threading
+     }
+ 
+     public void breakAllConnections() {
 @@ -89,6 +_,7 @@
      }
  

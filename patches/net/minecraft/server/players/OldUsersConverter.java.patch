@@ -95,3 +95,12 @@
                          OldUsersConverter.ensureDirectoryExists(directory);
                          if (!oldFileName.renameTo(newFileName)) {
                              throw new OldUsersConverter.ConversionError("Could not convert file for " + oldName);
+@@ -415,7 +_,7 @@
+     private static Date parseDate(String dateString, Date defaultValue) {
+         Date parsedDate;
+         try {
+-            parsedDate = BanListEntry.DATE_FORMAT.parse(dateString);
++            parsedDate = BanListEntry.DATE_FORMAT.get().parse(dateString); // Folia - region threading - SDF is not thread-safe
+         } catch (ParseException ignored) {
+             parsedDate = defaultValue;
+         }

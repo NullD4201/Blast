@@ -13,9 +13,9 @@
 +    // Paper end - Fix NPE in SculkBloomEvent world access
 +
      public static void serverTick(Level level, BlockPos pos, BlockState state, SculkCatalystBlockEntity entity) {
-+        org.bukkit.craftbukkit.event.CraftEventFactory.sourceBlockOverride = pos; // CraftBukkit - SPIGOT-7068: Add source block override
++        org.bukkit.craftbukkit.event.CraftEventFactory.sourceBlockOverrideRT.set(pos); // CraftBukkit - SPIGOT-7068: Add source block override, not the most elegant way but better than passing down a BlockPos up to five methods deep. // Folia - region threading
          entity.catalystListener.getSculkSpreader().updateCursors(level, pos, level.getRandom(), true);
-+        org.bukkit.craftbukkit.event.CraftEventFactory.sourceBlockOverride = null; // CraftBukkit
++        org.bukkit.craftbukkit.event.CraftEventFactory.sourceBlockOverrideRT.set(null); // CraftBukkit // Folia - region threading
      }
  
      @Override

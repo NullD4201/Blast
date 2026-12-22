@@ -1,10 +1,50 @@
 --- a/net/minecraft/server/commands/GiveCommand.java
 +++ b/net/minecraft/server/commands/GiveCommand.java
-@@ -74,6 +_,7 @@
+@@ -73,34 +_,37 @@
+                 int size = Math.min(maxStackSize, remaining);
                  remaining -= size;
                  ItemStack copyToDrop = prototypeItemStack.copyWithCount(size);
-                 boolean added = player.getInventory().add(copyToDrop);
-+                if (org.purpurmc.purpur.PurpurConfig.disableGiveCommandDrops) continue; // Purpur - add config option for toggling give command dropping
+-                boolean added = player.getInventory().add(copyToDrop);
++                player.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer newPlayer) -> { // Folia - region threading
++                boolean added = newPlayer.getInventory().add(copyToDrop); // Folia - region threading
++                if (org.purpurmc.purpur.PurpurConfig.disableGiveCommandDrops) return; // Purpur - add config option for toggling give command dropping
                  if (added && copyToDrop.isEmpty()) {
-                     ItemEntity drop = player.createItemStackToDrop(prototypeItemStack.copy(), false, false);
+-                    ItemEntity drop = player.createItemStackToDrop(prototypeItemStack.copy(), false, false);
++                    ItemEntity drop = newPlayer.createItemStackToDrop(prototypeItemStack.copy(), false, false); // Folia - region threading
                      if (drop != null) {
+                         drop.makeFakeItem();
+                         drop.level().addFreshEntity(drop);
+                     }
+ 
+-                    player.level()
++                    newPlayer.level() // Folia - region threading
+                         .playSound(
+                             null,
+-                            player.getX(),
+-                            player.getY(),
+-                            player.getZ(),
++                            newPlayer.getX(), // Folia - region threading
++                            newPlayer.getY(), // Folia - region threading
++                            newPlayer.getZ(), // Folia - region threading
+                             SoundEvents.ITEM_PICKUP,
+                             SoundSource.PLAYERS,
+                             0.2F,
+-                            ((player.getRandom().nextFloat() - player.getRandom().nextFloat()) * 0.7F + 1.0F) * 2.0F
++                            ((newPlayer.getRandom().nextFloat() - newPlayer.getRandom().nextFloat()) * 0.7F + 1.0F) * 2.0F // Folia - region threading
+                         );
+-                    player.containerMenu.broadcastChanges();
++                    newPlayer.containerMenu.broadcastChanges(); // Folia - region threading
+                 } else {
+-                    ItemEntity drop = player.createItemStackToDrop(copyToDrop, false, false);
++                    ItemEntity drop = newPlayer.createItemStackToDrop(copyToDrop, false, false); // Folia - region threading
+                     if (drop != null) {
+                         drop.setNoPickUpDelay();
+-                        drop.setTarget(player.getUUID());
++                        drop.setTarget(newPlayer.getUUID()); // Folia - region threading
+                         drop.level().addFreshEntity(drop);
+                     }
+                 }
++                }); // Folia - region threading
+             }
+ 
+             tracker.track(player);

@@ -1,5 +1,14 @@
 --- a/net/minecraft/world/level/dimension/end/EnderDragonFight.java
 +++ b/net/minecraft/world/level/dimension/end/EnderDragonFight.java
+@@ -80,7 +_,7 @@
+     private Predicate<Entity> validPlayer;
+     public ServerBossEvent dragonEvent;
+     public ServerLevel level;
+-    private BlockPos origin;
++    public BlockPos origin; // Folia - region threading - public
+     public final List<Integer> gateways;
+     private final BlockPattern exitPortalPattern = BlockPatternBuilder.start()
+         .aisle("       ", "       ", "       ", "   #   ", "       ", "       ", "       ")
 @@ -97,12 +_,13 @@
      private boolean dragonKilled;
      public boolean hasPreviouslyKilledDragon;
@@ -37,6 +46,19 @@
                      this.abortRespawnSequence();
                      return;
                  }
+@@ -238,6 +_,12 @@
+         }
+ 
+         List<? extends EnderDragon> entities = this.level.getDragons();
++        // Folia start - region threading
++        // we do not want to deal with any dragons NOT nearby
++        entities.removeIf((EnderDragon dragon) -> {
++            return !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(dragon);
++        });
++        // Folia end - region threading
+         if (entities.isEmpty()) {
+             this.dragonKilled = true;
+         } else {
 @@ -245,9 +_,9 @@
              this.dragonUUID = dragon.getUUID();
              LOGGER.info("Found that there's a dragon still alive ({})", dragon);
@@ -57,6 +79,24 @@
              EnderDragon dragon = this.createNewDragon();
              if (dragon != null) {
                  for (ServerPlayer player : this.dragonEvent.getPlayers()) {
+@@ -358,8 +_,15 @@
+ 
+         ChunkPos chunkOrigin = ChunkPos.containing(this.origin);
+ 
+-        for (int x = -8 + chunkOrigin.x(); x <= 8 + chunkOrigin.x(); x++) {
+-            for (int z = 8 + chunkOrigin.z(); z <= 8 + chunkOrigin.z(); z++) {
++        // Folia start - region threading
++        final int regionRadiusChk = 8 + this.level.regioniser.regionSectionChunkSize;
++        if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.level, chunkOrigin.x(), chunkOrigin.z(), regionRadiusChk)) {
++            return false;
++        }
++        // Folia end - region threading
++
++        for (int x = -8 + chunkOrigin.x(); x <= 8 + chunkOrigin.x(); x++) { // Folia - diff on change - use above for radius
++            for (int z = 8 + chunkOrigin.z(); z <= 8 + chunkOrigin.z(); z++) { // Folia - diff on change - use above for radius
+                 if (!(this.level.getChunk(x, z, ChunkStatus.FULL, false) instanceof LevelChunk levelChunk)) {
+                     return false;
+                 }
 @@ -407,12 +_,20 @@
              this.dragonEvent.setVisible(false);
              this.spawnExitPortal(true);
@@ -144,6 +184,18 @@
              }
          }
      }
+@@ -496,6 +_,11 @@
+     }
+ 
+     public void onCrystalDestroyed(EndCrystal crystal, DamageSource source) {
++        // Folia start - region threading
++        if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.level, this.origin)) {
++            return;
++        }
++        // Folia end - region threading
+         if (this.respawnStage != null && this.respawnCrystals.stream().anyMatch(ref -> ref.matches(crystal))) {
+             this.abortRespawnSequence();
+         } else {
 @@ -508,6 +_,7 @@
  
      private void abortRespawnSequence() {
@@ -152,11 +204,12 @@
          this.respawnStage = null;
          this.respawnTime = 0;
          this.resetSpikeCrystals();
-@@ -519,7 +_,13 @@
+@@ -519,8 +_,14 @@
          return this.hasPreviouslyKilledDragon;
      }
  
 -    public void tryRespawn() {
+-        if (this.dragonKilled && this.respawnStage == null) {
 +    public boolean tryRespawn() { // CraftBukkit - return boolean
 +        // Paper start - Perf: Do crystal-portal proximity check before entity lookup
 +        return this.tryRespawn(null);
@@ -164,9 +217,10 @@
 +
 +    public boolean tryRespawn(@Nullable final BlockPos placedEndCrystalPos) { // placedEndCrystalPos is null if the tryRespawn() call was not caused by a placed end crystal
 +        // Paper end - Perf: Do crystal-portal proximity check before entity lookup
-         if (this.dragonKilled && this.respawnStage == null) {
++        if (this.dragonKilled && this.respawnStage == null && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.level, this.origin)) { // Folia - region threading
              BlockPos location = this.exitPortalLocation;
              if (location == null) {
+                 LOGGER.debug("Tried to respawn, but need to find the portal first.");
 @@ -534,6 +_,20 @@
  
                  location = this.exitPortalLocation;

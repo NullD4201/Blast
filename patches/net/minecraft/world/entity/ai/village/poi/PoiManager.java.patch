@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/ai/village/poi/PoiManager.java
 +++ b/net/minecraft/world/entity/ai/village/poi/PoiManager.java
-@@ -40,12 +_,137 @@
+@@ -40,12 +_,139 @@
  import net.minecraft.world.level.chunk.storage.SimpleRegionStorage;
  import org.jspecify.annotations.Nullable;
  
@@ -25,11 +25,13 @@
 +    }
 +
 +    private void updateDistanceTracking(long section) {
++        synchronized (this.villageDistanceTracker) { // Folia - region threading
 +        if (this.isVillageCenter(section)) {
 +            this.villageDistanceTracker.setSource(section, POI_DATA_SOURCE);
 +        } else {
 +            this.villageDistanceTracker.removeSource(section);
 +        }
++        } // Folia - region threading
 +    }
 +
 +    @Override
@@ -331,26 +333,30 @@
      public boolean release(BlockPos pos) {
          return this.getOrLoad(SectionPos.asLong(pos))
              .map(section -> section.release(pos))
-@@ -188,8 +_,10 @@
+@@ -188,8 +_,12 @@
      }
  
      public int sectionsToVillage(SectionPos sectionPos) {
 -        this.distanceTracker.runAllUpdates();
 -        return this.distanceTracker.getLevel(sectionPos.asLong());
++        synchronized (this.villageDistanceTracker) { // Folia - region threading
 +        // Paper start - rewrite chunk system
 +        this.villageDistanceTracker.propagateUpdates();
 +        return convertBetweenLevels(this.villageDistanceTracker.getLevel(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkSectionKey(sectionPos)));
 +        // Paper end - rewrite chunk system
++        } // Folia - region threading
      }
  
      private boolean isVillageCenter(long sectionPos) {
-@@ -201,19 +_,26 @@
+@@ -201,19 +_,28 @@
  
      @Override
      public void tick(BooleanSupplier haveTime) {
 -        super.tick(haveTime);
 -        this.distanceTracker.runAllUpdates();
++        synchronized (this.villageDistanceTracker) { // Folia - region threading
 +        this.villageDistanceTracker.propagateUpdates(); // Paper - rewrite chunk system
++        } // Folia - region threading
      }
  
      @Override

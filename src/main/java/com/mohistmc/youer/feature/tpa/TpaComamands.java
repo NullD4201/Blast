@@ -11,7 +11,7 @@ import org.jetbrains.annotations.NotNull;
 
 public class TpaComamands extends Command {
 
-    public static HashMap<Player, Player> tpa = new HashMap<>();
+    public static java.util.Map<Player, Player> tpa = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
 
     public TpaComamands(String name) {
         super(name);

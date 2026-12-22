@@ -8,7 +8,7 @@
  
  public class LlamaSpit extends Projectile {
      public LlamaSpit(EntityType<? extends LlamaSpit> type, Level level) {
-@@ -34,8 +_,14 @@
+@@ -34,26 +_,38 @@
          );
      }
  
@@ -24,8 +24,14 @@
          return 0.06;
      }
  
-@@ -44,16 +_,17 @@
+     @Override
+     public void tick() {
          super.tick();
++        // Folia start - region threading - make sure entities do not move into regions they do not own
++        if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor((net.minecraft.server.level.ServerLevel)this.level(), this.position(), this.getDeltaMovement(), 1)) {
++            return;
++        }
++        // Folia end - region threading - make sure entities do not move into regions they do not own
          Vec3 movement = this.getDeltaMovement();
          HitResult hitResult = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
 -        this.hitTargetOrDeflectSelf(hitResult);

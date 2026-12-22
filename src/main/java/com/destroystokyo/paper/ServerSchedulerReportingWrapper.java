@@ -21,12 +21,12 @@ public class ServerSchedulerReportingWrapper implements Runnable {
         try {
             internalTask.run();
         } catch (RuntimeException e) {
-            internalTask.getOwner().getServer().getPluginManager().callEvent(
+            org.bukkit.Bukkit.getServer().getPluginManager().callEvent(
                     new ServerExceptionEvent(new ServerSchedulerException(e, internalTask))
             );
             throw e;
         } catch (Throwable t) {
-            internalTask.getOwner().getServer().getPluginManager().callEvent(
+            org.bukkit.Bukkit.getServer().getPluginManager().callEvent(
                     new ServerExceptionEvent(new ServerSchedulerException(t, internalTask))
             ); //Do not rethrow, since it is not permitted with Runnable#run
         }

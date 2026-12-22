@@ -96,12 +96,12 @@
 +
 +        if (pickupDelay == 0) return;
 +
-+        if (pickupDelay - ((ServerLevel) this.level()).tpsCalculator.applicableMissedTicks() <= 0) {
++        if (pickupDelay - ((ServerLevel) this.level()).getCurrentWorldData().tpsCalculator.applicableMissedTicks() <= 0) {
 +            pickupDelay = 0;
 +            return;
 +        }
 +
-+        pickupDelay = pickupDelay - ((ServerLevel) this.level()).tpsCalculator.applicableMissedTicks();
++        pickupDelay = pickupDelay - ((ServerLevel) this.level()).getCurrentWorldData().tpsCalculator.applicableMissedTicks();
 +    }
 +    // DivineMC end - Lag compensation
 +
@@ -420,6 +420,27 @@
                      itemStack.setCount(orgCount);
                  }
  
+@@ -359,9 +_,20 @@
+         return false;
+     }
+ 
++    // Folia start - region threading
++    @Override
++    public void postChangeDimension() {
++        super.postChangeDimension();
++        if (!this.level().isClientSide() && this instanceof ItemEntity item) {
++            item.mergeWithNeighbours();
++        }
++    }
++    // Folia end - region threading
++
+     @Override
+     public @Nullable Entity teleport(TeleportTransition transition) {
+         Entity entity = super.teleport(transition);
++        if (entity != null) entity.postChangeDimension(); // Folia - region threading - move to post change
+         if (!this.level().isClientSide() && entity instanceof ItemEntity item) {
+             item.mergeWithNeighbours();
+         }
 @@ -375,12 +_,26 @@
  
      public void setItem(ItemStack itemStack) {

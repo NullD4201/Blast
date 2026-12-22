@@ -93,7 +93,15 @@
                              this.currentState = FishingHook.FishHookState.FLYING;
                          }
                      }
-@@ -255,20 +_,20 @@
+@@ -252,23 +_,28 @@
+     }
+ 
+     private boolean shouldStopFishing(Player owner) {
++        // Folia start - region threading
++        if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(owner)) {
++            return true;
++        }
++        // Folia end - region threading
          if (owner.canInteractWithLevel()) {
              ItemStack selectedItem = owner.getMainHandItem();
              ItemStack selectedItemOffHand = owner.getOffhandItem();
@@ -310,7 +318,7 @@
          return 0.03F;
      }
  
-@@ -523,8 +_,15 @@
+@@ -523,9 +_,24 @@
  
      @Override
      public void remove(Entity.RemovalReason reason) {
@@ -321,12 +329,21 @@
 +    @Override
 +    public void remove(Entity.RemovalReason reason, EntityRemoveEvent.Cause cause) {
 +        // CraftBukkit end
++        //this.updateOwnerInfo(null); // Folia - region threading - move into preRemove
++        super.remove(reason, cause); // CraftBukkit - add Bukkit remove cause
++    }
++
++    // Folia start - region threading
++    @Override
++    protected void preRemove(RemovalReason reason) {
++        super.preRemove(reason);
          this.updateOwnerInfo(null);
 -        super.remove(reason);
-+        super.remove(reason, cause); // CraftBukkit - add Bukkit remove cause
      }
++    // Folia end - region threading
  
      @Override
+     public void onClientRemoval() {
 @@ -570,7 +_,7 @@
          if (this.getPlayerOwner() == null) {
              int ownerId = packet.getData();

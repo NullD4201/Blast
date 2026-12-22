@@ -66,6 +66,13 @@ public abstract class DelegatedLevelAccessor implements WorldGenLevel {
         this.delegate = delegate;
     }
 
+    // Folia start - region threading
+    @Override
+    public net.minecraft.world.level.StructureManager structureManager() {
+        return this.delegate.structureManager();
+    }
+    // Folia end - region threading
+
     public WorldGenLevel getDelegate() {
         return this.delegate;
     }

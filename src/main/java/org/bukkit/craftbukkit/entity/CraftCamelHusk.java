@@ -10,6 +10,7 @@ public class CraftCamelHusk extends CraftCamel implements org.bukkit.entity.Came
 
     @Override
     public CamelHusk getHandle() {
+        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this.entity, "Accessing entity state off owning region's thread"); // Folia - region threading
         return (CamelHusk) this.entity;
     }
 }

@@ -1,0 +1,13 @@
+--- a/net/minecraft/server/commands/KillCommand.java
++++ b/net/minecraft/server/commands/KillCommand.java
+@@ -29,7 +_,9 @@
+         CommandResponseTracker<Entity> tracker = CommandResponseTracker.create();
+ 
+         for (Entity entity : victims) {
+-            entity.kill(source.getLevel());
++            entity.getBukkitEntity().taskScheduler.scheduleOrExecute((Entity newEntity) -> { // Folia - region threading
++                newEntity.kill(source.getLevel()); // Folia - region threading
++            }); // Folia - region threading
+             tracker.track(entity);
+         }
+ 

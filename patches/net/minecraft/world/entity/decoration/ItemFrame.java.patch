@@ -96,7 +96,7 @@
                  }
  
                  if (!itemStack.isEmpty()) {
-@@ -247,7 +_,8 @@
+@@ -247,9 +_,12 @@
      private void removeFramedMap(ItemStack itemStack) {
          MapId mapId = this.getFramedMapId(itemStack);
          if (mapId != null) {
@@ -104,8 +104,12 @@
 +            // Neo: give items control over the source of the map data
 +            MapItemSavedData mapItemSavedData = MapItem.getSavedData(itemStack, this.level());
              if (mapItemSavedData != null) {
++                synchronized (mapItemSavedData) { // Folia - make map data thread-safe
                  mapItemSavedData.removedFromFrame(this.pos, this.getId());
++                } // Folia - make map data thread-safe
              }
+         }
+     }
 @@ -258,6 +_,13 @@
          return this.getEntityData().get(DATA_ITEM);
      }

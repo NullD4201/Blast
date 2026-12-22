@@ -38,7 +38,7 @@ public final class ConfigSync {
      *
      * <p>Connections get removed when GC'ed thanks to the WeakHashMap.
      */
-    private static final Map<Connection, Map<String, byte[]>> configsToSync = new WeakHashMap<>();
+    private static final Map<Connection, Map<String, byte[]>> configsToSync = java.util.Collections.synchronizedMap(new WeakHashMap<>()); // Blast - region threading
 
     private ConfigSync() {}
 

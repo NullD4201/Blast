@@ -68,7 +68,7 @@
                      }
  
 -                    mob.discard();
-+                    mob.discard(null); // CraftBukkit - add Bukkit remove cause
++                    //mob.discard(null); // CraftBukkit - add Bukkit remove cause // Folia - region threading
                  }
              }
          }

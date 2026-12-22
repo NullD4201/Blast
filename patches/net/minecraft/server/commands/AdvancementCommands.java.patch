@@ -1,0 +1,31 @@
+--- a/net/minecraft/server/commands/AdvancementCommands.java
++++ b/net/minecraft/server/commands/AdvancementCommands.java
+@@ -237,7 +_,13 @@
+         CommandResponseTracker<ServerPlayer> tracker = CommandResponseTracker.create();
+ 
+         for (ServerPlayer player : players) {
+-            tracker.track(player, action.perform(player, advancements, showAdvancements));
++            // Folia start - region threading
++            // do I care? NO
++            tracker.track(player);
++            player.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer newPlayer) -> {
++                action.perform(newPlayer, advancements, showAdvancements);
++            });
++            // Folia end - region threading
+         }
+ 
+         int advancementCount = advancements.size();
+@@ -266,7 +_,12 @@
+         CommandResponseTracker<ServerPlayer> tracker = CommandResponseTracker.create();
+ 
+         for (ServerPlayer player : players) {
+-            tracker.track(player, action.performCriterion(player, holder, criterion));
++            // Folia start - region threading
++            tracker.track(player);
++            player.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer newPlayer) -> {
++                action.performCriterion(newPlayer, holder, criterion);
++            });
++            // Folia end - region threading
+         }
+ 
+         if (tracker.totalValue() == 0) {

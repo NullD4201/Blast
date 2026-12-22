@@ -29,6 +29,15 @@
          CommandSource source, Vec3 position, Vec2 rotation, ServerLevel level, PermissionSet permissions, MinecraftServer server, Entity entity
      ) {
          this(source, position, rotation, level, permissions, CommandSourceStack.NamesProvider.FOR_ENTITY, server, entity);
+@@ -102,7 +_,7 @@
+             CommandResultCallback.EMPTY,
+             EntityAnchorArgument.Anchor.FEET,
+             CommandSigningContext.ANONYMOUS,
+-            TaskChainer.immediate(server)
++            TaskChainer.immediate((Runnable run) -> { io.papermc.paper.threadedregions.RegionizedServer.getInstance().addTask(run);}) // Folia - region threading
+         );
+     }
+ 
 @@ -196,6 +_,29 @@
              );
      }

@@ -1,6 +1,13 @@
 --- a/net/minecraft/world/level/levelgen/PhantomSpawner.java
 +++ b/net/minecraft/world/level/levelgen/PhantomSpawner.java
-@@ -25,21 +_,39 @@
+@@ -19,27 +_,46 @@
+ import net.minecraft.world.level.material.FluidState;
+ 
+ public class PhantomSpawner implements CustomSpawner {
+-    private int nextTick;
++    //private int nextTick; // Folia - region threading
+ 
+     @Override
      public void tick(ServerLevel level, boolean spawnEnemies) {
          if (spawnEnemies) {
              if (level.getGameRules().get(GameRules.SPAWN_PHANTOMS)) {
@@ -10,18 +17,22 @@
 +                }
 +                // Paper end - Ability to control player's insomnia and phantoms
                  RandomSource random = level.getRandom();
-                 this.nextTick--;
-                 if (this.nextTick <= 0) {
+-                this.nextTick--;
+-                if (this.nextTick <= 0) {
 -                    this.nextTick = this.nextTick + (60 + random.nextInt(60)) * 20;
 -                    if (level.getSkyDarken() >= 5 || !level.dimensionType().hasSkyLight()) {
+-                        for (ServerPlayer player : level.players()) {
+-                            if (!player.isSpectator()) {
++                final io.papermc.paper.threadedregions.RegionizedWorldData worldData = level.getCurrentWorldData(); // Folia - region threading
++                worldData.phantomSpawnerNextTick--; // Folia - region threading
++                if (worldData.phantomSpawnerNextTick <= 0) { // Folia - region threading
 +                    // Paper start - Ability to control player's insomnia and phantoms
 +                    int spawnAttemptMinSeconds = level.paperConfig().entities.behavior.phantomsSpawnAttemptMinSeconds;
 +                    int spawnAttemptMaxSeconds = level.paperConfig().entities.behavior.phantomsSpawnAttemptMaxSeconds;
-+                    this.nextTick += (spawnAttemptMinSeconds + random.nextInt(spawnAttemptMaxSeconds - spawnAttemptMinSeconds + 1)) * 20;
++                    worldData.phantomSpawnerNextTick += (spawnAttemptMinSeconds + random.nextInt(spawnAttemptMaxSeconds - spawnAttemptMinSeconds + 1)) * 20; // Folia - region threading
 +                    // Paper end - Ability to control player's insomnia and phantoms
 +                    if (level.getSkyDarken() >= level.purpurConfig.phantomSpawnMinSkyDarkness || !level.dimensionType().hasSkyLight()) { // Purpur - Add phantom spawning options
-                         for (ServerPlayer player : level.players()) {
--                            if (!player.isSpectator()) {
++                        for (ServerPlayer player : level.getLocalPlayers()) { // Folia - region threading
 +                            if (!player.isSpectator() && (!level.paperConfig().entities.behavior.phantomsDoNotSpawnOnCreativePlayers || !player.isCreative())) { // Paper - Add phantom creative and insomniac controls
                                  BlockPos playerPos = player.blockPosition();
 -                                if (!level.dimensionType().hasSkyLight() || playerPos.getY() >= level.getSeaLevel() && level.canSeeSky(playerPos)) {

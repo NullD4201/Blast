@@ -30,6 +30,6 @@ public class TPSUtil {
     }
 
     public static double rawTT20(double ticks, @Nullable ServerLevel level) {
-        return ticks == 0 ? 0 : ticks * (level == null ? MinecraftServer.getServer().tpsCalculator.getMostAccurateTPS() : level.tpsCalculator.getMostAccurateTPS()) / MAX_TPS;
+        return ticks == 0 ? 0 : ticks * (level == null ? MinecraftServer.getServer().tpsCalculator.getMostAccurateTPS() : level.getCurrentWorldData().tpsCalculator.getMostAccurateTPS()) / MAX_TPS;
     }
 }

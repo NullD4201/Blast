@@ -39,7 +39,7 @@
      private final StaticCache2D<@Nullable ChunkAccess> cache;
      private final ChunkAccess center;
      private final ServerLevel level;
-@@ -80,12 +_,41 @@
+@@ -80,12 +_,48 @@
      private final ChunkStep generatingStep;
      private @Nullable Supplier<String> currentlyGenerating;
      private final AtomicLong subTickCount = new AtomicLong();
@@ -79,11 +79,18 @@
 +        return this.getLightEngine().getRawBrightness(blockPos, subtract);
 +    }
 +    // Paper end - rewrite chunk system
++    // Folia start - region threading
++    private final net.minecraft.world.level.StructureManager structureManager;
++    @Override
++    public net.minecraft.world.level.StructureManager structureManager() {
++        return this.structureManager;
++    }
++    // Folia end - region threading
 +
      public WorldGenRegion(ServerLevel level, StaticCache2D<GenerationChunkHolder> cache, ChunkStep generatingStep, ChunkAccess center) {
          this.generatingStep = generatingStep;
          this.cache = cache.map((holder, x, z) -> {
-@@ -97,16 +_,13 @@
+@@ -97,16 +_,14 @@
          this.level = level;
          this.seed = level.getSeed();
          this.levelData = level.getLevelData();
@@ -98,6 +105,7 @@
          this.centerChunkZ = centerPos.z();
          this.writeRadius = generatingStep.blockStateWriteRadius();
 -        this.environmentAttributes = EnvironmentAttributeSystem.builder().addStaticLayers(this).build();
++        this.structureManager = level.structureManager().forWorldGenRegion(this); // Folia - region threading
      }
  
      public boolean isOldChunkAround(ChunkPos pos, int range) {

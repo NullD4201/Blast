@@ -73,6 +73,25 @@
      }
  
      protected abstract void rewardTradeXp(final MerchantOffer offer);
+@@ -186,9 +_,17 @@
+         this.readInventoryFromTag(input);
+     }
+ 
++    // Folia start - region threading
+     @Override
+-    public @Nullable Entity teleport(TeleportTransition transition) {
++    public void preChangeDimension() {
++        super.preChangeDimension();
+         this.stopTrading();
++    }
++    // Folia end - region threading
++
++    @Override
++    public @Nullable Entity teleport(final TeleportTransition transition) {
++        this.preChangeDimension(); // Folia - region threading - move into preChangeDimension
+         return super.teleport(transition);
+     }
+ 
 @@ -230,6 +_,11 @@
      protected abstract void updateTrades(ServerLevel level);
  

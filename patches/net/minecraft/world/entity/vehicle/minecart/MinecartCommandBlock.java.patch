@@ -20,7 +20,7 @@
                  level.getServer(),
                  MinecartCommandBlock.this
              );
-@@ -135,5 +_,17 @@
+@@ -135,5 +_,23 @@
          public boolean isValid() {
              return !MinecartCommandBlock.this.isRemoved();
          }
@@ -36,5 +36,11 @@
 +            return (ServerLevel) MinecartCommandBlock.this.level();
 +        }
 +        // CraftBukkit end
++        // Folia start
++        @Override
++        public void threadCheck() {
++            ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(MinecartCommandBlock.this, "Asynchronous sendSystemMessage to a command block");
++        }
++        // Folia end
      }
  }

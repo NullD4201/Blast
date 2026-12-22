@@ -27,7 +27,16 @@
                  newPosition = hitResult.getLocation();
              } else {
                  newPosition = this.position().add(this.getDeltaMovement());
-@@ -85,13 +_,13 @@
+@@ -81,17 +_,22 @@
+             this.setPos(newPosition);
+             this.applyEffectsFromBlocks();
+             super.tick();
++            // Folia start - region threading - make sure entities do not move into regions they do not own
++            if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor((net.minecraft.server.level.ServerLevel)this.level(), this.position(), this.getDeltaMovement(), 1)) {
++                return;
++            }
++            // Folia end - region threading - make sure entities do not move into regions they do not own
+             if (this.shouldBurn()) {
                  this.igniteForSeconds(1.0F);
              }
  

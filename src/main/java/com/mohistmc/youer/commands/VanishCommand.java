@@ -13,7 +13,7 @@ import org.jetbrains.annotations.NotNull;
  */
 public class VanishCommand extends BukkitCommand {
 
-    public static ArrayList<Player> vanished = new ArrayList<>();
+    public static java.util.List<Player> vanished = new java.util.concurrent.CopyOnWriteArrayList<>(); // Blast - region threading
 
     public VanishCommand(String name) {
         super(name);

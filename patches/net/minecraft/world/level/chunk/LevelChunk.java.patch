@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/chunk/LevelChunk.java
 +++ b/net/minecraft/world/level/chunk/LevelChunk.java
-@@ -64,7 +_,7 @@
+@@ -64,13 +_,20 @@
  
  import net.neoforged.neoforge.attachment.IAttachmentHolder;
  
@@ -9,6 +9,19 @@
      private static final Logger LOGGER = LogUtils.getLogger();
      private static final TickingBlockEntity NULL_TICKER = new TickingBlockEntity() {
          @Override
+         public void tick() {
+         }
+ 
++        // Folia start - region threading
++        @Override
++        public BlockEntity getTileEntity() {
++            return null;
++        }
++        // Folia end - region threading
++
+         @Override
+         public boolean isRemoved() {
+             return true;
 @@ -87,14 +_,62 @@
          }
      };
@@ -128,7 +141,7 @@
      }
  
      public void setUnsavedListener(LevelChunk.UnsavedListener unsavedListener) {
-@@ -173,6 +_,13 @@
+@@ -173,13 +_,16 @@
          }
      }
  
@@ -141,7 +154,15 @@
 +
      @Override
      public void markUnsaved() {
-         boolean wasUnsaved = this.isUnsaved();
+-        boolean wasUnsaved = this.isUnsaved();
+-        super.markUnsaved();
+-        if (!wasUnsaved) {
+-            this.unsavedListener.setUnsaved(this.chunkPos);
+-        }
++        super.markUnsaved(); // Folia - region threading - unsavedListener is not really use
+     }
+ 
+     @Override
 @@ -205,8 +_,28 @@
              : super.getListenerRegistry(section);
      }
@@ -171,7 +192,7 @@
          int x = pos.getX();
          int y = pos.getY();
          int z = pos.getZ();
-@@ -241,28 +_,42 @@
+@@ -241,32 +_,47 @@
          }
      }
  
@@ -222,6 +243,11 @@
      }
  
      @Override
+     public @Nullable BlockState setBlockState(BlockPos pos, BlockState state, @Block.UpdateFlags int flags) {
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this.level, pos, "Updating block asynchronously"); // Folia - region threading
+         int y = pos.getY();
+         LevelChunkSection section = this.getSection(this.getSectionIndex(y));
+         boolean wasEmpty = section.hasOnlyAir();
 @@ -293,10 +_,10 @@
              this.level.getChunkSource().onSectionEmptinessChanged(this.chunkPos.x(), SectionPos.blockToSectionCoord(y), this.chunkPos.z(), isEmpty);
          }
@@ -241,7 +267,7 @@
  
 -        if (!this.level.isClientSide() && (flags & 512) == 0) {
 +        // Neo: inhibit callback while capturing block snapshots
-+        if (!this.level.isClientSide() && !this.level.captureBlockSnapshots && (flags & 512) == 0) {
++        if (!this.level.isClientSide() && !this.level.getCurrentWorldData().captureBlockSnapshots && (flags & 512) == 0) {
              state.onPlace(this.level, pos, oldState, movedByPiston);
          }
  
@@ -251,7 +277,7 @@
      public @Nullable BlockEntity getBlockEntity(BlockPos pos, LevelChunk.EntityCreationType creationType) {
 -        BlockEntity blockEntity = this.blockEntities.get(pos);
 +        // CraftBukkit start
-+        BlockEntity blockEntity = this.level.capturedBlockEntities.get(pos);
++        BlockEntity blockEntity = this.level.getCurrentWorldData().capturedTileEntities.get(pos); // Folia - region threading
 +        if (blockEntity == null) {
 +            blockEntity = this.blockEntities.get(pos);
 +        }
@@ -375,13 +401,13 @@
 +
 +                org.bukkit.World world = this.level.getWorld();
 +                if (world != null) {
-+                    this.level.populating = true;
++                    this.level.getCurrentWorldData().populating = true; // Folia - region threading
 +                    try {
 +                        for (org.bukkit.generator.BlockPopulator populator : world.getPopulators()) {
 +                            populator.populate(world, random, bukkitChunk);
 +                        }
 +                    } finally {
-+                        this.level.populating = false;
++                        this.level.getCurrentWorldData().populating = false; // Folia - region threading
 +                    }
 +                }
 +                server.getPluginManager().callEvent(new org.bukkit.event.world.ChunkPopulateEvent(bukkitChunk));
@@ -408,7 +434,7 @@
 +    @Override
 +    public boolean isUnsaved() {
 +        // Paper start - rewrite chunk system
-+        final long gameTime = this.level.getGameTime();
++        final long gameTime = this.level.getRedstoneGameTime(); // Folia - region threading
 +        if (((ca.spottedleaf.moonrise.patches.chunk_system.ticks.ChunkSystemLevelChunkTicks)this.blockTicks).moonrise$isDirty(gameTime)
 +                || ((ca.spottedleaf.moonrise.patches.chunk_system.ticks.ChunkSystemLevelChunkTicks)this.fluidTicks).moonrise$isDirty(gameTime)) {
 +            return true;
@@ -510,7 +536,7 @@
 +            original.run();
 +            if (LevelChunk.this.level.isClientSide()) return;
 +
-+            for (int i = 0; i < ((ServerLevel) this.blockEntity.getLevel()).tpsCalculator.applicableMissedTicks(); i++) {
++            for (int i = 0; i < ((ServerLevel) this.blockEntity.getLevel()).getCurrentWorldData().tpsCalculator.applicableMissedTicks(); i++) {
 +                original.run();
 +            }
 +        }
@@ -576,3 +602,31 @@
                      }
                  }
              }
+@@ -783,6 +_,13 @@
+             return this.blockEntity.typeHolder().getRegisteredName();
+         }
+ 
++        // Folia start - region threading
++        @Override
++        public BlockEntity getTileEntity() {
++            return this.blockEntity;
++        }
++        // Folia end - region threading
++
+         @Override
+         public String toString() {
+             return "Level ticker for " + this.getType() + "@" + this.getPos();
+@@ -830,6 +_,13 @@
+         public String getType() {
+             return this.ticker.getType();
+         }
++
++        // Folia start - region threading
++        @Override
++        public BlockEntity getTileEntity() {
++            return this.ticker == null ? null : this.ticker.getTileEntity();
++        }
++        // Folia end - region threading
+ 
+         @Override
+         public String toString() {

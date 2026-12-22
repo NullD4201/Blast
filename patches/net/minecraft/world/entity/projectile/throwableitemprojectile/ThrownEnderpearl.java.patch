@@ -1,6 +1,125 @@
 --- a/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEnderpearl.java
 +++ b/net/minecraft/world/entity/projectile/throwableitemprojectile/ThrownEnderpearl.java
-@@ -104,32 +_,44 @@
+@@ -54,15 +_,11 @@
+     }
+ 
+     private void deregisterFromCurrentOwner() {
+-        if (this.getOwner() instanceof ServerPlayer serverPlayer) {
+-            serverPlayer.deregisterEnderPearl(this);
+-        }
++        // Folia - region threading - we remove the registration logic, we do not need to fetch the owner
+     }
+ 
+     private void registerToCurrentOwner() {
+-        if (this.getOwner() instanceof ServerPlayer serverPlayer) {
+-            serverPlayer.registerEnderPearl(this);
+-        }
++        // Folia - region threading - we remove the registration logic, we do not need to fetch the owner
+     }
+ 
+     @Override
+@@ -81,6 +_,81 @@
+         hitResult.getEntity().hurt(this.damageSources().thrown(this, this.getOwner()), 0.0F);
+     }
+ 
++    // Folia start - region threading
++    private static void attemptTeleport(Entity source, Entity enderPearl, ServerLevel checkWorld, net.minecraft.world.phys.Vec3 to) {
++        final boolean onPortalCooldown = source.isOnPortalCooldown();
++        // ignore retired callback, in those cases we do not want to teleport
++        source.getBukkitEntity().taskScheduler.schedule(
++            (Entity entity) -> {
++                if (!isAllowedToTeleportOwner(entity, checkWorld)) {
++                    return;
++                }
++                // source is now an invalid reference, do not use it, use the entity parameter
++                net.minecraft.world.phys.Vec3 endermitePos = entity.position();
++
++                // dismount from any vehicles, so we can teleport and to prevent desync
++                if (entity.isPassenger()) {
++                    entity.unRide();
++                }
++
++                if (onPortalCooldown) {
++                    entity.setPortalCooldown();
++                }
++
++                entity.teleportAsync(
++                    checkWorld, to, null, null, null,
++                    org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.ENDER_PEARL,
++                    // chunk could have been unloaded
++                    Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS | Entity.TELEPORT_FLAG_LOAD_CHUNK,
++                    (Entity teleported) -> {
++                        // entity is now an invalid reference, do not use it, instead use teleported
++                        if (teleported instanceof ServerPlayer player) {
++                            // connection teleport is already done
++                            ServerLevel world = player.level();
++
++                            // endermite spawn chance
++                            if (world.getRandom().nextFloat() < 0.05F && world.isSpawningMonsters()) {
++                                Endermite entityendermite = EntityTypes.ENDERMITE.create(world, EntitySpawnReason.TRIGGERED);
++
++                                if (entityendermite != null) {
++                                    float yRot = teleported.getYRot();
++                                    float xRot = teleported.getXRot();
++                                    Runnable spawn = () -> {
++                                        entityendermite.snapTo(endermitePos.x, endermitePos.y, endermitePos.z, yRot, xRot);
++                                        world.addFreshEntity(entityendermite, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.ENDER_PEARL);
++                                    };
++
++                                    if (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(world, endermitePos, net.minecraft.world.phys.Vec3.ZERO, 1)) {
++                                        spawn.run();
++                                    } else {
++                                        io.papermc.paper.threadedregions.RegionizedServer.getInstance().taskQueue.queueTickTaskQueue(
++                                            world,
++                                            ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(endermitePos.x),
++                                            ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkCoordinate(endermitePos.z),
++                                            spawn
++                                        );
++                                    }
++                                }
++                            }
++
++                            // damage player
++                            teleported.resetFallDistance();
++                            player.resetCurrentImpulseContext();
++                            player.hurtServer(player.level(), player.damageSources().enderPearl().eventEntityDamager(enderPearl), 5.0F); // CraftBukkit // Paper - fix DamageSource API
++                            playSound(teleported.level(), to);
++                        } else {
++                            // reset fall damage so that if the entity was falling they do not instantly die
++                            teleported.resetFallDistance();
++                            playSound(teleported.level(), to);
++                        }
++                    }
++                );
++            },
++            null, 1L
++        );
++    }
++    // Folia end - region threading
++
+     @Override
+     protected void onHit(HitResult hitResult) {
+         super.onHit(hitResult);
+@@ -99,37 +_,63 @@
+         }
+ 
+         if (this.level() instanceof ServerLevel level && !this.isRemoved()) {
++            // Folia start - region threading
++            if (true) {
++                // we can't fire events, because we do not actually know where the other entity is located
++                if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this)) {
++                    throw new IllegalStateException("Must be on tick thread for ticking entity: " + this);
++                }
++                Entity entity = this.owner != null ? findOwnerIncludingDeadPlayer(level, this.owner.getUUID()) : null; // the owner may be removed from the world while teleporting
++                if (entity != null) {
++                    attemptTeleport(entity, this, (ServerLevel)this.level(), this.oldPosition());
++                }
++                this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.HIT);
++                return;
++            }
++            // Folia end - region threading
+             Entity owner = this.getOwner();
+             if (owner != null && isAllowedToTeleportOwner(owner, level)) {
                  Vec3 teleportPos = this.oldPosition();
                  if (owner instanceof ServerPlayer player) {
                      if (player.connection.isAcceptingMessages()) {
@@ -80,8 +199,11 @@
              }
          }
      }
-@@ -167,7 +_,7 @@
+@@ -165,9 +_,10 @@
+             Entity owner = this.owner != null ? findOwnerIncludingDeadPlayer(serverLevel, this.owner.getUUID()) : null;
+             if (owner instanceof ServerPlayer serverPlayer
                  && !owner.isAlive()
++                && (serverPlayer.isDeadOrDying() || serverPlayer.getRemovalReason() != Entity.RemovalReason.CHANGED_DIMENSION) // Folia - region threading - owner is temporarily removed while teleporting
                  && !serverPlayer.wonGame
                  && serverPlayer.level().getGameRules().get(GameRules.ENDER_PEARLS_VANISH_ON_DEATH)) {
 -                this.discard();
@@ -89,6 +211,23 @@
              } else {
                  super.tick();
              }
+@@ -188,7 +_,15 @@
+         }
+     }
+ 
+-    private void playSound(Level level, Vec3 position) {
++    // Folia start - region threading
++    @Override
++    public void preChangeDimension() {
++        super.preChangeDimension();
++        // Don't change the owner here, since the tick logic will consider it anyways.
++    }
++    // Folia end - region threading
++
++    private static void playSound(final Level level, final Vec3 position) { // Folia - static
+         level.playSound(null, position.x, position.y, position.z, SoundEvents.PLAYER_TELEPORT, SoundSource.PLAYERS);
+     }
+ 
 @@ -196,7 +_,7 @@
      public @Nullable Entity teleport(TeleportTransition transition) {
          Entity newEntity = super.teleport(transition);

@@ -22,8 +22,12 @@
  public class HopperBlockEntity extends RandomizableContainerBlockEntity implements Hopper {
      public static final int MOVE_ITEM_SPEED = 8;
      public static final int HOPPER_CONTAINER_SIZE = 5;
-@@ -39,6 +_,36 @@
-     private long tickedGameTime;
+@@ -36,13 +_,53 @@
+     private static final Component DEFAULT_NAME = Component.translatable("container.hopper");
+     private NonNullList<ItemStack> items = NonNullList.withSize(5, ItemStack.EMPTY);
+     public int cooldownTime = -1;
+-    private long tickedGameTime;
++    private long tickedGameTime = Long.MIN_VALUE; // Folia - region threading
      private Direction facing;
  
 +    // CraftBukkit start - add fields and methods
@@ -59,6 +63,20 @@
      public HopperBlockEntity(BlockPos worldPosition, BlockState blockState) {
          super(BlockEntityTypes.HOPPER, worldPosition, blockState);
          this.facing = blockState.getValue(HopperBlock.FACING);
+     }
++    // Folia start - region threading
++    @Override
++    public void updateTicks(final long fromTickOffset, final long fromRedstoneTimeOffset) {
++        super.updateTicks(fromTickOffset, fromRedstoneTimeOffset);
++        if (this.tickedGameTime != Long.MIN_VALUE) {
++            this.tickedGameTime += fromRedstoneTimeOffset;
++        }
++    }
++    // Folia end - region threading
++
+ 
+     @Override
+     protected void loadAdditional(ValueInput input) {
 @@ -82,6 +_,43 @@
          this.getItems().set(slot, itemStack);
          itemStack.limitSize(this.getMaxStackSize(itemStack));
@@ -103,8 +121,12 @@
  
      @Override
      public void setBlockState(BlockState blockState) {
-@@ -99,9 +_,51 @@
-         entity.tickedGameTime = level.getGameTime();
+@@ -96,12 +_,54 @@
+ 
+     public static void pushItemsTick(Level level, BlockPos pos, BlockState state, HopperBlockEntity entity) {
+         entity.cooldownTime--;
+-        entity.tickedGameTime = level.getGameTime();
++        entity.tickedGameTime = level.getRedstoneGameTime(); // Folia - region threading
          if (!entity.isOnCooldown()) {
              entity.setCooldown(0);
 -            tryMoveItems(level, pos, state, entity, () -> suckInItems(level, entity));
@@ -179,17 +201,16 @@
                  setChanged(level, pos, state);
                  return true;
              }
-@@ -138,36 +_,245 @@
+@@ -138,36 +_,247 @@
          return true;
      }
  
 +    // Paper start - Perf: Optimize Hoppers
-+    public static boolean skipHopperEvents;
-+    private static boolean skipPullModeEventFire;
-+    private static boolean skipPushModeEventFire;
++    // Folia - region threading - moved to RegionizedWorldData
 +
 +    private static boolean hopperPush(final Level level, final Container destination, final Direction direction, final HopperBlockEntity hopper) {
-+        skipPushModeEventFire = skipHopperEvents;
++        io.papermc.paper.threadedregions.RegionizedWorldData worldData = level.getCurrentWorldData(); // Folia - region threading
++        worldData.skipPushModeEventFire = worldData.skipHopperEvents; // Folia - region threading
 +        final long disallowedSlots = callPrepareTransferEvent(level, hopper, destination, true); // Paper - Add PrepareHopperTransferEvent
 +        boolean foundItem = false;
 +        for (int i = 0; i < hopper.getContainerSize(); ++i) {
@@ -206,7 +227,7 @@
 +
 +                // We only need to fire the event once to give protection plugins a chance to cancel this event
 +                // Because nothing uses getItem, every event call should end up the same result.
-+                if (!skipPushModeEventFire) {
++                if (!worldData.skipPushModeEventFire) { // Folia - region threading
 +                    movedItem = callPushMoveEvent(destination, movedItem, hopper);
 +                    if (movedItem == null) { // cancelled
 +                        origItemStack.setCount(originalItemCount);
@@ -236,12 +257,13 @@
 +    }
 +
 +    private static boolean hopperPull(final Level level, final Hopper hopper, final Container container, ItemStack origItemStack, final int i) {
++        io.papermc.paper.threadedregions.RegionizedWorldData worldData = level.getCurrentWorldData(); // Folia - region threading
 +        ItemStack movedItem = origItemStack;
 +        final int originalItemCount = origItemStack.getCount();
 +        final int movedItemCount = Math.min(level.spigotConfig.hopperAmount, originalItemCount);
 +        movedItem.setCount(movedItemCount);
 +
-+        if (!skipPullModeEventFire) {
++        if (!worldData.skipPullModeEventFire) { // Folia - region threading
 +            movedItem = callPullMoveEvent(hopper, container, movedItem);
 +            if (movedItem == null) { // cancelled
 +                origItemStack.setCount(originalItemCount);
@@ -261,9 +283,9 @@
 +                origItemStack.setCount(originalItemCount - movedItemCount + remainingItemCount);
 +            }
 +
-+            ignoreBlockEntityUpdates = true;
++            IGNORE_TILE_UPDATES.set(true); // Folia - region threading
 +            container.setItem(i, origItemStack);
-+            ignoreBlockEntityUpdates = false;
++            IGNORE_TILE_UPDATES.set(false); // Folia - region threading
 +            container.setChanged();
 +            return true;
 +        }
@@ -284,6 +306,7 @@
 +
 +    @Nullable
 +    private static ItemStack callPushMoveEvent(Container destination, ItemStack itemStack, HopperBlockEntity hopper) {
++        io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData(); // Folia - region threading
 +        final org.bukkit.inventory.Inventory destinationInventory = getInventory(destination);
 +        final io.papermc.paper.event.inventory.PaperInventoryMoveItemEvent event = new io.papermc.paper.event.inventory.PaperInventoryMoveItemEvent(
 +            hopper.getOwner(false).getInventory(),
@@ -293,7 +316,7 @@
 +        );
 +        final boolean result = event.callEvent();
 +        if (!event.calledGetItem && !event.calledSetItem) {
-+            skipPushModeEventFire = true;
++            worldData.skipPushModeEventFire = true; // Folia - region threading
 +        }
 +        if (!result) {
 +            applyCooldown(hopper);
@@ -309,6 +332,7 @@
 +
 +    @Nullable
 +    private static ItemStack callPullMoveEvent(final Hopper hopper, final Container container, final ItemStack itemstack) {
++        io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData(); // Folia - region threading
 +        final org.bukkit.inventory.Inventory sourceInventory = getInventory(container);
 +        final org.bukkit.inventory.Inventory destination = getInventory(hopper);
 +
@@ -316,7 +340,7 @@
 +        final io.papermc.paper.event.inventory.PaperInventoryMoveItemEvent event = new io.papermc.paper.event.inventory.PaperInventoryMoveItemEvent(sourceInventory, org.bukkit.craftbukkit.inventory.CraftItemStack.asBukkitMirror(itemstack), destination, false);
 +        final boolean result = event.callEvent();
 +        if (!event.calledGetItem && !event.calledSetItem) {
-+            skipPullModeEventFire = true;
++            worldData.skipPullModeEventFire = true; // Folia - region threading
 +        }
 +        if (!result) {
 +            applyCooldown(hopper);
@@ -453,8 +477,11 @@
  
      private static int[] getSlots(Container container, Direction direction) {
          if (container instanceof WorldlyContainer worldlyContainer) {
-@@ -216,17 +_,23 @@
+@@ -214,19 +_,26 @@
+     }
+ 
      public static boolean suckInItems(Level level, Hopper hopper) {
++        io.papermc.paper.threadedregions.RegionizedWorldData worldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData(); // Folia - region threading
          BlockPos blockPos = BlockPos.containing(hopper.getLevelX(), hopper.getLevelY() + 1.0, hopper.getLevelZ());
          BlockState blockState = level.getBlockState(blockPos);
 -        Container container = getSourceContainer(level, hopper, blockPos, blockState);
@@ -463,7 +490,7 @@
 +        if (containerOrHandler.container() != null) {
 +            Container container = containerOrHandler.container();
              Direction direction = Direction.DOWN;
-+            skipPullModeEventFire = skipHopperEvents; // Paper - Perf: Optimize Hoppers
++            worldData.skipPullModeEventFire = worldData.skipHopperEvents; // Paper - Perf: Optimize Hoppers // Folia - region threading
 +            final long disallowedSlots = callPrepareTransferEvent(level, container, hopper, false); // Paper - Add PrepareHopperTransferEvent
  
              for (int slot : getSlots(container, direction)) {
@@ -538,10 +565,10 @@
 +                    itemStack = itemStack.split(container.getMaxStackSize());
 +                }
 +                // Spigot end
-+                ignoreBlockEntityUpdates = true; // Paper - Perf: Optimize Hoppers
++                IGNORE_TILE_UPDATES.set(Boolean.TRUE); // Paper - Perf: Optimize Hoppers // Folia - region threading
                  container.setItem(slot, itemStack);
 -                itemStack = ItemStack.EMPTY;
-+                ignoreBlockEntityUpdates = false; // Paper - Perf: Optimize Hoppers
++                IGNORE_TILE_UPDATES.set(Boolean.FALSE); // Paper - Perf: Optimize Hoppers // Folia - region threading
 +                itemStack = leftover; // Paper - Make hoppers respect inventory max stack size
                  success = true;
              } else if (canMergeItems(current, itemStack)) {

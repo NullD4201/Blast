@@ -1,5 +1,14 @@
 --- a/net/minecraft/world/level/block/piston/PistonBaseBlock.java
 +++ b/net/minecraft/world/level/block/piston/PistonBaseBlock.java
+@@ -103,7 +_,7 @@
+                 && pushedState.getValue(FACING) == direction
+                 && level.getBlockEntity(pushedPos) instanceof PistonMovingBlockEntity pistonEntity
+                 && pistonEntity.isExtending()
+-                && (pistonEntity.getProgress(0.0F) < 0.5F || level.getGameTime() == pistonEntity.getLastTicked() || ((ServerLevel)level).isHandlingTick())) {
++                && (pistonEntity.getProgress(0.0F) < 0.5F || level.getRedstoneGameTime() == pistonEntity.getLastTicked() || ((ServerLevel)level).isHandlingTick())) { // Folia - region threading
+                 event = 2;
+             }
+ 
 @@ -136,6 +_,12 @@
      @Override
      protected boolean triggerEvent(BlockState state, Level level, BlockPos pos, int b0, int b1) {

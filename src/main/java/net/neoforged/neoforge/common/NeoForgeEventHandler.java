@@ -60,6 +60,12 @@ public class NeoForgeEventHandler {
                 if (newEntity != null) {
                     entity.discard();
                     event.setCanceled(true);
+                    // Blast start - region threading
+                    if (event.getLevel() instanceof ServerLevel serverLevel) {
+                        io.papermc.paper.threadedregions.RegionizedServer.getInstance().taskQueue.queueTickTaskQueue(serverLevel, newEntity.chunkPosition().x(), newEntity.chunkPosition().z(), () -> serverLevel.addFreshEntity(newEntity));
+                        return;
+                    }
+                    // Blast end - region threading
                     BlockableEventLoop<? super TickTask> executor = event.getLevel() instanceof ServerLevel serverLevel ? serverLevel.getServer() : NeoForgeProxy.INSTANCE.getClientExecutor();
                     executor.schedule(new TickTask(0, () -> event.getLevel().addFreshEntity(newEntity)));
                 }

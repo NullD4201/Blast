@@ -8,3 +8,12 @@
          if (this.isSlidingDown(pos, entity)) {
              this.maybeDoSlideAchievement(entity, pos);
              this.doSlideMovement(entity);
+@@ -92,7 +_,7 @@
+     }
+ 
+     private void maybeDoSlideAchievement(Entity entity, BlockPos pos) {
+-        if (entity instanceof ServerPlayer serverPlayer && entity.level().getGameTime() % 20L == 0L) {
++        if (entity instanceof ServerPlayer serverPlayer && entity.level().getRedstoneGameTime() % 20L == 0L) { // Folia - region threading
+             CriteriaTriggers.HONEY_BLOCK_SLIDE.trigger(serverPlayer, entity.level().getBlockState(pos));
+         }
+     }

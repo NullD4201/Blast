@@ -805,6 +805,21 @@
          this.inventoryMenu.removed(this);
          if (this.hasContainerOpen()) {
              this.doCloseContainer();
+@@ -1250,6 +_,14 @@
+         return this.isLocalPlayer();
+     }
+ 
++    // Folia start - region threading
++    @Override
++    protected void preRemove(RemovalReason reason) {
++        super.preRemove(reason);
++        this.fishing = null;
++    }
++    // Folia end - region threading
++
+     public boolean isLocalPlayer() {
+         return false;
+     }
 @@ -1309,7 +_,13 @@
          return Either.right(Unit.INSTANCE);
      }

@@ -100,7 +100,15 @@
      }
  
      public static MapItemSavedData createFresh(
-@@ -143,6 +_,17 @@
+@@ -136,60 +_,74 @@
+         return new MapItemSavedData(0, 0, scale, false, false, isLocked, dimension);
+     }
+ 
+-    public MapItemSavedData locked() {
++    public synchronized MapItemSavedData locked() { // Folia - make map data thread-safe
+         MapItemSavedData result = new MapItemSavedData(
+             this.centerX, this.centerZ, this.scale, this.trackingPosition, this.unlimitedTracking, true, this.dimension
+         );
          result.bannerMarkers.putAll(this.bannerMarkers);
          result.decorations.putAll(this.decorations);
          result.trackedDecorationCount = this.trackedDecorationCount;
@@ -118,7 +126,9 @@
          System.arraycopy(this.colors, 0, result.colors, 0, this.colors.length);
          return result;
      }
-@@ -151,45 +_,46 @@
+ 
+-    public MapItemSavedData scaled() {
++    public synchronized MapItemSavedData scaled() { // Folia - make map data thread-safe
          return createFresh(this.centerX, this.centerZ, (byte)Mth.clamp(this.scale + 1, 0, 4), this.trackingPosition, this.unlimitedTracking, this.dimension);
      }
  
@@ -170,7 +180,8 @@
 +    }
 +
 +    // Paper start - Rework map holder tracking
-+    public void tickCarriedBy(final Player tickingPlayer, final ItemStack itemStack) {
++    public synchronized void tickCarriedBy(final Player tickingPlayer, final ItemStack itemStack) { // Folia - make map data thread-safe
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(tickingPlayer, "Ticking map player in incorrect region"); // Folia - region threading
 +        final MapItemSavedData.HoldingPlayer holdingPlayer = this.getOrCreateHolder(tickingPlayer);
 +        if (!holdingPlayer.inInventory) {
 +            holdingPlayer.inInventory = true;
@@ -197,13 +208,14 @@
 +        this.addStaticDecorations(tickingPlayer.level(), itemStack);
 +    }
 +
-+    public void tickFrame(final ItemFrame placedInFrame, final ItemStack itemStack) {
++    public synchronized void tickFrame(final ItemFrame placedInFrame, final ItemStack itemStack) { // Folia - make map data thread-safe
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(placedInFrame, "Ticking map frame in incorrect region"); // Folia - region threading
 +        final Level level = placedInFrame.level();
 +        if (this.trackingPosition) {
              BlockPos pos = placedInFrame.getPos();
              MapFrame existingFrame = this.frameMarkers.get(MapFrame.frameId(pos));
              if (existingFrame != null && placedInFrame.getId() != existingFrame.entityId() && this.frameMarkers.containsKey(existingFrame.getId())) {
-@@ -197,30 +_,104 @@
+@@ -197,30 +_,108 @@
              }
  
              MapFrame mapFrame = new MapFrame(pos, placedInFrame.getDirection().get2DDataValue() * 90, placedInFrame.getId());
@@ -275,7 +287,8 @@
 +        this.removeHolderIfUnused(holdingPlayer);
 +    }
 +
-+    public boolean checkStillInInventory(final Player player) {
++    public synchronized boolean checkStillInInventory(final Player player) { // Folia - make map data thread-safe
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(player, "Checking map holder in incorrect region"); // Folia - region threading
 +        final MapItemSavedData.HoldingPlayer holdingPlayer = this.carriedByPlayers.get(player);
 +        if (holdingPlayer == null || !holdingPlayer.inInventory) {
 +            return false;
@@ -288,18 +301,21 @@
 +        return false;
 +    }
 +
-+    public void addFrameViewer(final Player player, final int frameId) {
++    public synchronized void addFrameViewer(final Player player, final int frameId) { // Folia - make map data thread-safe
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(player, "Adding map frame viewer in incorrect region"); // Folia - region threading
 +        this.getOrCreateHolder(player).viewedFrames.add(frameId);
 +    }
 +
-+    public void removeFrameViewer(final Player player, final int frameId) {
++    public synchronized void removeFrameViewer(final Player player, final int frameId) { // Folia - make map data thread-safe
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(player, "Removing map frame viewer in incorrect region"); // Folia - region threading
 +        final MapItemSavedData.HoldingPlayer holdingPlayer = this.carriedByPlayers.get(player);
 +        if (holdingPlayer != null && holdingPlayer.viewedFrames.remove(frameId)) {
 +            this.removeHolderIfUnused(holdingPlayer);
 +        }
 +    }
 +
-+    public void removeHolder(final Player player) {
++    public synchronized void removeHolder(final Player player) { // Folia - make map data thread-safe
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(player, "Removing map holder in incorrect region"); // Folia - region threading
 +        final MapItemSavedData.HoldingPlayer holdingPlayer = this.carriedByPlayers.remove(player);
 +        player.subscribedMaps.remove(this);
 +        player.inventoryMaps.remove(this);
@@ -311,14 +327,20 @@
 +        }
 +    }
 +
-+    public boolean isMarkerHiddenFrom(final String decorationKey, final String viewerName) {
++    public synchronized boolean isMarkerHiddenFrom(final String decorationKey, final String viewerName) { // Folia - make map data thread-safe
 +        return !decorationKey.equals(viewerName) && this.hiddenPlayerMarkers.contains(decorationKey);
 +    }
 +    // Paper end - Rework map holder tracking
  
      private static boolean hasMapInvisibilityItemEquipped(Player player) {
          for (EquipmentSlot equipmentSlot : EquipmentSlot.values()) {
-@@ -345,27 +_,27 @@
+@@ -340,35 +_,36 @@
+         }
+     }
+ 
+-    public @Nullable Packet<?> getUpdatePacket(MapId id, Player player) {
++    public synchronized @Nullable Packet<?> getUpdatePacket(final MapId id, final Player player) { // Folia - make map data thread-safe
+         MapItemSavedData.HoldingPlayer holdingPlayer = this.carriedByPlayers.get(player);
          return holdingPlayer == null ? null : holdingPlayer.nextUpdatePacket(id);
      }
  
@@ -328,17 +350,18 @@
 +        // Paper start - Fix unnecessary map data saves
 +        this.setColorsDirty(x, y, true);
 +    }
-+    public void setColorsDirty(final int x, final int y, final boolean markFileDirty) {
-+        if (markFileDirty) this.setDirty();
++    public synchronized void setColorsDirty(final int x, final int y, final boolean markFileDirty) { // Folia - make map data thread-safe
++        //if (markFileDirty) this.setDirty(); // Folia - make map data thread-safe - move down
 +        // Paper end - Fix unnecessary map data saves
  
          for (MapItemSavedData.HoldingPlayer holdingPlayer : this.carriedBy) {
              holdingPlayer.markColorsDirty(x, y);
          }
++        if (markFileDirty) this.setDirty(); // Folia - make map data thread-safe - moved down
      }
  
 -    private void setDecorationsDirty() {
-+    public void setDecorationsDirty() {
++    public synchronized void setDecorationsDirty() {
          this.carriedBy.forEach(MapItemSavedData.HoldingPlayer::markDecorationsDirty);
      }
  
@@ -356,7 +379,20 @@
 +        return this.getOrCreateHolder(player);
      }
  
-     public boolean toggleBanner(LevelAccessor level, BlockPos pos) {
+-    public boolean toggleBanner(LevelAccessor level, BlockPos pos) {
++    public synchronized boolean toggleBanner(final LevelAccessor level, final BlockPos pos) { // Folia - make map data thread-safe
+         double xPos = pos.getX() + 0.5;
+         double zPos = pos.getZ() + 0.5;
+         int scale = 1 << this.scale;
+@@ -376,7 +_,7 @@
+         double yd = (zPos - this.centerZ) / scale;
+         int halfSize = 63;
+         if (xd >= -63.0 && yd >= -63.0 && xd <= 63.0 && yd <= 63.0) {
+-            MapBanner banner = MapBanner.fromWorld(level, pos);
++            MapBanner banner = level.getChunkIfLoadedImmediately(pos.getX() >> 4, pos.getZ() >> 4) == null || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(level.getMinecraftWorld(), pos) ? null : MapBanner.fromWorld(level, pos); // Folia - make map data thread-safe - don't sync load or read data we do not own
+             if (banner == null) {
+                 return false;
+             }
 @@ -387,7 +_,7 @@
                  return true;
              }
@@ -366,6 +402,55 @@
                  this.bannerMarkers.put(banner.getId(), banner);
                  this.addDecoration(banner.getDecoration(), level, banner.getId(), xPos, zPos, 180.0, banner.name().orElse(null));
                  this.setDirty();
+@@ -398,7 +_,7 @@
+         return false;
+     }
+ 
+-    public void checkBanners(BlockGetter level, int x, int z) {
++    public synchronized void checkBanners(final BlockGetter level, final int x, final int z) { // Folia - make map data thread-safe
+         Iterator<MapBanner> iterator = this.bannerMarkers.values().iterator();
+ 
+         while (iterator.hasNext()) {
+@@ -418,13 +_,13 @@
+         return this.bannerMarkers.values();
+     }
+ 
+-    public void removedFromFrame(BlockPos pos, int entityID) {
++    public synchronized void removedFromFrame(final BlockPos pos, final int entityID) { // Folia - make map data thread-safe
+         this.removeDecoration(getFrameKey(entityID));
+         this.frameMarkers.remove(MapFrame.frameId(pos));
+         this.setDirty();
+     }
+ 
+-    public boolean updateColor(int x, int y, byte newColor) {
++    public synchronized boolean updateColor(final int x, final int y, final byte newColor) { // Folia - make map data thread-safe
+         byte oldColor = this.colors[x + y * 128];
+         if (oldColor != newColor) {
+             this.setColor(x, y, newColor);
+@@ -434,12 +_,12 @@
+         }
+     }
+ 
+-    public void setColor(int x, int y, byte newColor) {
++    public synchronized void setColor(final int x, final int y, final byte newColor) { // Folia - make map data thread-safe
+         this.colors[x + y * 128] = newColor;
+         this.setColorsDirty(x, y);
+     }
+ 
+-    public void addClientSideDecorations(List<MapDecoration> decorations) {
++    public synchronized void addClientSideDecorations(final List<MapDecoration> decorations) { // Folia - make map data thread-safe
+         this.decorations.clear();
+         this.trackedDecorationCount = 0;
+ 
+@@ -456,7 +_,7 @@
+         return this.decorations.values();
+     }
+ 
+-    public boolean isTrackedCountOverLimit(int limit) {
++    public synchronized boolean isTrackedCountOverLimit(final int limit) { // Folia - make map data thread-safe
+         return this.trackedDecorationCount > limit;
+     }
+ 
 @@ -474,12 +_,17 @@
          private boolean dirtyDecorations = true;
          private int tick;
@@ -462,10 +547,21 @@
      }
  
      private record MapDecorationLocation(Holder<MapDecorationType> type, byte x, byte y, byte rot) {
-@@ -579,4 +_,71 @@
-             }
+@@ -572,11 +_,80 @@
          }
-     }
+ 
+         public void applyToMap(MapItemSavedData map) {
++            synchronized (map) { // Folia - make map data thread-safe
+             for (int x = 0; x < this.width; x++) {
+                 for (int y = 0; y < this.height; y++) {
+                     map.setColor(this.startX + x, this.startY + y, this.mapColors[x + y * this.width]);
+                 }
+             }
+-        }
+-    }
++            } // Folia - make map data thread-safe
++        }
++    }
 +
 +    // Paper start - store target world by uuid in addition to dimension
 +    record UUIDAndError(java.util.UUID uuid, String faultyDimension) {

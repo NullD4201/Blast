@@ -7,11 +7,12 @@
  import com.mojang.authlib.GameProfile;
  import com.mojang.logging.LogUtils;
  import java.util.List;
-@@ -52,12 +_,26 @@
+@@ -52,12 +_,27 @@
      public ClientInformation clientInformation;
      private @Nullable SynchronizeRegistriesTask synchronizeRegistriesTask;
      private @Nullable PrepareSpawnTask prepareSpawnTask;
 +    public io.papermc.paper.connection.PaperPlayerConfigurationConnection paperConnection; // Paper
++    public net.minecraft.server.level.ServerPlayer switchToMain; // Folia - region threading - rewrite login process
  
      public ServerConfigurationPacketListenerImpl(MinecraftServer server, Connection connection, CommonListenerCookie cookie) {
          super(server, connection, cookie);
@@ -196,20 +197,47 @@
  
          try {
              PlayerList playerList = this.server.getPlayerList();
-@@ -169,13 +_,14 @@
+@@ -169,13 +_,41 @@
                  return;
              }
  
 -            Component loginError = playerList.canPlayerLogin(this.connection.getRemoteAddress(), new NameAndId(this.gameProfile));
-+            playerList.canPlayerLogin(this.connection.getRemoteAddress(), new NameAndId(this.gameProfile));
-+            Component loginError = org.bukkit.craftbukkit.event.CraftEventFactory.handleLoginResult(playerList.canPlayerLogin$LoginResult, this.paperConnection, this.connection, this.gameProfile, this.server, false); // Paper - Login event logic
++            playerList.canPlayerLogin(this.connection.getRemoteAddress(), new NameAndId(this.gameProfile), this.connection); // Folia - region threading - add connection parameter
++            Component loginError = org.bukkit.craftbukkit.event.CraftEventFactory.handleLoginResult(playerList.canPlayerLogin$LoginResult(), this.paperConnection, this.connection, this.gameProfile, this.server, false); // Paper - Login event logic
              if (loginError != null) {
                  this.disconnect(loginError);
                  return;
              }
  
 -            Objects.requireNonNull(this.prepareSpawnTask).spawnPlayer(this.connection, this.createCookie(this.clientInformation));
-+            Objects.requireNonNull(this.prepareSpawnTask).spawnPlayer(this.connection, this.createCookie(this.clientInformation, this.connectionType));
++            // Folia start - region threading
++            final Connection connection = this.connection;
++            final CommonListenerCookie commonListenerCookie = this.createCookie(this.clientInformation, this.connectionType);
++            final net.minecraft.server.level.ServerPlayer serverPlayer = this.prepareSpawnTask.createPlayer(connection, commonListenerCookie);
++
++            this.switchToMain = serverPlayer;
++            // now the connection responsibility is transferred to the region
++            final net.minecraft.server.level.ServerLevel world = this.prepareSpawnTask.getSpawnWorld();
++            final net.minecraft.world.level.ChunkPos chunkPos = net.minecraft.world.level.ChunkPos.containing(net.minecraft.core.BlockPos.containing(this.prepareSpawnTask.getSpawnPosition()));
++            world.moonrise$getChunkTaskScheduler().scheduleTickingState(
++                    chunkPos.x(), chunkPos.z(), net.minecraft.server.level.FullChunkStatus.ENTITY_TICKING, true,
++                    ca.spottedleaf.concurrentutil.util.Priority.HIGHER,
++                    (final net.minecraft.world.level.chunk.LevelChunk chunk) -> {
++                        world.moonrise$getChunkTaskScheduler().chunkHolderManager.addTicketAtLevel(
++                                net.minecraft.server.level.TicketType.PLAYER_SPAWN, chunkPos,
++                                ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.ENTITY_TICKING_TICKET_LEVEL,
++                                null
++                        );
++                        io.papermc.paper.threadedregions.RegionizedServer.getInstance().taskQueue.queueTickTaskQueue(
++                                world, chunkPos.x(), chunkPos.z(), () -> {
++                                    net.minecraft.server.network.ServerConfigurationPacketListenerImpl.this.prepareSpawnTask.spawnPlayer(
++                                            this.connection, commonListenerCookie, serverPlayer
++                                    );
++                                }
++                        );
++                    }
++            );
++            // Folia end - region threading - rewrite login process
          } catch (Exception e) {
              LOGGER.error("Couldn't place player in world", e);
              this.disconnect(DISCONNECT_REASON_INVALID_DATA);

@@ -1,0 +1,46 @@
+--- a/net/minecraft/server/commands/ExperienceCommand.java
++++ b/net/minecraft/server/commands/ExperienceCommand.java
+@@ -123,16 +_,23 @@
+     }
+ 
+     private static int queryExperience(CommandSourceStack source, ServerPlayer target, ExperienceCommand.Type type) {
+-        int result = type.query.applyAsInt(target);
+-        source.sendSuccess(() -> type.queryResponse(target, result), false);
+-        return result;
++        // Folia start - region threading
++        target.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer newTarget) -> {
++            int result = type.query.applyAsInt(newTarget);
++            source.sendSuccess(() -> type.queryResponse(newTarget, result), false);
++            return;
++        });
++        return 0;
++        // Folia end - region threading
+     }
+ 
+     private static int addExperience(CommandSourceStack source, Collection<? extends ServerPlayer> players, int amount, ExperienceCommand.Type type) throws CommandSyntaxException {
+         CommandResponseTracker<ServerPlayer> tracker = CommandResponseTracker.create();
+ 
+         for (ServerPlayer player : players) {
+-            type.add.accept(player, amount);
++            player.getBukkitEntity().taskScheduler.schedule((ServerPlayer newPlayer) -> { // Folia - region threading
++            type.add.accept(newPlayer, amount); // Folia - region threading
++            }, null, 1L); // Folia - region threading
+             tracker.track(player);
+         }
+ 
+@@ -143,7 +_,14 @@
+         CommandResponseTracker<ServerPlayer> tracker = CommandResponseTracker.create();
+ 
+         for (ServerPlayer player : players) {
+-            tracker.track(player, type.set.test(player, amount));
++            // Folia start - region threading
++            tracker.track(player);
++            player.getBukkitEntity().taskScheduler.schedule((ServerPlayer newPlayer) -> {
++                if (type.set.test(newPlayer, amount)) {
++                    //tracker.track(player, type.set.test(player, amount));
++                }
++            }, null, 1L);
++            // Folia end - region threading
+         }
+ 
+         return tracker.sendFeedback(source, true, type.setResponse, amount);

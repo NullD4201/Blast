@@ -26,7 +26,7 @@ import org.apache.logging.log4j.Logger;
 
 public class FarmlandWaterManager {
     private static final boolean DEBUG = Boolean.parseBoolean(System.getProperty("neoforge.debugFarmlandWaterManager", "false"));
-    private static final Map<LevelReader, Map<ChunkPos, ChunkTicketManager<Vec3>>> customWaterHandler = new WeakHashMap<>();
+    private static final Map<LevelReader, Map<ChunkPos, ChunkTicketManager<Vec3>>> customWaterHandler = java.util.Collections.synchronizedMap(new WeakHashMap<>()); // Blast - region threading
     private static final Logger LOGGER = LogManager.getLogger();
 
     /**

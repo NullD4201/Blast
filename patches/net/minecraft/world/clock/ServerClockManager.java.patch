@@ -135,7 +135,7 @@
      private long getGameTime() {
 -        return this.server.overworld().getGameTime();
 -    }
-+        return this.level != null ? this.level.getGameTime() : this.server.overworld().getGameTime(); // Paper - per-world time
++        return this.level != null ? this.level.getLevelData().getGameTime() : this.server.overworld().getLevelData().getGameTime(); // Paper - per-world time // Folia - region threading
 +    }
 +
 +    // Paper start - per-world time; per-player time

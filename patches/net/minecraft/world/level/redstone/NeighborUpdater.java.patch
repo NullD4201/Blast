@@ -17,12 +17,12 @@
  import org.jspecify.annotations.Nullable;
  
  public interface NeighborUpdater {
-@@ -56,9 +_,29 @@
+@@ -56,9 +_,36 @@
          }
      }
  
 +    // Paper start - Add source block to BlockPhysicsEvent
-+    static AtomicReference<@Nullable BlockPos> sourcePos = new AtomicReference<>();
++    ThreadLocal<@Nullable BlockPos> sourcePos = new ThreadLocal<>(); // Blast - region threading
 +    static void setSourcePos(@Nullable BlockPos sourcePos1) {
 +        sourcePos.set(sourcePos1);
 +    }
@@ -31,7 +31,14 @@
 +        // Paper start - Add source block to BlockPhysicsEvent
          try {
 +            // CraftBukkit start
-+            BlockPos sourcePos1 = sourcePos.get() == null ? pos : sourcePos.getAndSet(null);
++            // Blast start - region threading
++            BlockPos sourcePos1 = sourcePos.get();
++            if (sourcePos1 == null) {
++                sourcePos1 = pos;
++            } else {
++                sourcePos.remove();
++            }
++            // Blast end - region threading
 +            org.bukkit.event.block.BlockPhysicsEvent event = new org.bukkit.event.block.BlockPhysicsEvent(org.bukkit.craftbukkit.block.CraftBlock.at(level, pos), state.asBlockData(), org.bukkit.craftbukkit.block.CraftBlock.at(level, sourcePos1)); // Paper - Add source block to BlockPhysicsEvent
 +            level.getCraftServer().getPluginManager().callEvent(event);
 +

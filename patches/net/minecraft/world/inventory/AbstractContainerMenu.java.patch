@@ -263,7 +263,7 @@
          FeatureFlagSet enabledFeatures = player.level().enabledFeatures();
          return carried.isItemEnabled(enabledFeatures) && carried.overrideStackedOnOther(slot, clickAction, player)
              ? true
-@@ -602,8 +_,9 @@
+@@ -602,15 +_,16 @@
          if (player instanceof ServerPlayer) {
              ItemStack carried = this.getCarried();
              if (!carried.isEmpty()) {
@@ -274,6 +274,14 @@
              }
          }
      }
+ 
+     private static void dropOrPlaceInInventory(Player player, ItemStack carried) {
+         if (player instanceof ServerPlayer serverPlayer) {
+-            boolean playerRemovedNotChangingDimension = serverPlayer.isRemoved() && serverPlayer.getRemovalReason() != Entity.RemovalReason.CHANGED_DIMENSION;
++            boolean playerRemovedNotChangingDimension = (serverPlayer.getHealth() <= 0.0f) || (serverPlayer.isRemoved() && serverPlayer.getRemovalReason() != Entity.RemovalReason.CHANGED_DIMENSION); // Folia - region threading
+             if (!playerRemovedNotChangingDimension && !serverPlayer.hasDisconnected()) {
+                 serverPlayer.getInventory().placeItemBackInInventory(carried, Prediction.SERVER_ONLY);
+             } else {
 @@ -650,6 +_,14 @@
      public abstract boolean stillValid(Player player);
  

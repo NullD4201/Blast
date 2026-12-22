@@ -17,6 +17,14 @@
          MapId id = itemStack.get(DataComponents.MAP_ID);
          return getSavedData(id, level);
      }
+@@ -76,6 +_,7 @@
+             int scale = 1 << data.scale;
+             int centerX = data.centerX;
+             int centerZ = data.centerZ;
++        synchronized (data) { // Folia - make map data thread-safe
+             int playerImgX = Mth.floor(player.getX() - centerX) / scale + 64;
+             int playerImgY = Mth.floor(player.getZ() - centerZ) / scale + 64;
+             int radius = 128 / scale;
 @@ -83,7 +_,8 @@
                  radius /= 2;
              }
@@ -32,18 +40,27 @@
                              int averagingAreaMinZ = (centerZ / scale + imgY - 64) * scale;
                              Multiset<MapColor> colorCount = LinkedHashMultiset.create();
 -                            LevelChunk chunk = level.getChunk(
-+                            LevelChunk chunk = level.getChunkIfLoaded( // Paper - Maps shouldn't load chunks
++                            LevelChunk chunk = level.getChunkIfLoaded( // Paper - Maps shouldn't load chunks // Folia - super important that it uses getChunkIfLoaded
                                  SectionPos.blockToSectionCoord(averagingAreaMinX), SectionPos.blockToSectionCoord(averagingAreaMinZ)
                              );
 -                            if (!chunk.isEmpty()) {
-+                            if (chunk != null && !chunk.isEmpty()) { // Paper - Maps shouldn't load chunks
++                            if (chunk != null && !chunk.isEmpty() && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(level, chunk.getPos())) { // Paper - Maps shouldn't load chunks // Folia - make sure chunk is owned
                                  int waterDepth = 0;
                                  double averageAreaHeight = 0.0;
                                  if (level.dimensionType().hasCeiling()) {
-@@ -200,6 +_,7 @@
+@@ -186,6 +_,7 @@
+                 }
+             }
+         }
++        } // Folia - make map data thread-safe
+     }
+ 
+     private BlockState getCorrectStateForFluidBlock(Level level, BlockState state, BlockPos pos) {
+@@ -200,6 +_,8 @@
      public static void renderBiomePreviewMap(ServerLevel level, ItemStack mapItemStack) {
          MapItemSavedData data = getSavedData(mapItemStack, level);
          if (data != null) {
++            synchronized (data) { // Folia - make map data thread-safe
 +            data.isExplorerMap = true; // Purpur - Explorer Map API
              if (level.dimension() == data.dimension) {
                  int scale = 1 << data.scale;
@@ -57,3 +74,27 @@
                          isBiomeWatery[row * 128 + column] = biome.is(BiomeTags.WATER_ON_MAP_OUTLINES);
                      }
                  }
+@@ -270,6 +_,7 @@
+                     }
+                 }
+             }
++            } // Folia - make map data thread-safe
+         }
+     }
+ 
+@@ -277,6 +_,7 @@
+     public void inventoryTick(ItemStack itemStack, ServerLevel level, Entity owner, @Nullable EquipmentSlot slot) {
+         MapItemSavedData data = getSavedData(itemStack, level);
+         if (data != null) {
++            synchronized (data) { // Folia - region threading
+             if (owner instanceof Player player) {
+                 data.tickCarriedBy(player, itemStack, null);
+             }
+@@ -284,6 +_,7 @@
+             if (!data.locked && slot != null && slot.getType() == EquipmentSlot.Type.HAND) {
+                 this.update(level, owner, data);
+             }
++            } // Folia - region threading
+         }
+     }
+ 

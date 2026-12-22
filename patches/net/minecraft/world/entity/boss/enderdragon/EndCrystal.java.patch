@@ -52,11 +52,13 @@
      @Override
      protected Entity.MovementEmission getMovementEmission() {
          return Entity.MovementEmission.NONE;
-@@ -55,24 +_,84 @@
+@@ -54,25 +_,85 @@
+     public void tick() {
          this.time++;
          this.applyEffectsFromBlocks();
-         this.handlePortal();
+-        this.handlePortal();
 -        if (this.level() instanceof ServerLevel serverLevel) {
++        //this.handlePortal(); // Folia - region threading
 +        if (this.level() instanceof ServerLevel) {
              BlockPos pos = this.blockPosition();
 -            if (serverLevel.getDragonFight() != null && serverLevel.getBlockState(pos).isAir()) {

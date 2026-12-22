@@ -1,6 +1,15 @@
 --- a/net/minecraft/server/players/BanListEntry.java
 +++ b/net/minecraft/server/players/BanListEntry.java
-@@ -26,7 +_,7 @@
+@@ -10,7 +_,7 @@
+ import org.jspecify.annotations.Nullable;
+ 
+ public abstract class BanListEntry<T> extends StoredUserEntry<T> {
+-    public static final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.ROOT);
++    public static final ThreadLocal<SimpleDateFormat> DATE_FORMAT = ThreadLocal.withInitial(() -> new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.ROOT)); // Folia - region threading - SDF is not thread-safe
+     public static final String EXPIRES_NEVER = "forever";
+     protected final Date created;
+     protected final String source;
+@@ -26,11 +_,11 @@
      }
  
      protected BanListEntry(@Nullable T user, JsonObject object) {
@@ -9,6 +18,32 @@
  
          Date created;
          try {
+-            created = object.has("created") ? DATE_FORMAT.parse(object.get("created").getAsString()) : new Date();
++            created = object.has("created") ? DATE_FORMAT.get().parse(object.get("created").getAsString()) : new Date(); // Folia - region threading - SDF is not thread-safe
+         } catch (ParseException ignored) {
+             created = new Date();
+         }
+@@ -40,7 +_,7 @@
+ 
+         Date expires;
+         try {
+-            expires = object.has("expires") ? DATE_FORMAT.parse(object.get("expires").getAsString()) : null;
++            expires = object.has("expires") ? DATE_FORMAT.get().parse(object.get("expires").getAsString()) : null; // Folia - region threading - SDF is not thread-safe
+         } catch (ParseException ignored) {
+             expires = null;
+         }
+@@ -79,9 +_,9 @@
+ 
+     @Override
+     protected void serialize(JsonObject object) {
+-        object.addProperty("created", DATE_FORMAT.format(this.created));
++        object.addProperty("created", DATE_FORMAT.get().format(this.created)); // Folia - region threading - SDF is not thread-safe
+         object.addProperty("source", this.source);
+-        object.addProperty("expires", this.expires == null ? "forever" : DATE_FORMAT.format(this.expires));
++        object.addProperty("expires", this.expires == null ? "forever" : DATE_FORMAT.get().format(this.expires)); // Folia - region threading - SDF is not thread-safe
+         object.addProperty("reason", this.reason);
+     }
+ 
 @@ -104,4 +_,22 @@
      public int hashCode() {
          return Objects.hash(this.source, this.expires, this.reason, this.getUser());
@@ -19,7 +54,7 @@
 +        Date expires = null;
 +
 +        try {
-+            expires = jsonobject.has("expires") ? DATE_FORMAT.parse(jsonobject.get("expires").getAsString()) : null;
++            expires = jsonobject.has("expires") ? DATE_FORMAT.get().parse(jsonobject.get("expires").getAsString()) : null;
 +        } catch (ParseException ex) {
 +            // Guess we don't have a date
 +        }

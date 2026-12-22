@@ -9,7 +9,19 @@
      List<Entity> getEntities(@Nullable Entity except, AABB bb, Predicate<? super Entity> selector);
  
      <T extends Entity> List<T> getEntities(final EntityTypeTest<Entity, T> type, final AABB bb, final Predicate<? super T> selector);
-@@ -30,19 +_,42 @@
+@@ -24,25 +_,54 @@
+         return this.getEntities(EntityTypeTest.forClass(baseClass), bb, selector);
+     }
+ 
++    // Folia start - region threading
++    default List<? extends Player> getLocalPlayers() {
++        return java.util.Collections.emptyList();
++    }
++    // Folia end - region threading
++
+     List<? extends Player> players();
+ 
+     default List<Entity> getEntities(@Nullable Entity except, AABB bb) {
          return this.getEntities(except, bb, EntitySelector.NO_SPECTATORS);
      }
  
@@ -59,7 +71,7 @@
  
          return true;
      }
-@@ -52,24 +_,48 @@
+@@ -52,30 +_,54 @@
      }
  
      default List<VoxelShape> getEntityCollisions(@Nullable Entity source, AABB testArea) {
@@ -126,6 +138,13 @@
  
      default @Nullable Player getNearestPlayer(double x, double y, double z, double range, @Nullable Predicate<Entity> predicate) {
          double best = -1.0;
+         Player result = null;
+ 
+-        for (Player player : this.players()) {
++        for (Player player : this.getLocalPlayers()) { // Folia - region threading
+             if (predicate == null || predicate.test(player)) {
+                 double dist = player.distanceToSqr(x, y, z);
+                 if ((range < 0.0 || dist < range * range) && (best == -1.0 || dist < best)) {
 @@ -88,6 +_,24 @@
          return result;
      }
@@ -134,7 +153,7 @@
 +    default List<org.bukkit.entity.HumanEntity> findNearbyBukkitPlayers(double x, double y, double z, double range, @Nullable Predicate<Entity> predicate) {
 +        ImmutableList.Builder<org.bukkit.entity.HumanEntity> players = ImmutableList.builder();
 +
-+        for (Player player : this.players()) {
++        for (Player player : this.getLocalPlayers()) { // Folia - region threading
 +            if (predicate == null || predicate.test(player)) {
 +                double dist = player.distanceToSqr(x, y, z);
 +
@@ -162,7 +181,7 @@
 +    }
 +
 +    default boolean hasNearbyAlivePlayerThatAffectsSpawning(double x, double y, double z, double range) {
-+        for (Player player : this.players()) {
++        for (Player player : this.getLocalPlayers()) { // Folia - region threading
 +            if (EntitySelector.PLAYER_AFFECTS_SPAWNING.test(player)) { // combines NO_SPECTATORS and LIVING_ENTITY_STILL_ALIVE with an "affects spawning" check
 +                double playerDist = player.distanceToSqr(x, y, z);
 +                if (range < 0.0 || playerDist < range * range) {
@@ -175,12 +194,23 @@
 +    // Paper end - Affects Spawning API
 +
      default boolean hasNearbyAlivePlayer(double x, double y, double z, double range) {
-         for (Player player : this.players()) {
+-        for (Player player : this.players()) {
 -            if (EntitySelector.NO_SPECTATORS.test(player) && EntitySelector.LIVING_ENTITY_STILL_ALIVE.test(player)) {
++        for (Player player : this.getLocalPlayers()) { // Folia - region threading
 +            if (EntitySelector.NO_SPECTATORS.test(player) && EntitySelector.LIVING_ENTITY_STILL_ALIVE.test(player) && EntitySelector.notAfk.test(player)) { // Purpur - AFK API
                  double playerDist = player.distanceToSqr(x, y, z);
                  if (range < 0.0 || playerDist < range * range) {
                      return true;
+@@ -111,8 +_,7 @@
+     }
+ 
+     default @Nullable Player getPlayerByUUID(UUID uuid) {
+-        for (int i = 0; i < this.players().size(); i++) {
+-            Player player = this.players().get(i);
++        for (Player player : this.getLocalPlayers()) { // Folia - region threading
+             if (uuid.equals(player.getUUID())) {
+                 return player;
+             }
 @@ -120,4 +_,11 @@
  
          return null;

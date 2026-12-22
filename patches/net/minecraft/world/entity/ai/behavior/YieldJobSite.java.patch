@@ -1,0 +1,16 @@
+--- a/net/minecraft/world/entity/ai/behavior/YieldJobSite.java
++++ b/net/minecraft/world/entity/ai/behavior/YieldJobSite.java
+@@ -35,6 +_,13 @@
+                             return false;
+                         }
+ 
++                        // Folia start - region threading
++                        GlobalPos globalPos = i.get(potentialJob);
++                        if (globalPos.dimension() != level.dimension() || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(level, globalPos.pos())) {
++                            return true;
++                        }
++                        // Folia end - region threading
++
+                         BlockPos poiPos = i.<GlobalPos>get(potentialJob).pos();
+                         Optional<Holder<PoiType>> poiType = level.getPoiManager().getType(poiPos);
+                         if (poiType.isEmpty()) {

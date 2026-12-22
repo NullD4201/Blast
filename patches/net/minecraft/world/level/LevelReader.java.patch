@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/LevelReader.java
 +++ b/net/minecraft/world/level/LevelReader.java
-@@ -29,8 +_,21 @@
+@@ -29,9 +_,22 @@
  
  import net.neoforged.neoforge.common.extensions.ILevelReaderExtension;
  
@@ -17,9 +17,36 @@
 +    // Paper end - rewrite chunk system
 +
      @Nullable ChunkAccess getChunk(final int chunkX, final int chunkZ, final ChunkStatus targetStatus, final boolean loadOrGenerate);
-+
+ 
 +    @Nullable ChunkAccess getChunkIfLoadedImmediately(int x, int z); // Paper - ifLoaded api (we need this since current impl blocks if the chunk is loading)
 +    default @Nullable ChunkAccess getChunkIfLoadedImmediately(BlockPos pos) { return this.getChunkIfLoadedImmediately(pos.getX() >> 4, pos.getZ() >> 4); }
- 
++
      @Deprecated
      boolean hasChunk(int chunkX, int chunkZ);
+ 
+@@ -204,6 +_,25 @@
+     default boolean hasChunksAt(int x0, int y0, int z0, int x1, int y1, int z1) {
+         return y1 >= this.getMinY() && y0 <= this.getMaxY() ? this.hasChunksAt(x0, z0, x1, z1) : false;
+     }
++
++    // Folia start - region threading
++    default boolean hasAndOwnsChunksAt(int minX, int minZ, int maxX, int maxZ) {
++        int i = SectionPos.blockToSectionCoord(minX);
++        int j = SectionPos.blockToSectionCoord(maxX);
++        int k = SectionPos.blockToSectionCoord(minZ);
++        int l = SectionPos.blockToSectionCoord(maxZ);
++
++        for(int m = i; m <= j; ++m) {
++            for(int n = k; n <= l; ++n) {
++                if (!this.hasChunk(m, n) || (this instanceof net.minecraft.server.level.ServerLevel world && !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(world, m, n))) {
++                    return false;
++                }
++            }
++        }
++
++        return true;
++    }
++    // Folia end - region threading
+ 
+     @Deprecated
+     default boolean hasChunksAt(int x0, int z0, int x1, int z1) {

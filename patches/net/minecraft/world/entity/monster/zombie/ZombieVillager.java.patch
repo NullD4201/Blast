@@ -17,7 +17,7 @@
      private static final EntityDimensions BABY_DIMENSIONS = EntityDimensions.scalable(0.49F, 0.98F)
          .withEyeHeight(0.67F)
          .withAttachments(EntityAttachments.builder().attach(EntityAttachment.VEHICLE, 0.0F, 0.125F, 0.0F));
-+    private int lastTick = MinecraftServer.currentTick; // CraftBukkit - add field
++    private long lastTick = -1L; // CraftBukkit - add field // Blast - region threading
  
      public ZombieVillager(EntityType<? extends ZombieVillager> type, Level level) {
          super(type, level);
@@ -98,7 +98,7 @@
          if (!this.level().isClientSide() && this.isAlive() && this.isConverting()) {
              int amount = this.getConversionProgress();
 +            // CraftBukkit start - Use wall time instead of ticks for villager conversion
-+            int elapsedTicks = MinecraftServer.currentTick - this.lastTick;
++            int elapsedTicks = this.lastTick < 0L ? 1 : (int)(this.level().getRedstoneGameTime() - this.lastTick); // Blast - region threading
 +            amount *= elapsedTicks;
 +            // CraftBukkit end
              this.villagerConversionTime -= amount;
@@ -109,7 +109,7 @@
          }
  
          super.tick();
-+        this.lastTick = MinecraftServer.currentTick; // CraftBukkit
++        this.lastTick = this.level().getRedstoneGameTime(); // Blast - region threading // // CraftBukkit
      }
  
      @Override

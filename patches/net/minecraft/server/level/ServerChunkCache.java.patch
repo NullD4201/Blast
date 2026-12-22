@@ -8,7 +8,7 @@
  import net.minecraft.core.BlockPos;
  import net.minecraft.core.SectionPos;
  import net.minecraft.network.protocol.Packet;
-@@ -56,17 +_,19 @@
+@@ -56,25 +_,140 @@
  
  import net.neoforged.neoforge.common.extensions.IServerChunkCacheExtension;
  
@@ -31,10 +31,12 @@
      private static final int CACHE_SIZE = 4;
      private final long[] lastChunkPos = new long[4];
      private final @Nullable ChunkStatus[] lastChunkStatus = new ChunkStatus[4];
-@@ -75,6 +_,117 @@
-     private final Set<ChunkHolder> chunkHoldersToBroadcast = new ReferenceOpenHashSet<>();
-     @VisibleForDebug
-     private NaturalSpawner.@Nullable SpawnState lastSpawnState;
+     private final @Nullable ChunkAccess[] lastChunk = new ChunkAccess[4];
+-    private final List<LevelChunk> spawningChunks = new ObjectArrayList<>();
+-    private final Set<ChunkHolder> chunkHoldersToBroadcast = new ReferenceOpenHashSet<>();
+-    @VisibleForDebug
+-    private NaturalSpawner.@Nullable SpawnState lastSpawnState;
++    // Folia - moved to regionised world data
 +    // Paper start
 +    public final ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable<net.minecraft.world.level.chunk.LevelChunk> fullChunks = ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable.createWithCapacity(ca.spottedleaf.concurrentutil.map.concurrent.longs.ConcurrentChainedLong2ReferenceHashTable.defaultCapacity(), 0.25f);
 +    public int getFullChunksCount() {
@@ -61,10 +63,15 @@
 +
 +    @Override
 +    public void moonrise$chunkHolderUnload(final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder chunkHolder) {
-+        this.chunkHoldersToBroadcast.remove(chunkHolder.vanillaChunkHolder);
++        this.level.getCurrentWorldData().chunkHoldersToBroadcast.remove(chunkHolder.vanillaChunkHolder); // Folia - region threading
 +    }
 +
 +    private ChunkAccess syncLoad(final int chunkX, final int chunkZ, final ChunkStatus toStatus) {
++        // Folia start - region threading
++        if (ca.spottedleaf.moonrise.common.util.TickThread.isTickThread()) {
++            ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this.level, chunkX, chunkZ, "Cannot asynchronously load chunks");
++        }
++        // Folia end - region threading
 +        final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler chunkTaskScheduler = ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getChunkTaskScheduler();
 +        final CompletableFuture<ChunkAccess> completable = new CompletableFuture<>();
 +        chunkTaskScheduler.scheduleChunkLoad(
@@ -126,7 +133,7 @@
 +
 +        // TODO check on update: impl of forEachBlockTickingChunk will only iterate ENTITY ticking chunks!
 +        // TODO check on update: consumer just runs tickChunk
-+        final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.level.chunk.LevelChunk> entityTickingChunks = ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)world).moonrise$getEntityTickingChunks();
++        final ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.world.level.chunk.LevelChunk> entityTickingChunks = world.getCurrentWorldData().getEntityTickingChunks(); // Folia - region threading
 +
 +        // note: we can use the backing array here because:
 +        // 1. we do not care about new additions
@@ -333,7 +340,7 @@
      }
  
      private void clearCache() {
-@@ -210,62 +_,94 @@
+@@ -210,62 +_,95 @@
          Arrays.fill(this.lastChunk, null);
      }
  
@@ -347,6 +354,7 @@
 +    public CompletableFuture<ChunkResult<ChunkAccess>> getChunkFuture(final int chunkX, final int chunkZ,
 +                                                                      final ChunkStatus toStatus,
 +                                                                      final boolean create) {
++        if (true) throw new UnsupportedOperationException(); // Folia - region threading
 +        if (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.level, chunkX, chunkZ)) {
 +            final CompletableFuture<ChunkResult<ChunkAccess>> ret = this.getChunkFutureInternal(chunkX, chunkZ, toStatus, create, true);
 +            this.mainThreadProcessor.managedBlock(ret::isDone);
@@ -553,11 +561,12 @@
              this.tickChunks();
              this.chunkMap.tick();
          }
-@@ -332,10 +_,13 @@
+@@ -332,10 +_,14 @@
      }
  
      private void tickChunks() {
 +        long time = this.level.getGameTime();
++        io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData = this.level.getCurrentWorldData(); // Folia - region threading
 +        long timeDiff = time - this.lastInhabitedUpdate;
 +        this.lastInhabitedUpdate = time;
          if (!this.level.isDebug()) {
@@ -568,28 +577,40 @@
                  profiler.push("tickingChunks");
                  this.tickChunks(profiler);
                  profiler.pop();
-@@ -348,9 +_,10 @@
+@@ -347,41 +_,76 @@
+     }
  
      private void broadcastChangedChunks(ProfilerFiller profiler) {
++        io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData = this.level.getCurrentWorldData(); // Folia - region threading
          profiler.push("broadcast");
 +        while (((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)this.level).moonrise$getChunkTaskScheduler().lightExecutor.executeOnTickThread()); // Blast - configurable light thread
  
-         for (ChunkHolder chunkHolder : this.chunkHoldersToBroadcast) {
+-        for (ChunkHolder chunkHolder : this.chunkHoldersToBroadcast) {
 -            LevelChunk chunk = chunkHolder.getTickingChunk();
++        for (ChunkHolder chunkHolder : regionizedWorldData.chunkHoldersToBroadcast) { // Folia - region threading - note: do not need to thread check, as getChunkToSend is only non-null when the chunkholder is loaded
 +            LevelChunk chunk = chunkHolder.getChunkToSend(); // Paper - rewrite chunk system
              if (chunk != null) {
                  chunkHolder.broadcastChanges(chunk);
              }
-@@ -363,14 +_,43 @@
+         }
+ 
+-        this.chunkHoldersToBroadcast.clear();
++        regionizedWorldData.chunkHoldersToBroadcast.clear(); // Folia - region threading
+         profiler.pop();
+     }
+ 
      private void tickChunks(ProfilerFiller profiler) {
++        io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData = this.level.getCurrentWorldData(); // Folia - region threading
          profiler.push("naturalSpawnCount");
          int chunkCount = this.distanceManager.getNaturalSpawnChunkCount();
 -        NaturalSpawner.SpawnState spawnCookie = NaturalSpawner.createState(chunkCount, this.level, this::getFullChunk, new LocalMobCapCalculator(this.chunkMap));
+-        this.lastSpawnState = spawnCookie;
+-        boolean doMobSpawning = this.level.getGameRules().get(GameRules.SPAWN_MOBS);
 +        // Paper start - Optional per player mob spawns
 +        NaturalSpawner.SpawnState spawnCookie;
 +        if ((this.spawnFriendlies || this.spawnEnemies) && this.level.paperConfig().entities.spawning.perPlayerMobSpawns) { // don't count mobs when animals and monsters are disabled
 +            // re-set mob counts
-+            for (ServerPlayer player : this.level.players()) {
++            for (ServerPlayer player : this.level.getLocalPlayers()) { // Folia - region threading
 +                // Paper start - per player mob spawning backoff
 +                for (int j = 0; j < ServerPlayer.MOBCATEGORY_TOTAL_ENUMS; j++) {
 +                    player.mobCounts[j] = 0;
@@ -607,9 +628,8 @@
 +            spawnCookie = NaturalSpawner.createState(chunkCount, this.level, this::getFullChunk, !this.level.paperConfig().entities.spawning.perPlayerMobSpawns ? new LocalMobCapCalculator(this.chunkMap) : null, false);
 +        }
 +        // Paper end - Optional per player mob spawns
-         this.lastSpawnState = spawnCookie;
--        boolean doMobSpawning = this.level.getGameRules().get(GameRules.SPAWN_MOBS);
-+        boolean doMobSpawning = this.level.getGameRules().get(GameRules.SPAWN_MOBS) && !this.level.players().isEmpty(); // CraftBukkit
++        regionizedWorldData.lastSpawnState = spawnCookie; // Folia - region threading
++        boolean doMobSpawning = this.level.getGameRules().get(GameRules.SPAWN_MOBS) && !this.level.getLocalPlayers().isEmpty(); // CraftBukkit // Folia - region threading
          int tickSpeed = this.level.getGameRules().get(GameRules.RANDOM_TICK_SPEED);
          List<MobCategory> spawningCategories;
 -        if (doMobSpawning) {
@@ -617,19 +637,23 @@
 -            spawningCategories = NaturalSpawner.getFilteredSpawningCategories(spawnCookie, this.spawnEnemies, spawnPersistent);
 +        if (doMobSpawning && (this.spawnEnemies || this.spawnFriendlies)) { // Paper
 +            // Paper start - PlayerNaturallySpawnCreaturesEvent
-+            for (ServerPlayer player : this.level.players()) {
++            for (ServerPlayer player : this.level.getLocalPlayers()) { // Folia - region threading
 +                int chunkRange = Math.min(level.spigotConfig.mobSpawnRange, player.getBukkitEntity().getViewDistance());
 +                chunkRange = Math.min(chunkRange, 8);
 +                player.playerNaturallySpawnedEvent = new com.destroystokyo.paper.event.entity.PlayerNaturallySpawnCreaturesEvent(player.getBukkitEntity(), (byte) chunkRange);
 +                player.playerNaturallySpawnedEvent.callEvent();
 +            }
 +            // Paper end - PlayerNaturallySpawnCreaturesEvent
-+            boolean spawnPersistent = this.level.ticksPerSpawnCategory.getLong(org.bukkit.entity.SpawnCategory.ANIMAL) != 0L && this.level.getGameTime() % this.level.ticksPerSpawnCategory.getLong(org.bukkit.entity.SpawnCategory.ANIMAL) == 0L; // CraftBukkit
++            boolean spawnPersistent = this.level.ticksPerSpawnCategory.getLong(org.bukkit.entity.SpawnCategory.ANIMAL) != 0L && this.level.getRedstoneGameTime() % this.level.ticksPerSpawnCategory.getLong(org.bukkit.entity.SpawnCategory.ANIMAL) == 0L; // CraftBukkit // Folia - region threading
 +            spawningCategories = NaturalSpawner.getFilteredSpawningCategories(spawnCookie, this.spawnFriendlies, this.spawnEnemies, spawnPersistent, this.level); // CraftBukkit
          } else {
              spawningCategories = List.of();
          }
-@@ -381,7 +_,10 @@
+ 
+-        List<LevelChunk> spawningChunks = this.spawningChunks;
++        List<LevelChunk> spawningChunks = regionizedWorldData.temporaryChunkTickList; // Folia - region threading
+ 
+         try {
              profiler.popPush("filteringSpawningChunks");
              this.chunkMap.collectSpawningChunks(spawningChunks);
              profiler.popPush("shuffleSpawningChunks");
@@ -681,6 +705,34 @@
      }
  
      @Override
+@@ -454,18 +_,23 @@
+         int zc = SectionPos.blockToSectionCoord(pos.getZ());
+         ChunkHolder chunk = this.getVisibleChunkIfPresent(ChunkPos.pack(xc, zc));
+         if (chunk != null && chunk.blockChanged(pos)) {
+-            this.chunkHoldersToBroadcast.add(chunk);
++            this.level.getCurrentWorldData().chunkHoldersToBroadcast.add(chunk); // Folia - region threading
+         }
+     }
+ 
+     @Override
+     public void onLightUpdate(LightLayer layer, SectionPos pos) {
+-        this.mainThreadProcessor.execute(() -> {
++        Runnable run = () -> { // Folia - region threading
+             ChunkHolder chunk = this.getVisibleChunkIfPresent(pos.chunk().pack());
+             if (chunk != null && chunk.sectionLightChanged(layer, pos.y())) {
+-                this.chunkHoldersToBroadcast.add(chunk);
++                ServerChunkCache.this.level.getCurrentWorldData().chunkHoldersToBroadcast.add(chunk); // Folia - region threading
+             }
+-        });
++        }; // Folia - region threading
++        // Folia start - region threading
++        io.papermc.paper.threadedregions.RegionizedServer.getInstance().taskQueue.queueChunkTask(
++                this.level, pos.getX(), pos.getZ(), run
++        );
++        // Folia end - region threading
+     }
+ 
+     public boolean hasActiveTickets() {
 @@ -477,19 +_,11 @@
      }
  
@@ -743,12 +795,94 @@
      }
  
      public String getChunkDebugData(ChunkPos pos) {
-@@ -619,13 +_,13 @@
+@@ -574,7 +_,8 @@
+ 
+     @VisibleForDebug
+     public NaturalSpawner.@Nullable SpawnState getLastSpawnState() {
+-        return this.lastSpawnState;
++        io.papermc.paper.threadedregions.RegionizedWorldData worldData = this.level.getCurrentWorldData(); // Folia - region threading
++        return worldData == null ? null : worldData.lastSpawnState; // Folia - region threading
+     }
+ 
+     public void deactivateTicketsOnClosing() {
+@@ -583,7 +_,7 @@
+ 
+     public void onChunkReadyToSend(ChunkHolder chunk) {
+         if (chunk.hasChangesToBroadcast()) {
+-            this.chunkHoldersToBroadcast.add(chunk);
++            throw new UnsupportedOperationException(); // Folia - region threading
+         }
+     }
+ 
+@@ -612,20 +_,76 @@
+             return ServerChunkCache.this.mainThread;
+         }
+ 
++        // Folia start - region threading
++        @Override
++        public <V> CompletableFuture<V> submit(java.util.function.Supplier<V> task) {
++            if (true) {
++                throw new UnsupportedOperationException();
++            }
++            return super.submit(task);
++        }
++
++        @Override
++        public CompletableFuture<Void> submit(Runnable task) {
++            if (true) {
++                throw new UnsupportedOperationException();
++            }
++            return super.submit(task);
++        }
++
++        @Override
++        public void schedule(Runnable runnable) {
++            if (true) {
++                throw new UnsupportedOperationException();
++            }
++            super.schedule(runnable);
++        }
++
++        @Override
++        public void executeBlocking(Runnable runnable) {
++            if (true) {
++                throw new UnsupportedOperationException();
++            }
++            super.executeBlocking(runnable);
++        }
++
++        @Override
++        public void execute(Runnable runnable) {
++            if (true) {
++                throw new UnsupportedOperationException();
++            }
++            super.execute(runnable);
++        }
++
++        @Override
++        public void executeIfPossible(Runnable runnable) {
++            if (true) {
++                throw new UnsupportedOperationException();
++            }
++            super.executeIfPossible(runnable);
++        }
++        // Folia end - region threading
++
+         @Override
+         protected void doRunTask(Runnable task) {
++            if (true) throw new UnsupportedOperationException(); // Folia - region threading
+             Profiler.get().incrementCounter("runTask");
+             super.doRunTask(task);
          }
  
          @Override
 -        protected boolean pollTask() {
 +        public boolean pollTask() {
++            // Folia start - region threading
++            if (ServerChunkCache.this.level != io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData().world) {
++                throw new IllegalStateException("Polling tasks from non-owned region");
++            }
++            // Folia end - region threading
              if (ServerChunkCache.this.runDistanceManagerUpdates()) {
                  return true;
              }
@@ -756,7 +890,7 @@
 -            ServerChunkCache.this.lightEngine.tryScheduleUpdate();
 -            return super.pollTask();
 +            // Paper - rewrite chunk system
-+            return super.pollTask() | ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)ServerChunkCache.this.level).moonrise$getChunkTaskScheduler().executeMainThreadTask(); // Paper - rewrite chunk system
++            return io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion().getData().getTaskQueueData().executeChunkTask(); // Folia - region threading
          }
      }
  }

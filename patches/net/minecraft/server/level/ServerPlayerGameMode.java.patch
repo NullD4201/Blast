@@ -44,7 +44,7 @@
      public ServerPlayerGameMode(ServerPlayer player) {
          this.player = player;
          this.level = player.level();
-+        this.gameTicks = (int) this.level.getLagCompensationTick(); // Paper - lag compensate eating; start in the same clock as tick()
++        this.gameTicks = (int)((System.nanoTime() - net.minecraft.server.MinecraftServer.SERVER_INIT) / io.papermc.paper.threadedregions.TickRegionScheduler.TIME_BETWEEN_TICKS); // Paper - lag compensate eating; start in the same clock as tick() // Folia - region threading - player construction runs on the global region, use the same clock without accessing region data
      }
  
 +    @Deprecated @io.papermc.paper.annotation.DoNotUse // Paper
@@ -112,7 +112,7 @@
          if (this.hasDelayedDestroy) {
 -            BlockState blockState = this.level.getBlockState(this.delayedDestroyPos);
 -            if (blockState.isAir()) {
-+            BlockState blockState = this.level.getBlockStateIfLoaded(this.delayedDestroyPos); // Paper - Don't allow digging into unloaded chunks
++            BlockState blockState = !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.level, this.delayedDestroyPos) ? null : this.level.getBlockStateIfLoaded(this.delayedDestroyPos); // Paper - Don't allow digging into unloaded chunks // Folia - region threading - don't destroy blocks not owned
 +            if (blockState == null || blockState.isAir()) { // Paper - Don't allow digging into unloaded chunks
                  this.hasDelayedDestroy = false;
              } else {
@@ -126,7 +126,7 @@
          } else if (this.isDestroyingBlock) {
 -            BlockState blockState = this.level.getBlockState(this.destroyPos);
 +            // Paper start - Don't allow digging into unloaded chunks; don't want to do same logic as above, return instead
-+            BlockState blockState = this.level.getBlockStateIfLoaded(this.destroyPos);
++            BlockState blockState = !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.level, this.destroyPos) ? null : this.level.getBlockStateIfLoaded(this.destroyPos); // Folia - region threading - don't destroy blocks not owned
 +            if (blockState == null) {
 +                this.isDestroyingBlock = false;
 +                return;
@@ -302,7 +302,7 @@
  
 +        // CraftBukkit start - capture all item additions to the world
 +        org.bukkit.block.BlockState bState = bblock.getState();
-+        this.level.captureDrops = new java.util.ArrayList<>();
++        this.level.getCurrentWorldData().captureDrops = new java.util.ArrayList<>(); // Folia - region threading
 +        // CraftBukkit end
          BlockState adjustedState = block.playerWillDestroy(this.level, pos, state, this.player);
 -        boolean changed = this.level.removeBlock(pos, false);
@@ -341,8 +341,8 @@
 +        }
 +
 +        // CraftBukkit start - capture all item additions to the world
-+        List<net.minecraft.world.entity.item.ItemEntity> itemsToDrop = this.level.captureDrops; // Paper - capture all item additions to the world
-+        this.level.captureDrops = null; // Paper - capture all item additions to the world; Remove this earlier so that we can actually drop stuff
++        List<net.minecraft.world.entity.item.ItemEntity> itemsToDrop = this.level.getCurrentWorldData().captureDrops; // Paper - capture all item additions to the world // Folia - region threading
++        this.level.getCurrentWorldData().captureDrops = null; // Paper - capture all item additions to the world; Remove this earlier so that we can actually drop stuff // Folia - region threading
 +        if (breakEvent.isDropItems()) {
 +            org.bukkit.craftbukkit.event.CraftEventFactory.handleBlockDropItemEvent(bblock, bState, this.player, itemsToDrop); // Paper - capture all item additions to the world
 +        }

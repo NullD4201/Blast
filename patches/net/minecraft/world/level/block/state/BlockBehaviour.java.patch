@@ -92,7 +92,7 @@
 +    // DivineMC start - Lag compensation
 +    private float lagCompensation(float original, Player player) {
 +        if (player.level().isClientSide()) return original;
-+        return original * TPSCalculator.MAX_TPS / (float) ((ServerLevel) player.level()).tpsCalculator.getMostAccurateTPS();
++        return original * TPSCalculator.MAX_TPS / (float) ((ServerLevel) player.level()).getCurrentWorldData().tpsCalculator.getMostAccurateTPS();
 +    }
 +    // DivineMC end - Lag compensation
 +

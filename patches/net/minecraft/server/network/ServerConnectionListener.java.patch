@@ -59,10 +59,11 @@
                                      if (ServerConnectionListener.this.server.repliesToStatus()) {
                                          pipeline.addLast("legacy_query", new LegacyQueryHandler(ServerConnectionListener.this.getServer()));
                                      }
-@@ -81,22 +_,63 @@
+@@ -81,22 +_,66 @@
                                      Connection connection = rateLimitPacketsPerSecond > 0
                                          ? new RateKickingConnection(rateLimitPacketsPerSecond)
                                          : new Connection(PacketFlow.SERVERBOUND);
+-                                    ServerConnectionListener.this.pendingConnections.add(connection);
 +                                    // Paper start - Add support for Proxy Protocol
 +                                    if (io.papermc.paper.configuration.GlobalConfiguration.get().proxies.proxyProtocol) {
 +                                        channel.pipeline().addAfter(HandlerNames.TIMEOUT, "haproxy-decoder", new io.netty.handler.codec.haproxy.HAProxyMessageDecoder());
@@ -92,12 +93,15 @@
 +                                        });
 +                                    }
 +                                    // Paper end - Add support for proxy protocol
-                                     ServerConnectionListener.this.pendingConnections.add(connection);
++                                    //ServerConnectionListener.this.pendingConnections.add(connection); // Folia - connection fixes - move down
                                      connection.configurePacketHandler(pipeline);
                                      connection.setListenerForServerboundHandshake(
                                          new ServerHandshakePacketListenerImpl(ServerConnectionListener.this.server, connection)
                                      );
 +                                    io.papermc.paper.network.ChannelInitializeListenerHolder.callListeners(channel); // Paper - Add Channel initialization listeners
++                                    // Folia start - regionised threading
++                                    io.papermc.paper.threadedregions.RegionizedServer.getInstance().addConnection(connection);
++                                    // Folia end - regionised threading
                                  }
                              }
                          )
@@ -168,7 +172,7 @@
              this.addPendingConnections();
 +            // Spigot start
 +            // This prevents players from 'gaming' the server, and strategically relogging to increase their position in the tick order
-+            if (org.spigotmc.SpigotConfig.playerShuffle > 0 && MinecraftServer.currentTick % org.spigotmc.SpigotConfig.playerShuffle == 0) {
++            if (org.spigotmc.SpigotConfig.playerShuffle > 0 && 0 % org.spigotmc.SpigotConfig.playerShuffle == 0) { // Folia - region threading
 +                Collections.shuffle(this.connections);
 +            }
 +            // Spigot end

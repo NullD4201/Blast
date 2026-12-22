@@ -1,29 +1,44 @@
 --- a/net/minecraft/server/commands/EffectCommands.java
 +++ b/net/minecraft/server/commands/EffectCommands.java
-@@ -184,7 +_,7 @@
+@@ -184,7 +_,12 @@
          for (Entity entity : entities) {
              if (entity instanceof LivingEntity livingEntity) {
                  MobEffectInstance instance = new MobEffectInstance(effectHolder, duration, amplifier, false, particles);
 -                tracker.track(livingEntity, livingEntity.addEffect(instance, source.getEntity()));
-+                tracker.track(livingEntity, livingEntity.addEffect(instance, source.getEntity(), org.bukkit.event.entity.EntityPotionEffectEvent.Cause.COMMAND)); // CraftBukkit
++                // Folia start - region threading
++                entity.getBukkitEntity().taskScheduler.scheduleOrExecute((LivingEntity newEntity) -> {
++                    newEntity.addEffect(instance, source.getEntity(), org.bukkit.event.entity.EntityPotionEffectEvent.Cause.COMMAND);
++                });
++                tracker.track(livingEntity);
++                // Folia end - region threading
              }
          }
  
-@@ -208,7 +_,7 @@
+@@ -208,7 +_,12 @@
  
          for (Entity entity : entities) {
              if (entity instanceof LivingEntity livingEntity) {
 -                tracker.track(livingEntity, livingEntity.removeAllEffects());
-+                tracker.track(livingEntity, livingEntity.removeAllEffects(org.bukkit.event.entity.EntityPotionEffectEvent.Cause.COMMAND)); // CraftBukkit
++                // Folia start - region threading
++                entity.getBukkitEntity().taskScheduler.scheduleOrExecute((LivingEntity newEntity) -> {
++                    newEntity.removeAllEffects(org.bukkit.event.entity.EntityPotionEffectEvent.Cause.COMMAND);
++                });
++                tracker.track(livingEntity);
++                // Folia end - region threading
              }
          }
  
-@@ -221,7 +_,7 @@
+@@ -221,7 +_,12 @@
  
          for (Entity entity : entities) {
              if (entity instanceof LivingEntity livingEntity) {
 -                tracker.track(livingEntity, livingEntity.removeEffect(effectHolder));
-+                tracker.track(livingEntity, livingEntity.removeEffect(effectHolder, org.bukkit.event.entity.EntityPotionEffectEvent.Cause.COMMAND)); // CraftBukkit
++                // Folia start - region threading
++                entity.getBukkitEntity().taskScheduler.scheduleOrExecute((LivingEntity newEntity) -> {
++                    newEntity.removeEffect(effectHolder, org.bukkit.event.entity.EntityPotionEffectEvent.Cause.COMMAND);
++                });
++                tracker.track(livingEntity);
++                // Folia end - region threading
              }
          }
  

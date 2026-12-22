@@ -8,7 +8,7 @@
  import net.minecraft.server.level.ServerPlayer;
  import net.minecraft.server.permissions.PermissionCheck;
  import net.minecraft.server.permissions.Permissions;
-@@ -47,9 +_,26 @@
+@@ -47,12 +_,31 @@
      }
  
      private static int setMode(CommandContext<CommandSourceStack> context, Collection<ServerPlayer> players, GameType type) {
@@ -28,13 +28,21 @@
 +        MinecraftServer server = context.getSource().getServer();
  
          for (ServerPlayer player : players) {
+-            if (setGameMode(context.getSource(), player, type)) {
+-                count++;
+-            }
 +            if (server.isSingleplayerOwner(player.nameAndId())) {
 +                server.setDefaultGameType(type);
 +            }
 +
-             if (setGameMode(context.getSource(), player, type)) {
-                 count++;
-             }
++            ++count; player.getBukkitEntity().taskScheduler.scheduleOrExecute((ServerPlayer newPlayer) -> { // Folia - region threading
++            if (setGameMode(context.getSource(), newPlayer, type)) { // Folia - region threading
++                //count++; // Folia - region threading
++            }
++            }); // Folia - region threading
+         }
+ 
+         return count;
 @@ -62,10 +_,27 @@
          setGameMode(player.createCommandSourceStack(), player, type);
      }

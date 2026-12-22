@@ -60,7 +60,7 @@
  
      public ServerLoginPacketListenerImpl(MinecraftServer minecraftserver, Connection connection, boolean transferred) {
          this.server = minecraftserver;
-@@ -66,10 +_,19 @@
+@@ -66,12 +_,27 @@
          this.serverActivityMonitor = this.server.getServerActivityMonitor();
          this.challenge = Ints.toByteArray(RandomSource.create().nextInt());
          this.transferred = transferred;
@@ -78,8 +78,16 @@
 +        // Paper end - login cookie API
 +
          if (this.state == ServerLoginPacketListenerImpl.State.VERIFYING) {
++            // Folia start - region threading - rewrite login process
++            String name = this.authenticatedProfile.name();
++            java.util.UUID uniqueId = this.authenticatedProfile.id();
++            if (this.server.getPlayerList().pushPendingJoin(name, uniqueId, this.connection)) {
++            // Folia end - region threading - rewrite login process
              this.verifyLoginAndFinishConnectionSetup(Objects.requireNonNull(this.authenticatedProfile));
++            } else { --this.tick; } // Folia - region threading - rewrite login process // Folia - max concurrent logins
          }
+ 
+         if (this.state == ServerLoginPacketListenerImpl.State.WAITING_FOR_DUPE_DISCONNECT
 @@ -79,16 +_,40 @@
              this.finishLoginAndWaitForClient(this.authenticatedProfile);
          }
@@ -175,8 +183,8 @@
      private void verifyLoginAndFinishConnectionSetup(GameProfile profile) {
          PlayerList playerList = this.server.getPlayerList();
 -        Component error = playerList.canPlayerLogin(this.connection.getRemoteAddress(), new NameAndId(profile));
-+        playerList.canPlayerLogin(this.connection.getRemoteAddress(), new NameAndId(profile));
-+        Component error = org.bukkit.craftbukkit.event.CraftEventFactory.handleLoginResult(playerList.canPlayerLogin$LoginResult, this.paperLoginConnection, this.connection, profile, this.server, true); // Paper
++        playerList.canPlayerLogin(this.connection.getRemoteAddress(), new NameAndId(profile), this.connection); // Folia - region threading - add connection parameter
++        Component error = org.bukkit.craftbukkit.event.CraftEventFactory.handleLoginResult(playerList.canPlayerLogin$LoginResult(), this.paperLoginConnection, this.connection, profile, this.server, true); // Paper
          if (error != null) {
 -            this.disconnect(error);
 +            this.disconnectAsync(error); // Paper
@@ -199,7 +207,7 @@
              }
  
 -            boolean waitForDisconnection = playerList.disconnectAllPlayersWithProfile(profile.id());
-+            boolean waitForDisconnection = playerList.disconnectAllPlayersWithProfile(profile); // Paper - validate usernames
++            boolean waitForDisconnection = false &&playerList.disconnectAllPlayersWithProfile(profile); // Paper - validate usernames // Folia - rewrite login process - always false here
              if (waitForDisconnection) {
                  this.state = ServerLoginPacketListenerImpl.State.WAITING_FOR_DUPE_DISCONNECT;
              } else {
@@ -306,7 +314,7 @@
 +        uniqueId = gameprofile.id();
 +        // Paper end - Add more fields to AsyncPlayerPreLoginEvent
 +
-+        if (PlayerPreLoginEvent.getHandlerList().getRegisteredListeners().length != 0) {
++        if (false && PlayerPreLoginEvent.getHandlerList().getRegisteredListeners().length != 0) { // Folia - region threading
 +            final PlayerPreLoginEvent event = new PlayerPreLoginEvent(playerName, address, uniqueId);
 +            if (asyncEvent.getResult() != PlayerPreLoginEvent.Result.ALLOWED) {
 +                event.disallow(asyncEvent.getResult(), asyncEvent.kickMessage()); // Paper - Adventure

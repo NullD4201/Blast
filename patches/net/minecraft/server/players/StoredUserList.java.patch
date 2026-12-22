@@ -50,15 +50,27 @@
  
      protected abstract StoredUserEntry<K> createEntry(final JsonObject object);
  
-@@ -129,6 +_,7 @@
+@@ -129,15 +_,19 @@
      }
  
      public void save() throws IOException {
++        synchronized (this) { // Folia - region threading
 +        this.removeExpired(); // Paper - remove expired values before saving
          JsonArray result = new JsonArray();
          this.map.values().stream().map(entry -> Util.make(new JsonObject(), entry::serialize)).forEach(result::add);
  
-@@ -153,7 +_,14 @@
+         try (BufferedWriter writer = Files.newWriter(this.file, StandardCharsets.UTF_8)) {
+             GSON.toJson(result, GSON.newJsonWriter(writer));
+         }
++        } // Folia - region threading
+     }
+ 
+     public void load() throws IOException {
++        synchronized (this) { // Folia - region threading
+         if (this.file.exists()) {
+             try (BufferedReader reader = Files.newReader(this.file, StandardCharsets.UTF_8)) {
+                 this.map.clear();
+@@ -153,7 +_,15 @@
                          this.map.put(this.getKeyForUser(entry.getUser()), (V)entry);
                      }
                  }
@@ -71,5 +83,6 @@
              }
 +            // Spigot end
          }
++        } // Folia - region threading
      }
  }

@@ -9,7 +9,7 @@
      private final LevelChunk wrapped;
      private final boolean allowWrites;
  
-@@ -37,6 +_,60 @@
+@@ -37,8 +_,67 @@
          this.allowWrites = allowWrites;
      }
  
@@ -69,7 +69,14 @@
 +
      @Override
      public @Nullable BlockEntity getBlockEntity(BlockPos pos) {
++        // Folia start - block reading possibly in-world block data for worldgen threads
++        if (!this.allowWrites && !ca.spottedleaf.moonrise.common.util.TickThread.isTickThread()) {
++            return null;
++        }
++        // Folia end - block reading possibly in-world block data for worldgen threads
          return this.wrapped.getBlockEntity(pos);
+     }
+ 
 @@ -47,6 +_,13 @@
          return this.wrapped.getBlockState(pos);
      }

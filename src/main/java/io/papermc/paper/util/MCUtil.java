@@ -64,7 +64,7 @@ import org.jspecify.annotations.Nullable;
 public final class MCUtil {
     public static final java.util.concurrent.Executor MAIN_EXECUTOR = (run) -> {
         if (!isMainThread()) {
-            MinecraftServer.getServer().execute(run);
+            io.papermc.paper.threadedregions.RegionizedServer.getInstance().addTask(run); // Blast - region threading
         } else {
             run.run();
         }
