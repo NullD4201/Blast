@@ -1,0 +1,282 @@
+# Mixin 호환 작업 안내서
+
+Blast의 자동 직렬화로 보호하기 어려운 모드 Mixin을 찾아 분석하고, 비활성화하거나 수정하는 절차입니다.
+
+- 작성일: 2026-12-22
+- 확인 환경: Minecraft 26.3, FML 12.0.17, Mixin 0.17.5+mixin.0.8.7, MixinSquared 0.3.9
+- 시험 대상: `neotransit-0.1.21.jar`의 사본
+
+> **현재 상태**
+> 분석 절차(2~3절)는 실제 jar로 실행해 확인했습니다. Blast 규칙 파일과 API(5~6절)는 **아직 구현되지 않은 설계**입니다. Blast가 완성되기 전에는 4절의 MixinSquared 방식을 사용할 수 있지만, 이 방식도 26.3 서버에서 실행해 보지는 않았습니다.
+
+## 1. 어떤 방법을 사용할지 결정하기
+
+원본 모드 jar는 수정하지 않는 것이 원칙입니다. 위쪽에 있는 방법부터 검토합니다.
+
+| 순서 | 방법 | 적합한 경우 |
+|---|---|---|
+| 1 | 자동 직렬화에 맡김 | 일반적인 `@Inject`, `@Redirect` 등 |
+| 2 | 삽입 메서드 하나만 비활성화 | 문제가 되는 기능 하나를 포기해도 되는 경우 |
+| 3 | Mixin 클래스 전체를 비활성화 | 클래스 전체가 같은 부가 기능을 담당하는 경우 |
+| 4 | 보조 모드에서 대체 코드 작성 | 기능은 필요하지만 스레드에 안전하지 않은 경우 |
+| 5 | 모드 소스를 수정하고 다시 빌드 | 직접 개발한 모드이거나 라이선스가 허용하는 경우 |
+| 6 | 안전 모드(`region-threading.enabled: false`) | 위 방법으로 해결되지 않는 경우 |
+
+## 2. 도구별 역할
+
+REA만으로는 Mixin 코드를 읽을 수 없습니다. 도구마다 다음과 같이 역할을 나눕니다.
+
+| 작업 | 도구 | 확인 결과 |
+|---|---|---|
+| jar의 SHA-256과 파일 목록 확인 | REA `open_binary` → `inspect_artifact` | 성공 |
+| jar 내용 추출 | REA `extract_artifact` | 성공(파일 886개) |
+| 모드 버전 사이의 파일 비교 | REA `compare_artifacts` | 시험하지 않음 |
+| `.class` 분석 | REA `open_binary` | **지원하지 않음** |
+| jar의 클래스 분석 | REA `inspect_android_class` | **지원하지 않음**(APK 전용) |
+| 클래스 디컴파일 | Vineflower | 성공 |
+| 어노테이션과 바이트코드 확인 | JDK의 `javap` | 성공 |
+
+REA의 `managed` 도구는 .NET용이므로 Java 모드에는 사용하지 않습니다.
+
+## 3. 분석 절차
+
+### 3.1 사본 준비
+
+원본이 바뀌지 않도록 jar를 빈 작업 폴더에 복사합니다. 이후의 명령은 그 폴더에서 `target.jar`라는 이름으로 실행한다고 가정합니다.
+
+### 3.2 Mixin 목록 확인
+
+`META-INF/neoforge.mods.toml`의 `[[mixins]]` 항목에 설정 파일 이름이 있습니다.
+
+```powershell
+tar -xOf target.jar META-INF/neoforge.mods.toml | Select-String -Pattern 'config\s*='
+```
+
+출력된 이름의 설정 파일을 읽습니다.
+
+```powershell
+tar -xOf target.jar neotransit.mixins.json
+```
+
+| 설정 항목 | 의미 |
+|---|---|
+| `mixins` | 클라이언트와 서버에 모두 적용됨. **우선 확인할 대상** |
+| `server` | 전용 서버에만 적용됨. **우선 확인할 대상** |
+| `client` | 클라이언트에만 적용됨. 서버에서는 무시해도 됨 |
+| `plugin` | 조건에 따라 Mixin을 켜고 끄는 클래스. 모드 설정으로 끌 수 있는지 먼저 확인 |
+| `required` | 적용에 실패하면 실행을 중단할지 여부 |
+
+시험한 NeoTransit에서는 Mixin 20개 중 6개만 `mixins`에 있었고, 나머지 14개는 `client`에 있었습니다.
+
+jar 안에 다른 jar가 포함된 경우(`META-INF/jarjar/`)에는 내부 jar에도 같은 절차를 적용합니다.
+
+### 3.3 디컴파일
+
+먼저 클래스를 추출한 뒤 필요한 Mixin만 디컴파일합니다.
+
+```powershell
+New-Item -ItemType Directory -Force classes, decompiled; tar -xf target.jar -C classes
+```
+
+```powershell
+java -jar F:\Minecraft\NEOProject\Axiom\tools\vineflower-1.12.0.jar classes\live\neocity\mixin\EntityMixin.class decompiled
+```
+
+디컴파일 결과의 어노테이션이 의심스러우면 `javap`으로 대조합니다. 이 PC에서는 `javap`이 Git Bash의 PATH에 없으므로 전체 경로를 사용합니다.
+
+```powershell
+& "C:\Program Files\Java\jdk-25.0.4.1\bin\javap.exe" -v -p classes\live\neocity\mixin\EntityMixin.class
+```
+
+### 3.4 위험 판정
+
+| 확인할 코드 | 위험 | 권장 조치 |
+|---|---|---|
+| `isClientSide()`일 때만 실행됨 | 낮음 | 그대로 사용 |
+| 자신의 엔티티나 블록만 읽고 씀 | 낮음 | 자동 직렬화, 검토 후 병렬 허용 |
+| `static` 컬렉션을 변경함 | 중간 | 자동 직렬화 |
+| 한 삽입 지점에서 `static`에 저장하고 다른 지점에서 읽음 | **높음** | `ThreadLocal`을 사용하는 대체 코드 |
+| `@Accessor`로 얻은 다른 위치의 필드를 변경함 | **높음** | 해당 region에서 실행하는 대체 코드 |
+| 청크 시스템·틱 루프의 내부를 수정함 | **높음** | 비활성화 또는 대체. 대상 코드가 없어 적용에 실패할 수도 있음 |
+| 자주 호출되는 메서드를 `@Overwrite`함 | 성능 저하 | 측정 후 대체 |
+
+예를 들어 NeoTransit의 `EntityMixin`은 `Entity.stopRiding`에 코드를 삽입하지만, 전체 내용이 `isClientSide()` 조건 안에 있습니다. 따라서 서버에서는 상태를 변경하지 않으며 비활성화할 필요가 없습니다.
+
+### 3.5 비활성화하기 전 확인
+
+다음 중 하나라도 해당하면 Mixin 클래스 전체를 비활성화하지 않습니다. 모드의 다른 코드가 이 Mixin에 의존하므로 `ClassCastException`이나 `AbstractMethodError`가 발생할 수 있습니다.
+
+- `@Accessor` 또는 `@Invoker`가 있습니다.
+- Mixin 클래스가 인터페이스를 구현합니다(`implements`, `@Implements`).
+- 다른 Mixin이나 모드 코드가 이 Mixin이 추가한 필드·메서드를 사용합니다.
+- 저장 데이터나 네트워크 패킷의 형식을 변경합니다. 비활성화하면 월드 데이터가 유실되거나 클라이언트와 통신하지 못할 수 있습니다.
+- 권한, 보호 구역, 아이템 복제 방지처럼 보안에 관련된 검사를 수행합니다.
+
+## 4. 현재 사용할 수 있는 방법: MixinSquared
+
+[MixinSquared](https://github.com/Bawnorton/MixinSquared)(MIT 라이선스)는 다른 모드의 Mixin을 취소하거나 수정하는 라이브러리입니다. NeoForge용 모듈이 있으며, 보조 모드를 제작해 사용합니다.
+
+### 의존성
+
+NeoGradle 기준의 공식 예시입니다. ModDevGradle에서는 버전 범위 지정 문법이 다를 수 있습니다.
+
+```gradle
+repositories {
+    maven { url = "https://maven.bawnorton.com/releases" }
+}
+
+dependencies {
+    compileOnly(annotationProcessor("com.github.bawnorton.mixinsquared:mixinsquared-common:0.3.9"))
+    implementation(jarJar("com.github.bawnorton.mixinsquared:mixinsquared-neoforge:0.3.9")) {
+        jarJar.ranged(it, "[0.3.9,)")
+    }
+}
+```
+
+### Mixin 클래스 전체를 비활성화
+
+```java
+package com.example.compat;
+
+import com.bawnorton.mixinsquared.api.MixinCanceller;
+import java.util.List;
+
+public final class ExampleCanceller implements MixinCanceller {
+    @Override
+    public boolean shouldCancel(List<String> targetClassNames, String mixinClassName) {
+        return mixinClassName.equals("com.example.othermod.mixin.UnsafeMixin");
+    }
+}
+```
+
+`META-INF/services/com.bawnorton.mixinsquared.api.MixinCanceller` 파일에 구현 클래스의 이름을 적습니다.
+
+```text
+com.example.compat.ExampleCanceller
+```
+
+### 삽입 메서드 하나만 비활성화
+
+`MixinAnnotationAdjuster`를 구현하고, 대상 메서드에서 `null`을 반환합니다. 서비스 파일 이름은 `META-INF/services/com.bawnorton.mixinsquared.api.MixinAnnotationAdjuster`입니다.
+
+```java
+@Override
+public AdjustableAnnotationNode adjust(List<String> targets, String mixin,
+                                       MethodNode handler, AdjustableAnnotationNode annotation) {
+    boolean match = mixin.equals("com.example.othermod.mixin.UnsafeMixin")
+        && handler.name.equals("othermod$onTick");
+    return match ? null : annotation;
+}
+```
+
+## 5. Blast 규칙 파일(예정)
+
+코드를 작성하지 않고 서버 관리자가 사용하는 방법입니다. 파일 위치는 `blast-config/mixins.yml`입니다.
+
+```yaml
+rules:
+  - mod: othermod
+    mod-version: "[2.1.0,2.2.0)"
+    mixin: com.example.othermod.mixin.UnsafeMixin
+    handler: othermod$onTick   # 생략하면 Mixin 클래스 전체에 적용
+    action: disable            # disable | serialize | parallel
+    reason: "틱마다 static 변수를 공유함"
+```
+
+- `disable`: 적용하지 않습니다.
+- `serialize`: 호환 게이트 안에서 실행합니다. 별도 규칙이 없는 서버용 Mixin의 기본값입니다.
+- `parallel`: 직렬화하지 않습니다. 안전성을 확인한 코드에만 사용합니다.
+- `mod-version`이 맞지 않으면 규칙을 적용하지 않고 경고합니다. 모드가 갱신되면 다시 분석해야 하기 때문입니다.
+- 3.5절의 `@Accessor`, `@Invoker`, 인터페이스가 있는 Mixin 전체를 비활성화하려고 하면 시작할 때 경고합니다.
+- Mixin은 클래스를 로드할 때 적용되므로, 규칙을 변경한 뒤에는 서버를 다시 시작해야 합니다.
+
+`/blast mixins` 명령어로 모드별 Mixin, 대상 클래스, 적용된 규칙, 게이트 점유 시간을 조회합니다.
+
+## 6. Blast Mixin API(예정)
+
+모드 개발자가 의존성을 추가해 규칙을 코드로 등록하고, 대체 코드를 안전하게 작성하는 방법입니다. 이름과 좌표는 구현할 때 확정합니다.
+
+### 의존성
+
+```gradle
+dependencies {
+    compileOnly "dev.blast:blast-mixin-api:26.3-<버전>"
+}
+```
+
+API는 Blast 서버가 제공하므로 모드 jar에 포함하지 않습니다. 일반 NeoForge에는 API 클래스가 없으므로 다음과 같이 사용합니다.
+
+- 규칙 등록 클래스와 `@BlastParallel` 표시는 Blast가 없으면 무시되도록 설계합니다.
+- `BlastThreads`와 `RegionLocal`을 호출하는 코드는 별도 클래스로 분리하고, Blast에서 실행 중일 때만 그 클래스를 사용합니다.
+
+### 규칙 등록
+
+```java
+public final class ExamplePolicy implements BlastMixinPolicy {
+    @Override
+    public void configure(MixinRules rules) {
+        rules.mod("othermod", "[2.1.0,2.2.0)")
+             .mixin("com.example.othermod.mixin.UnsafeMixin")
+             .handler("othermod$onTick")
+             .disable("static 변수를 공유하므로 대체 Mixin을 사용함");
+    }
+}
+```
+
+`META-INF/services`에 등록하면 Blast가 Mixin을 적용하기 전에 읽습니다. 관리자가 작성한 `mixins.yml`이 API로 등록한 규칙보다 우선합니다.
+
+### 자신의 Mixin에 실행 방식 표시
+
+```java
+@BlastParallel   // 스레드에 안전하므로 직렬화하지 않음
+@Inject(method = "tick", at = @At("HEAD"))
+private void example$tick(CallbackInfo ci) { }
+```
+
+### 대체 코드에서 사용할 기능
+
+| 기능 | 용도 |
+|---|---|
+| `BlastThreads.runAt(level, pos, task)` | 해당 위치를 소유한 region에서 실행 |
+| `BlastThreads.runFor(entity, task)` | 해당 엔티티를 소유한 region에서 실행 |
+| `BlastThreads.isOwned(level, pos)` | 현재 스레드가 접근할 수 있는지 확인 |
+| `RegionLocal<T>` | region별로 분리된 값 저장. `static` 변수를 대체 |
+
+### 플러그인의 제한
+
+Bukkit 플러그인은 Mixin 적용이 끝난 뒤에 로드되므로 규칙을 등록할 수 없습니다. 플러그인에서는 적용 상태를 조회할 수만 있습니다.
+
+## 7. 적용 후 검증
+
+1. 월드를 백업하고, 백업한 사본으로 시험합니다.
+2. 시작 로그에서 대상 Mixin이 의도대로 처리되었는지, 다른 Mixin의 적용 오류가 없는지 확인합니다.
+3. 해당 모드의 기능을 클라이언트로 접속해 확인합니다.
+4. 서로 멀리 떨어진 플레이어 두 명 이상으로 같은 기능을 동시에 실행합니다. region이 나뉘어야 스레드 문제가 드러납니다.
+5. 서버를 종료하고 다시 시작해 저장 데이터가 유지되는지 확인합니다.
+6. 아래 기록을 남깁니다.
+
+```text
+모드 / 버전 / jar SHA-256:
+Mixin / 삽입 메서드 / 대상 메서드:
+증상과 로그:
+원인:
+조치(disable, serialize, parallel, 대체):
+포기한 기능:
+검증 결과:
+```
+
+## 8. Claude에 작업을 요청하는 예시
+
+```text
+docs/mixin-compatibility-guide.md 절차에 따라 <모드 jar 경로>를 분석해줘.
+서버에 적용되는 Mixin만 위험도를 판정하고,
+비활성화가 필요한 항목은 포기하게 되는 기능과 함께 제안해줘.
+원본 jar는 수정하지 마.
+```
+
+## 9. 라이선스와 배포
+
+- 분석 결과로 얻은 디컴파일 코드는 저장소에 올리거나 배포하지 않습니다.
+- 수정한 모드 jar는 해당 모드의 라이선스가 허용할 때만 배포합니다.
+- 규칙 파일과 직접 작성한 대체 코드는 원본 코드를 포함하지 않도록 작성합니다.
+- 문제가 확인되면 모드 개발자에게 알리는 것이 가장 오래 유지되는 해결 방법입니다.
