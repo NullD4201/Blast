@@ -1,0 +1,129 @@
+# 5단계 호환성 시험 목록
+
+- 조사일: 2026-12-23
+- 조건: Minecraft 26.3, 플러그인은 Paper, 모드는 NeoForge 26.3.0.119
+- 상태: 파일 28개 내려받기와 서버 시작 시험 완료. 기본 기능과 봇 시험은 아직 진행하지 않았습니다.
+
+표의 26.3 지원 여부는 배포처의 표기와 변경 기록을 기준으로 합니다. 실제로 실행한 결과는 "서버 시작 시험 결과"에 있습니다. 크기의 1MB는 1,000,000바이트입니다.
+
+## 1차 플러그인(10개, 약 51MB)
+
+| 플러그인 | 버전 | 크기 | 출처 | 시험하는 이유 |
+|---|---|---:|---|---|
+| LuckPerms | 5.5.95 | 1.5MB | [Modrinth](https://modrinth.com/plugin/luckperms) | 비동기 이벤트, 권한 주입 |
+| EssentialsX | 2.22.1 | 4.8MB | [Modrinth](https://modrinth.com/plugin/essentialsx) | 텔레포트, 많은 명령어. Folia 미지원이므로 자동 직렬화 시험에 적합 |
+| VaultUnlocked | 2.21.1 | 0.2MB | [Modrinth](https://modrinth.com/plugin/vaultunlocked) | 플러그인 사이의 서비스 연결. 26.3 표기가 없는 Vault를 대체 |
+| PlaceholderAPI | 2.12.3 | 1.2MB | [Modrinth](https://modrinth.com/plugin/placeholderapi) | 여러 플러그인의 공통 의존성 |
+| WorldEdit | 7.4.7-beta-01(베타) | 8.0MB | [Modrinth](https://modrinth.com/plugin/worldedit) | NMS로 많은 블록 변경 |
+| WorldGuard | 7.0.22 | 1.2MB | [Modrinth](https://modrinth.com/plugin/worldguard) | 대부분의 월드 이벤트 처리 |
+| CoreProtect | 25.0 | 14.2MB | [Modrinth](https://modrinth.com/plugin/coreprotect) | 블록 기록과 되돌리기, 데이터베이스 스레드 |
+| Multiverse-Core | 5.9.0 | 4.7MB | [Modrinth](https://modrinth.com/plugin/multiverse-core) | 월드 생성·언로드·이동. Folia 미지원 |
+| ProtocolLib | 개발 빌드 781 | 10.6MB | [공식 Jenkins](https://ci.dmulloy2.net/job/ProtocolLib/) | 패킷 가로채기. 정식 버전 5.4.0은 26.3 미지원 |
+| Citizens | 2.0.45 빌드 4287 | 4.4MB | [공식 Jenkins](https://ci.citizensnpcs.co/job/citizens2/) | NMS를 상속한 엔티티 |
+
+ProtocolLib과 Citizens는 26.4.1까지 갱신된 개발 빌드입니다. 26.3에서 문제가 생기면 26.3용으로 만들어진 이전 빌드를 찾아야 합니다.
+
+## 2차 플러그인(5개, 약 23MB)
+
+| 플러그인 | 버전 | 크기 | 출처 | 시험하는 이유 |
+|---|---|---:|---|---|
+| FancyNpcs | 2.13.0+390(베타) | 7.5MB | [Modrinth](https://modrinth.com/plugin/fancynpcs) | 패킷으로 만드는 NPC |
+| TAB | 6.3.0 | 8.3MB | [Modrinth](https://modrinth.com/plugin/tab-was-taken) | scoreboard와 패킷 |
+| PacketEvents | 2.15.1 | 6.0MB | [Modrinth](https://modrinth.com/plugin/packetevents) | Netty 파이프라인 수정. ProtocolLib과 함께 실행 |
+| GriefPrevention | 16.18.8 | 0.4MB | [Modrinth](https://modrinth.com/plugin/griefprevention) | Folia 미지원 보호 플러그인 |
+| Chunky | 1.5.123 | 0.4MB | [Modrinth](https://modrinth.com/plugin/chunky) | 청크 대량 생성 |
+
+## 모드(의존성 포함 13개, 약 50MB)
+
+| 모드 | 버전 | 크기 | 출처 | 시험하는 이유 |
+|---|---|---:|---|---|
+| Lithium | 0.26.6 | 0.9MB | [Modrinth](https://modrinth.com/mod/lithium) | 바닐라 코드를 고치는 Mixin 모드 |
+| spark | 1.10.199 | 5.0MB | [Modrinth](https://modrinth.com/mod/spark) | 성능 분석 도구 |
+| Curios | 17.0.2 | 0.4MB | [Modrinth](https://modrinth.com/mod/curios) | 플레이어 데이터와 capability |
+| Sophisticated Backpacks | 3.26.30.2302 | 1.4MB | [Modrinth](https://modrinth.com/mod/sophisticated-backpacks) | 모드 메뉴와 저장소 |
+| └ Sophisticated Core | 1.5.53.2547 | 2.0MB | [Modrinth](https://modrinth.com/mod/sophisticated-core) | 의존성 |
+| Waystones | 26.3.0.4 | 1.2MB | [Modrinth](https://modrinth.com/mod/waystones) | 먼 region과 다른 차원으로 이동 |
+| └ Balm | 26.3.0.4 | 1.2MB | [Modrinth](https://modrinth.com/mod/balm) | 의존성 |
+| └ Shogi | 26.3.0.3 | 0.5MB | [Modrinth](https://modrinth.com/mod/shogi) | 의존성 |
+| Applied Energistics 2 | 26.3.3-alpha(알파) | 8.4MB | [Modrinth](https://modrinth.com/mod/ae2) | 여러 청크에 걸친 네트워크, 에너지·아이템 capability |
+| └ GuideME | 26.3.7-alpha(알파) | 5.3MB | [Modrinth](https://modrinth.com/mod/guideme) | 의존성 |
+| Biomes O' Plenty | 26.3.0.0.21(베타) | 23.0MB | [Modrinth](https://modrinth.com/mod/biomes-o-plenty) | 병렬 월드 생성 |
+| └ TerraBlender | 26.3.0.0.9(베타) | 0.1MB | [Modrinth](https://modrinth.com/mod/terrablender) | 의존성 |
+| └ GlitchCore | 26.3.0.0.5(베타) | 0.1MB | [Modrinth](https://modrinth.com/mod/glitchcore) | 의존성 |
+
+## 개발 PC에 있는 파일
+
+내려받지 않고 복사해서 사용하며, 원본은 수정하지 않습니다.
+
+| 파일 | 서버에 적용되는 Mixin | 비고 |
+|---|---:|---|
+| NeoTransit 0.1.21 | 6개 | 계획서에 포함 |
+| Axiom 6.2.1-neoforge.1 | 20개 | 계획서에 포함 |
+| NeoPhone 1.0.0, NeoPhone-Bridge 1.0.0 | 0개 | 추가 제안. 모드와 플러그인을 연결하므로 하이브리드 시험에 적합 |
+| NeoVoice 0.1.0 | 0개 | 추가 제안 |
+
+Mixin 수는 설정 파일의 `mixins`와 `server` 항목을 센 것으로, 조건에 따라 적용되지 않는 항목도 포함할 수 있습니다.
+
+## 제외한 항목
+
+| 항목 | 이유 |
+|---|---|
+| Create, Mekanism, Farmer's Delight, Supplementaries, Refined Storage, Immersive Engineering, KubeJS, ModernFix | Modrinth에 26.3용 NeoForge 파일이 없음 |
+| Dynmap | Modrinth에 26.3용 파일이 없음 |
+| FastAsyncWorldEdit | WorldEdit을 대체하는 플러그인이므로 함께 설치할 수 없음 |
+| C2ME | Blast가 교체한 청크 처리 코드를 함께 수정하므로 충돌할 것으로 예상 |
+| Sodium, ImmediatelyFast, JEI, Jade | 주로 클라이언트에서 동작 |
+
+## 서버 시작 시험 결과
+
+2026-12-23에 서버를 시작하고, 모든 Mixin 대상 클래스를 불러온 뒤(`/blast mixins check`) 정상적으로 종료되는지 확인했습니다. 게임 안에서 각 기능이 동작하는지는 아직 확인하지 않았습니다.
+
+| 구성 | 결과 |
+|---|---|
+| 플러그인 15개 | 시작·종료 성공 |
+| 모드 전체(Lithium 제외) | 시작·종료 성공, Mixin 적용 오류 없음 |
+| 플러그인과 모드 전체(Lithium 제외) | 시작·종료 성공, Mixin 적용 오류 없음 |
+| 모드를 하나씩 설치한 구성 10개 | 모두 시작 성공, Mixin 적용 오류 없음 |
+
+- 내려받은 파일 28개 중 27개는 배포처의 해시와 일치합니다. ProtocolLib은 배포처가 해시를 제공하지 않아 크기만 확인했습니다.
+- **Lithium은 시험하지 못했습니다.** Blast가 사용하는 Youer 실행기가 같은 코드를 고치는 최적화 모드를 `mods/`에서 `delete/`로 옮기기 때문입니다.
+- 자동 직렬화 대상이 된 플러그인은 Multiverse-Core, EssentialsX, GriefPrevention입니다.
+
+### 시험에서 발견해 수정한 문제
+
+| 문제 | 영향을 받은 모드 |
+|---|---|
+| `ServerStoppingEvent`, `LevelEvent.Load/Save/Unload`, 리스폰, 엔더 진주, 슬라임 분열, 앵무새 길들이기 이벤트가 NeoForge 모드에 전달되지 않음 | 해당 이벤트를 사용하는 모든 모드 |
+| region 스레드를 서버 스레드로 인식하지 못함 | AE2 |
+| 모드가 월드를 만드는 `createLevels`와 `ServerLevel` 생성자가 없음 | AE2 |
+| 가마솥, 게임 규칙, 난이도, 날씨 메서드의 형식이 다름 | AE2, Balm, Axiom |
+| 엔티티 저장소 필드(`ServerLevel.entityManager`, `ChunkMap.entityMap`)가 없음 | AE2, spark, Balm, Waystones |
+| `EntityReference.matches`의 형식이 다름 | Waystones |
+| `Entity.removePassenger`를 재정의해도 호출되지 않음, 블록 선택 메서드의 형식이 다름 | NeoTransit |
+| 네트워크 스레드 메서드의 형식이 다름, 모드 jar에 포함된 서버 라이브러리가 중복됨 | Axiom |
+
+NeoForge 원본과 Blast의 클래스를 비교해 시험 대상 모드가 사용하는데 없는 멤버도 확인했습니다. 남은 것은 `Level` 생성자 하나입니다. Lithium과 Axiom에서는 Mixin 클래스에 형식상 들어 있는 호출이므로 실행되지 않습니다. GuideME에서는 안내서 장면을 만드는 `GuidebookLevel`이 사용하므로, 서버에서 이 클래스를 만들면 오류가 발생합니다. 서버를 시작하고 종료하는 동안에는 사용되지 않았습니다.
+
+### 남은 제한
+
+- 리스폰할 때 같은 플레이어 엔티티를 계속 사용하므로 `PlayerEvent.Clone`이 발생하지 않습니다. 이 이벤트로 데이터를 옮기는 모드는 플레이어 시험에서 확인해야 합니다.
+- `Level`의 블록 스냅샷 필드는 region 데이터로 옮겨졌으므로, 이 필드를 직접 사용하는 모드는 동작하지 않습니다.
+- `ServerLevel.entityManager`는 조회와 추가만 지원합니다. 저장과 언로드는 청크 시스템이 담당합니다.
+- Curios와 Waystones의 Mixin에는 여러 region이 공유하는 정적 상태가 있고, AE2의 Mixin은 Blast에서 다르게 동작하는 `ChunkMap`을 수정합니다. 실제 영향은 기능 시험에서 확인해야 합니다.
+
+### 기존 기능 확인
+
+| 시험 | 결과 |
+|---|---|
+| API 시험(이벤트 전달과 바닐라 메서드 10개 추가) | 세 설정에서 92개씩 모두 통과 |
+| 봇 60명 게이트 시험 | 통과, 접속 유실 0, 평균 15.17 TPS(4단계 14.75) |
+| 안전 모드 게이트 시험 | 통과, 접속 유실 0, 평균 11.75 TPS |
+| region 분할·병합 시험 | 두 설정 모두 통과 |
+| 실제 클라이언트 접속 | 예제 화면 20장 저장 완료 |
+
+## 진행 순서
+
+1. (완료) 파일을 `run/downloads/`에 내려받고, 배포처가 해시를 제공하면 대조합니다. 이 폴더는 저장소에 포함되지 않습니다.
+2. 하나씩 설치해 서버 시작, 기본 기능, 종료를 확인합니다. 모드의 시작과 플러그인 전체 구성의 시작·종료까지 완료했습니다.
+3. 플러그인만, 모드만, 전체를 함께 설치한 세 구성으로 봇을 접속시켜 시험합니다.
+4. 문제는 Blast에서 수정하고, 결과는 호환성 목록으로 정리합니다.
