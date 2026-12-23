@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/levelgen/structure/placement/StructurePlacement.java
 +++ b/net/minecraft/world/level/levelgen/structure/placement/StructurePlacement.java
-@@ -11,9 +_,15 @@
+@@ -11,9 +_,21 @@
  public interface StructurePlacement {
      Codec<StructurePlacement> CODEC = BuiltInRegistries.STRUCTURE_PLACEMENT.byNameCodec().dispatch(StructurePlacement::codec, c -> c);
  
@@ -13,7 +13,12 @@
 +    boolean isStructureChunk(ChunkGeneratorStructureState state, int sourceX, int sourceZ, net.minecraft.resources.@org.jspecify.annotations.Nullable ResourceKey<net.minecraft.world.level.levelgen.structure.StructureSet> structureSetKey);
 +    // Paper end - Add missing structure set seed configs
  
--    default boolean applyAdditionalChunkRestrictions(int sourceX, int sourceZ, long levelSeed) {
++    // Blast start - methods of vanilla, which mods use
+     default boolean applyAdditionalChunkRestrictions(int sourceX, int sourceZ, long levelSeed) {
++        return this.applyAdditionalChunkRestrictions(sourceX, sourceZ, levelSeed, null);
++    }
++    // Blast end - methods of vanilla, which mods use
++
 +    default boolean applyAdditionalChunkRestrictions(int sourceX, int sourceZ, long levelSeed, @org.jspecify.annotations.Nullable Integer saltOverride) { // Paper - Add missing structure set seed configs
          return true;
      }

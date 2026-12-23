@@ -43,7 +43,7 @@
  
      private LevelChunkSection(LevelChunkSection source) {
          this.nonEmptyBlockCount = source.nonEmptyBlockCount;
-@@ -26,14 +_,20 @@
+@@ -26,14 +_,26 @@
          this.biomes = source.biomes.copy();
      }
  
@@ -54,6 +54,12 @@
          this.recalcBlockCounts();
      }
  
++    // Blast start - methods of vanilla, which mods use
++    public LevelChunkSection(PalettedContainer<BlockState> states, PalettedContainerRO<Holder<Biome>> biomes) {
++        this(states, biomes instanceof PalettedContainer<Holder<Biome>> container ? container : biomes.copy());
++    }
++    // Blast end - methods of vanilla, which mods use
++
 +    @Deprecated @io.papermc.paper.annotation.DoNotUse // Paper - Anti-Xray
      public LevelChunkSection(PalettedContainerFactory containerFactory) {
 -        this.states = containerFactory.createForBlockStates();

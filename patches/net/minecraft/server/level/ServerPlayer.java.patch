@@ -1135,7 +1135,7 @@
      }
  
      @Override
-@@ -1016,22 +_,88 @@
+@@ -1016,22 +_,94 @@
          return this.level().isPvpAllowed();
      }
  
@@ -1143,6 +1143,12 @@
 +    // Paper start
 +    public record RespawnResult(TeleportTransition transition, boolean isBedSpawn, boolean isAnchorSpawn) {
 +    }
++
++    // Blast start - methods of vanilla, which mods use
++    public @Nullable TeleportTransition findRespawnPositionAndUseSpawnBlock(final boolean consumeSpawnBlock, final TeleportTransition.PostTeleportTransition postTeleportTransition) {
++        return this.findRespawnPositionAndUseSpawnBlock(consumeSpawnBlock, postTeleportTransition, null);
++    }
++    // Blast end - methods of vanilla, which mods use
 +
 +    public @Nullable TeleportTransition findRespawnPositionAndUseSpawnBlock(
 +            final boolean consumeSpawnBlock, final TeleportTransition.PostTeleportTransition postTeleportTransition,
@@ -2962,7 +2968,7 @@
      }
  
      public Set<ThrownEnderpearl> getEnderPearls() {
-@@ -2331,9 +_,11 @@
+@@ -2331,9 +_,21 @@
          }
      }
  
@@ -2971,6 +2977,16 @@
 -            return new ServerPlayer.RespawnPosAngle(position, calculateLookAtYaw(position, lookAtBlockPos), pitch);
 +    // CraftBukkit start
 +    public record RespawnPosAngle(Vec3 position, float yaw, float pitch, boolean isBedSpawn, boolean isAnchorSpawn, @Nullable Runnable consumeAnchorCharge) {
++        // Blast start - methods of vanilla, which mods use
++        public RespawnPosAngle(final Vec3 position, final float yaw, final float pitch) {
++            this(position, yaw, pitch, false, false, null);
++        }
++
++        public static ServerPlayer.RespawnPosAngle of(final Vec3 position, final BlockPos lookAtBlockPos, final float pitch) {
++            return of(position, lookAtBlockPos, pitch, false, false, null);
++        }
++        // Blast end - methods of vanilla, which mods use
++
 +        public static ServerPlayer.RespawnPosAngle of(final Vec3 position, final BlockPos lookAtBlockPos, final float pitch, final boolean isBedSpawn, final boolean isAnchorSpawn, final @Nullable Runnable consumeAnchorCharge) {
 +            return new ServerPlayer.RespawnPosAngle(position, calculateLookAtYaw(position, lookAtBlockPos), pitch, isBedSpawn, isAnchorSpawn, consumeAnchorCharge);
 +            // CraftBukkit end

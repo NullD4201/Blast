@@ -104,7 +104,7 @@
          Optional<TradeSet> tradeSetOpt = this.registryAccess().lookupOrThrow(Registries.TRADE_SET).getOptional(resourceKey);
          if (tradeSetOpt.isEmpty()) {
              LOGGER.debug("Missing expected trade set {}", resourceKey);
-@@ -243,17 +_,17 @@
+@@ -243,17 +_,23 @@
                          .create(LootContextParamSets.VILLAGER_TRADE)
                  )
                  .create(tradeSet.randomSequence());
@@ -120,8 +120,14 @@
          }
      }
  
-     @VisibleForTesting
--    static void addOffersFromItemListings(LootContext lootContext, MerchantOffers merchantOffers, HolderSet<VillagerTrade> potentialOffers, int numberOfOffers) {
+-    @VisibleForTesting
++    // Blast start - methods of vanilla, which mods use
+     static void addOffersFromItemListings(LootContext lootContext, MerchantOffers merchantOffers, HolderSet<VillagerTrade> potentialOffers, int numberOfOffers) {
++        addOffersFromItemListings(lootContext, merchantOffers, potentialOffers, numberOfOffers, null);
++    }
++    // Blast end - methods of vanilla, which mods use
++
++    @VisibleForTesting
 +    static void addOffersFromItemListings(LootContext lootContext, MerchantOffers merchantOffers, HolderSet<VillagerTrade> potentialOffers, int numberOfOffers, final AbstractVillager villager) {
          List<Holder<VillagerTrade>> potentialOffersList = Lists.newArrayList(potentialOffers);
          int offersFound = 0;
@@ -143,7 +149,7 @@
      ) {
          List<Holder<VillagerTrade>> leftoverOffers = Lists.newArrayList(potentialOffers);
          int offersFound = 0;
-@@ -280,11 +_,30 @@
+@@ -280,11 +_,36 @@
              Holder<VillagerTrade> villagerTrade = leftoverOffers.remove(lootContext.getRandom().nextInt(leftoverOffers.size()));
              MerchantOffer offer = villagerTrade.value().getOffer(lootContext);
              if (offer != null) {
@@ -156,6 +162,12 @@
 +
 +    // Paper start
 +    private static void tryAcquireTrade(final AbstractVillager villager, final MerchantOffers merchantOffers, MerchantOffer offer) {
++        // Blast start - called by a mod
++        if (villager == null) {
++            merchantOffers.add(offer);
++            return;
++        }
++        // Blast end - called by a mod
 +        // CraftBukkit start
 +        org.bukkit.event.entity.VillagerAcquireTradeEvent event = new org.bukkit.event.entity.VillagerAcquireTradeEvent((org.bukkit.entity.AbstractVillager) villager.getBukkitEntity(), offer.asBukkit());
 +        // Suppress during worldgen

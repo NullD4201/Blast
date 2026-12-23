@@ -24,7 +24,7 @@
      }
  
      @Override
-@@ -42,11 +_,24 @@
+@@ -42,11 +_,37 @@
          return this.getClass().getSimpleName();
      }
  
@@ -39,6 +39,19 @@
 +        // Paper end - remove streams from GoalSelector
 +    }
 +
++
++    // Blast start - methods of vanilla, which mods use
++    /** The original {@code getFlags()}, see {@code blast.compat.VanillaBridges}. */
++    public EnumSet<Goal.Flag> copyFlags() {
++        final EnumSet<Goal.Flag> ret = EnumSet.noneOf(Goal.Flag.class);
++        for (final Goal.Flag flag : Goal.Flag.values()) {
++            if (this.getFlags().hasElement(flag)) {
++                ret.add(flag);
++            }
++        }
++        return ret;
++    }
++    // Blast end - methods of vanilla, which mods use
 +
 +    // Paper start - Mob Goal API
 +    public boolean hasFlag(final Goal.Flag flag) {

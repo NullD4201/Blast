@@ -20,12 +20,17 @@
      public void validate() {
          this.featuresPerStep.get();
      }
-@@ -116,8 +_,8 @@
+@@ -116,8 +_,14 @@
  
      protected abstract MapCodec<? extends ChunkGenerator> codec();
  
--    public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> structureSets, RandomState randomState, long legacyLevelSeed) {
++    // Blast start - methods of vanilla, which mods use
+     public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> structureSets, RandomState randomState, long legacyLevelSeed) {
 -        return ChunkGeneratorStructureState.createForNormal(randomState, legacyLevelSeed, this.getOrigin(randomState), this.biomeSource, structureSets);
++        return this.createState(structureSets, randomState, legacyLevelSeed, null);
++    }
++    // Blast end - methods of vanilla, which mods use
++
 +    public ChunkGeneratorStructureState createState(HolderLookup<StructureSet> structureSets, RandomState randomState, long legacyLevelSeed, org.spigotmc.SpigotWorldConfig conf) { // Spigot
 +        return ChunkGeneratorStructureState.createForNormal(randomState, legacyLevelSeed, this.getOrigin(randomState), this.biomeSource, structureSets, conf); // Spigot
      }

@@ -16,7 +16,7 @@
  import net.minecraft.network.protocol.Packet;
  import net.minecraft.network.protocol.game.ClientGamePacketListener;
  import net.minecraft.network.protocol.game.ClientboundBundlePacket;
-@@ -72,12 +_,19 @@
+@@ -72,12 +_,25 @@
      private Vec3 lastSentMovement;
      private int tickCount;
      private int teleportDelay;
@@ -32,7 +32,12 @@
 +    private @Nullable WeakReference<MapItemSavedData> viewedMapData;
 +    // Paper end - Rework map holder tracking
  
--    public ServerEntity(ServerLevel level, Entity entity, UpdateInterval updateInterval, boolean trackDelta, ServerEntity.Synchronizer synchronizer) {
++    // Blast start - methods of vanilla, which mods use
+     public ServerEntity(ServerLevel level, Entity entity, UpdateInterval updateInterval, boolean trackDelta, ServerEntity.Synchronizer synchronizer) {
++        this(level, entity, updateInterval, trackDelta, synchronizer, new java.util.HashSet<>());
++    }
++    // Blast end - methods of vanilla, which mods use
++
 +    public ServerEntity(ServerLevel level, Entity entity, UpdateInterval updateInterval, boolean trackDelta, ServerEntity.Synchronizer synchronizer, Set<net.minecraft.server.network.ServerPlayerConnection> trackedPlayers) {
 +        this.trackedPlayers = trackedPlayers; // Paper
          this.level = level;

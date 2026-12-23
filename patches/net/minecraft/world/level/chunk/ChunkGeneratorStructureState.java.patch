@@ -1,13 +1,29 @@
 --- a/net/minecraft/world/level/chunk/ChunkGeneratorStructureState.java
 +++ b/net/minecraft/world/level/chunk/ChunkGeneratorStructureState.java
-@@ -42,22 +_,109 @@
+@@ -42,22 +_,124 @@
      private boolean hasGeneratedPositions;
      private final ChunkPos origin;
      private final List<Holder<StructureSet>> possibleStructureSets;
-+    public final org.spigotmc.SpigotWorldConfig conf; // Paper - Add missing structure set seed configs
- 
-     public static ChunkGeneratorStructureState createForFlat(
+-
+-    public static ChunkGeneratorStructureState createForFlat(
 -        RandomState randomState, long levelSeed, ChunkPos origin, BiomeSource biomeSource, Stream<Holder<StructureSet>> structureOverrides
++    public final org.spigotmc.SpigotWorldConfig conf; // Paper - Add missing structure set seed configs
++
++    // Blast start - methods of vanilla, which mods use
++    public static ChunkGeneratorStructureState createForFlat(
++            RandomState randomState, long levelSeed, ChunkPos origin, BiomeSource biomeSource, Stream<Holder<StructureSet>> structureOverrides
++    ) {
++        return createForFlat(randomState, levelSeed, origin, biomeSource, structureOverrides, null);
++    }
++
++    public static ChunkGeneratorStructureState createForNormal(
++            RandomState randomState, long levelSeed, ChunkPos origin, BiomeSource biomeSource, HolderLookup<StructureSet> allStructures
++    ) {
++        return createForNormal(randomState, levelSeed, origin, biomeSource, allStructures, null);
++    }
++    // Blast end - methods of vanilla, which mods use
++
++    public static ChunkGeneratorStructureState createForFlat(
 +            RandomState randomState, long levelSeed, ChunkPos origin, BiomeSource biomeSource, Stream<Holder<StructureSet>> structureOverrides, org.spigotmc.SpigotWorldConfig conf // Spigot
      ) {
          List<Holder<StructureSet>> structures = structureOverrides.filter(structureSet -> hasBiomesForStructureSet(structureSet.value(), biomeSource)).toList();
@@ -40,6 +56,7 @@
 +
 +    // Spigot start
 +    private static List<Holder<StructureSet>> injectSpigot(List<Holder<StructureSet>> list, org.spigotmc.SpigotWorldConfig conf) {
++        if (conf == null) return list; // Blast - created by a mod
 +        return list.stream().map((holder) -> {
 +            StructureSet structureset = holder.value();
 +            final Holder<StructureSet> newHolder; // Paper - Add missing structure set seed configs
@@ -140,7 +157,7 @@
          RandomSource random = RandomSource.create();
 -        random.setSeed(this.concentricRingsSeed);
 +        // Paper start - Add missing structure set seed configs
-+        if (this.conf.strongholdSeed != null && structureSet.is(net.minecraft.world.level.levelgen.structure.BuiltinStructureSets.STRONGHOLDS)) {
++        if (this.conf != null && this.conf.strongholdSeed != null && structureSet.is(net.minecraft.world.level.levelgen.structure.BuiltinStructureSets.STRONGHOLDS)) {
 +            random.setSeed(this.conf.strongholdSeed);
 +        } else {
 +            // Paper end - Add missing structure set seed configs

@@ -1,6 +1,27 @@
 --- a/net/minecraft/world/level/storage/LevelStorageSource.java
 +++ b/net/minecraft/world/level/storage/LevelStorageSource.java
-@@ -145,21 +_,48 @@
+@@ -139,27 +_,69 @@
+         return new WorldLoader.PackConfig(packRepository, readDataConfig(levelDataTag), safeMode, false);
+     }
+ 
++    // Blast start - methods of vanilla, which mods use
++    public static LevelDataAndDimensions getLevelDataAndDimensions(
++        LevelStorageSource.LevelStorageAccess worldAccess, Dynamic<?> levelDataTag, WorldDataConfiguration dataConfiguration, Registry<LevelStem> datapackDimensions,
++        HolderLookup.Provider registryAccess
++    ) {
++        return getLevelDataAndDimensions(worldAccess, levelDataTag, dataConfiguration, datapackDimensions, registryAccess, Level.OVERWORLD);
++    }
++
++    public static <T extends SavedData> DataResult<T> readExistingSavedData(
++        LevelStorageSource.LevelStorageAccess access, HolderLookup.Provider registryAccess, SavedDataType<T> savedDataType
++    ) {
++        return readExistingSavedData(access, Level.OVERWORLD, registryAccess, savedDataType);
++    }
++    // Blast end - methods of vanilla, which mods use
++
+     public static LevelDataAndDimensions getLevelDataAndDimensions(
+         LevelStorageSource.LevelStorageAccess worldAccess,
+         Dynamic<?> levelDataTag,
          WorldDataConfiguration dataConfiguration,
          Registry<LevelStem> datapackDimensions,
          HolderLookup.Provider registryAccess

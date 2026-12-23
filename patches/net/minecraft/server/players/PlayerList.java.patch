@@ -142,7 +142,7 @@
 +            if (count >= limit) {
 +                return false;
 +            }
-+            this.usersCountedAgainstLimit.add(conn);
++            if (conn != null) this.usersCountedAgainstLimit.add(conn); // Blast - null if called by a mod
 +            return true;
 +        }
 +    }
@@ -379,7 +379,7 @@
      public void addWorldborderListener(ServerLevel level) {
          level.getWorldBorder().addListener(new BorderChangeListener() {
              @Override
-@@ -293,64 +_,156 @@
+@@ -293,64 +_,162 @@
      }
  
      protected void save(ServerPlayer player) {
@@ -529,6 +529,12 @@
 +        return this.loginResult.get();
 +    }
 +    // Blast end - region threading
++    // Blast start - methods of vanilla, which mods use
++    public Component canPlayerLogin(SocketAddress address, NameAndId nameAndId) {
++        return this.canPlayerLogin(address, nameAndId, null);
++    }
++    // Blast end - methods of vanilla, which mods use
++
 +    public Component canPlayerLogin(SocketAddress address, NameAndId nameAndId, Connection connection) { // Paper - PlayerLoginEvent
 +        LoginResult whitelistEventResult; // Paper
 +        // Paper start - Fix MC-158900

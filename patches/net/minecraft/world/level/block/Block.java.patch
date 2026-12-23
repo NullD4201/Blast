@@ -280,7 +280,7 @@
      public boolean dropFromExplosion(Explosion explosion) {
          return true;
      }
-@@ -583,17 +_,54 @@
+@@ -583,17 +_,64 @@
          return state.setValue(property, (T)value);
      }
  
@@ -322,14 +322,22 @@
 +    protected int tryDropExperience(ServerLevel level, BlockPos pos, ItemStack tool, IntProvider xpRange) {
          int experience = EnchantmentHelper.processBlockExperience(level, tool, xpRange.sample(level.getRandom()));
          if (experience > 0) {
--            this.popExperience(level, pos, experience);
 +            // this.popExperience(level, pos, experience);
 +            return experience;
-         }
--    }
++        }
 +
 +        return 0;
 +    }
++
++    // Blast start - methods of vanilla, which mods use
++    /** The original {@code tryDropExperience}, see {@code blast.compat.VanillaBridges}. */
++    protected void dropExperience(ServerLevel level, BlockPos pos, ItemStack tool, IntProvider xpRange) {
++        final int experience = this.tryDropExperience(level, pos, tool, xpRange);
++        if (experience > 0) {
+             this.popExperience(level, pos, experience);
+         }
+     }
++    // Blast end - methods of vanilla, which mods use
 +
 +    public int getExpDrop(final BlockState state, final ServerLevel level, final BlockPos pos, final ItemStack tool, final boolean dropExperience) {
 +        return 0;

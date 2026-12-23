@@ -45,32 +45,45 @@
                      )
                  )
                  .ifRight(tag -> newTags.put(id, (List<T>)tag))
-@@ -120,30 +_,34 @@
+@@ -120,30 +_,46 @@
      }
  
      public static List<Registry.PendingTags<?>> loadTagsForExistingRegistries(ResourceManager manager, RegistryAccess layer) {
 -        return layer.registries().map(entry -> loadPendingTags(manager, entry.value())).flatMap(Optional::stream).collect(Collectors.toUnmodifiableList());
+-    }
+-
 +        // Paper start - tag lifecycle - add cause
 +        return loadTagsForExistingRegistries(manager, layer, io.papermc.paper.plugin.lifecycle.event.registrar.ReloadableRegistrarEvent.Cause.INITIAL);
-     }
- 
--    public static <T> void loadTagsForRegistry(ResourceManager manager, WritableRegistry<T> registry) {
--        loadTagsForRegistry(manager, registry.key(), TagLoader.ElementLookup.fromWritableRegistry(registry));
++    }
++
 +    public static List<Registry.PendingTags<?>> loadTagsForExistingRegistries(
 +            final ResourceManager manager, final RegistryAccess layer, final io.papermc.paper.plugin.lifecycle.event.registrar.ReloadableRegistrarEvent.Cause cause
 +    ) {
 +        return layer.registries().map(entry -> loadPendingTags(manager, entry.value(), cause)).flatMap(Optional::stream).collect(Collectors.toUnmodifiableList());
 +        // Paper end - tag lifecycle - add cause
++    }
++
++    public static <T> Map<TagKey<T>, List<Holder<T>>> loadTagsForRegistry(
++        ResourceManager manager, final ResourceKey<? extends Registry<T>> registryKey, final TagLoader.ElementLookup<Holder<T>> lookup, final WritableRegistry<T> registry, final io.papermc.paper.plugin.lifecycle.event.registrar.ReloadableRegistrarEvent.Cause cause // Paper - tag lifecycle - add registrar event cause
++    ) {
++        TagLoader<Holder<T>> loader = new TagLoader<>(lookup, Registries.tagsDirPath(registryKey));
++        return wrapTags(registryKey, loader.build(loader.load(manager), registry == null ? null : io.papermc.paper.tag.PaperTagListenerManager.INSTANCE.createEventConfig(registry, cause))); // Paper - tag lifecycle
++    }
++
++    // Blast start - methods of vanilla, which mods use
+     public static <T> void loadTagsForRegistry(ResourceManager manager, WritableRegistry<T> registry) {
+-        loadTagsForRegistry(manager, registry.key(), TagLoader.ElementLookup.fromWritableRegistry(registry));
++        loadTagsForRegistry(manager, registry.key(), TagLoader.ElementLookup.fromWritableRegistry(registry), null, null);
      }
  
      public static <T> Map<TagKey<T>, List<Holder<T>>> loadTagsForRegistry(
--        ResourceManager manager, ResourceKey<? extends Registry<T>> registryKey, TagLoader.ElementLookup<Holder<T>> lookup
-+        ResourceManager manager, final ResourceKey<? extends Registry<T>> registryKey, final TagLoader.ElementLookup<Holder<T>> lookup, final WritableRegistry<T> registry, final io.papermc.paper.plugin.lifecycle.event.registrar.ReloadableRegistrarEvent.Cause cause // Paper - tag lifecycle - add registrar event cause
+         ResourceManager manager, ResourceKey<? extends Registry<T>> registryKey, TagLoader.ElementLookup<Holder<T>> lookup
      ) {
-         TagLoader<Holder<T>> loader = new TagLoader<>(lookup, Registries.tagsDirPath(registryKey));
+-        TagLoader<Holder<T>> loader = new TagLoader<>(lookup, Registries.tagsDirPath(registryKey));
 -        return wrapTags(registryKey, loader.build(loader.load(manager)));
-+        return wrapTags(registryKey, loader.build(loader.load(manager), io.papermc.paper.tag.PaperTagListenerManager.INSTANCE.createEventConfig(registry, cause))); // Paper - tag lifecycle
++        return loadTagsForRegistry(manager, registryKey, lookup, null, null);
      }
++    // Blast end - methods of vanilla, which mods use
  
      private static <T> Map<TagKey<T>, List<Holder<T>>> wrapTags(ResourceKey<? extends Registry<T>> registryKey, Map<Identifier, List<Holder<T>>> tags) {
          return tags.entrySet().stream().collect(Collectors.toUnmodifiableMap(e -> TagKey.create(registryKey, e.getKey()), Entry::getValue));

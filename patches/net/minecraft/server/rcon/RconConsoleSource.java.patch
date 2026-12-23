@@ -7,7 +7,7 @@
  import net.minecraft.commands.CommandSource;
  import net.minecraft.commands.CommandSourceStack;
  import net.minecraft.network.chat.Component;
-@@ -8,13 +_,20 @@
+@@ -8,13 +_,26 @@
  import net.minecraft.server.permissions.LevelBasedPermissionSet;
  import net.minecraft.world.phys.Vec2;
  import net.minecraft.world.phys.Vec3;
@@ -22,7 +22,12 @@
 +    public final SocketAddress socketAddress;
 +    private final CraftRemoteConsoleCommandSender remoteConsole = new CraftRemoteConsoleCommandSender(this);
  
--    public RconConsoleSource(MinecraftServer server) {
++    // Blast start - methods of vanilla, which mods use
+     public RconConsoleSource(MinecraftServer server) {
++        this(server, new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0));
++    }
++    // Blast end - methods of vanilla, which mods use
++
 +    public RconConsoleSource(MinecraftServer server, SocketAddress socketAddress) {
 +        this.socketAddress = socketAddress;
 +        // CraftBukkit end

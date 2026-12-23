@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/ticks/LevelTicks.java
 +++ b/net/minecraft/world/ticks/LevelTicks.java
-@@ -38,12 +_,69 @@
+@@ -38,15 +_,78 @@
      private final List<ScheduledTick<T>> alreadyRunThisTick = new ArrayList<>();
      private final Set<ScheduledTick<?>> toRunThisTickSet = new ObjectOpenCustomHashSet<>(ScheduledTick.UNIQUE_TICK_HASH);
      private final BiConsumer<LevelChunkTicks<T>, ScheduledTick<T>> chunkScheduleUpdater = (container, newTick) -> {
@@ -73,7 +73,16 @@
          this.tickCheck = tickCheck;
      }
  
-@@ -55,7 +_,17 @@
++    // Blast start - methods of vanilla, which mods use
++    public LevelTicks(final LongPredicate tickCheck) {
++        this(tickCheck, null, false);
++    }
++    // Blast end - methods of vanilla, which mods use
++
+     public void addContainer(ChunkPos pos, LevelChunkTicks<T> container) {
+         long posKey = pos.pack();
+         this.allContainers.put(posKey, container);
+@@ -55,7 +_,27 @@
              this.nextTickForContainer.put(posKey, nextTick.triggerTick());
          }
  
@@ -81,6 +90,16 @@
 +        // Folia start - region threading
 +        final boolean isBlock = this.isBlock;
 +        final net.minecraft.server.level.ServerLevel world = this.world;
++        // Blast start - created by a mod
++        if (world == null) {
++            container.setOnTickAdded((LevelChunkTicks<T> levelChunkTicks, ScheduledTick<T> tick) -> {
++                if (tick.equals(levelChunkTicks.peek())) {
++                    this.updateContainerScheduling(tick);
++                }
++            });
++            return;
++        }
++        // Blast end - created by a mod
 +        // make sure the lambda contains no reference to this LevelTicks
 +        container.setOnTickAdded((LevelChunkTicks<T> levelChunkTicks, ScheduledTick<T> tick) -> {
 +            if (tick.equals(levelChunkTicks.peek())) {
@@ -96,7 +115,7 @@
  
      @Override
      public void schedule(ScheduledTick<T> tick) {
-+        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this.world, tick.pos(), "Cannot schedule tick for another region!"); // Folia - region threading
++        if (this.world != null) ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this.world, tick.pos(), "Cannot schedule tick for another region!"); // Folia - region threading
          long chunkKey = ChunkPos.pack(tick.pos());
          LevelChunkTicks<T> tickContainer = this.allContainers.get(chunkKey);
          if (tickContainer == null) {

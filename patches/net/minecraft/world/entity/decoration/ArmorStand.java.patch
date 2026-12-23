@@ -265,13 +265,10 @@
      }
  
      private void playBrokenSound() {
-@@ -459,9 +_,46 @@
+@@ -459,9 +_,52 @@
          return this.isSmall();
      }
  
--    public void kill(ServerLevel level, @Nullable Entity attributedTo) {
--        this.remove(Entity.RemovalReason.KILLED);
--        this.gameEvent(GameEvent.ENTITY_DIE, attributedTo != null ? attributedTo : this);
 +    // CraftBukkit start
 +    @Override
 +    public boolean shouldDropExperience() {
@@ -298,8 +295,16 @@
 +    @Override
 +    public void kill(ServerLevel level) {
 +        // Paper start - pass damage source for event
-+        this.kill(level, null);
++        this.kill(level, (DamageSource) null);
 +    }
++
++    // Blast start - methods of vanilla, which mods use
+     public void kill(ServerLevel level, @Nullable Entity attributedTo) {
+-        this.remove(Entity.RemovalReason.KILLED);
+-        this.gameEvent(GameEvent.ENTITY_DIE, attributedTo != null ? attributedTo : this);
++        this.kill(level, attributedTo == null ? null : this.damageSources().source(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL, attributedTo));
++    }
++    // Blast end - methods of vanilla, which mods use
 +
 +    public void kill(final ServerLevel level, final @Nullable DamageSource source) {
 +        this.kill(level, source, true);

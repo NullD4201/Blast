@@ -7,7 +7,7 @@
 -    public boolean isStructureChunk(ChunkGeneratorStructureState state, int sourceX, int sourceZ) {
 +    public boolean isStructureChunk(ChunkGeneratorStructureState state, int sourceX, int sourceZ, final net.minecraft.resources.@org.jspecify.annotations.Nullable ResourceKey<net.minecraft.world.level.levelgen.structure.StructureSet> structureSetKey) {
 +        Integer saltOverride = null;
-+        if (structureSetKey != null) {
++        if (structureSetKey != null && state.conf != null) { // Blast - created by a mod
 +            if (structureSetKey == net.minecraft.world.level.levelgen.structure.BuiltinStructureSets.MINESHAFTS) {
 +                saltOverride = state.conf.mineshaftSeed;
 +            } else if (structureSetKey == net.minecraft.world.level.levelgen.structure.BuiltinStructureSets.BURIED_TREASURES) {

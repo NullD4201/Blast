@@ -12,13 +12,18 @@
          return source instanceof PermissionSetSupplier sender && sender.permissions().hasPermission(Permissions.COMMANDS_ENTITY_SELECTORS);
      }
  
-@@ -194,8 +_,10 @@
+@@ -194,8 +_,16 @@
          };
      }
  
--    protected void parseSelector() throws CommandSyntaxException {
--        this.usesSelectors = true;
 +    // CraftBukkit start
++    // Blast start - methods of vanilla, which mods use
+     protected void parseSelector() throws CommandSyntaxException {
+-        this.usesSelectors = true;
++        this.parseSelector(false);
++    }
++    // Blast end - methods of vanilla, which mods use
++
 +    protected void parseSelector(boolean overridePermissions) throws CommandSyntaxException {
 +        this.usesSelectors = !overridePermissions;
 +        // CraftBukkit end

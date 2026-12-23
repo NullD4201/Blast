@@ -41,11 +41,31 @@
      }
  
      @Override
-@@ -122,7 +_,7 @@
+@@ -114,7 +_,13 @@
+         if (this.mob.distanceToSqr(this.player) < this.stopDistance * this.stopDistance) {
+             this.stopNavigation();
+         } else {
+-            this.navigateTowards(this.player);
++            // Blast start - methods of vanilla, which mods use
++            if (this.player instanceof Player human) {
++                this.navigateTowards(human);
++            } else {
++                this.navigateTowards(this.player);
++            }
++            // Blast end - methods of vanilla, which mods use
+         }
+     }
+ 
+@@ -122,7 +_,13 @@
          this.mob.getNavigation().stop();
      }
  
--    protected void navigateTowards(Player player) {
++    // Blast start - methods of vanilla, which mods use
+     protected void navigateTowards(Player player) {
++        this.navigateTowards((LivingEntity) player);
++    }
++    // Blast end - methods of vanilla, which mods use
++
 +    protected void navigateTowards(LivingEntity player) { // Paper
          this.mob.getNavigation().moveTo(player, this.speedModifier);
      }

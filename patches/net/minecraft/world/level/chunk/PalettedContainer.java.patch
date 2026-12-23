@@ -252,7 +252,7 @@
          this.acquire();
  
          try {
-@@ -164,24 +_,39 @@
+@@ -164,24 +_,45 @@
              newData.palette.read(buffer, this.strategy.globalMap());
              buffer.readFixedSizeLongArray(newData.storage.getRaw());
              this.data = newData;
@@ -289,8 +289,14 @@
          }
      }
  
-     @VisibleForTesting
--    public static <T> DataResult<PalettedContainer<T>> unpack(Strategy<T> strategy, PalettedContainerRO.PackedData<T> discData) {
+-    @VisibleForTesting
++    // Blast start - methods of vanilla, which mods use
+     public static <T> DataResult<PalettedContainer<T>> unpack(Strategy<T> strategy, PalettedContainerRO.PackedData<T> discData) {
++        return unpack(strategy, discData, null, null);
++    }
++    // Blast end - methods of vanilla, which mods use
++
++    @VisibleForTesting
 +    public static <T> DataResult<PalettedContainer<T>> unpack(final Strategy<T> strategy, final PalettedContainerRO.PackedData<T> discData, final T defaultValue, final T @Nullable [] presetValues) { // Paper - Anti-Xray
          List<T> paletteEntries = discData.paletteEntries();
          int entryCount = strategy.entryCount();
