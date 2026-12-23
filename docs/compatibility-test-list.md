@@ -2,7 +2,7 @@
 
 - 조사일: 2026-12-23
 - 조건: Minecraft 26.3, 플러그인은 Paper, 모드는 NeoForge 26.3.0.119
-- 상태: 파일 28개 내려받기와 서버 시작 시험 완료. 기본 기능과 봇 시험은 아직 진행하지 않았습니다.
+- 상태: 파일 37개 내려받기, 서버 시작 시험, 포털 모드의 이동 시험 완료. 그 밖의 기능과 봇 시험은 아직 진행하지 않았습니다.
 
 표의 26.3 지원 여부는 배포처의 표기와 변경 기록을 기준으로 합니다. 실제로 실행한 결과는 "서버 시작 시험 결과"에 있습니다. 크기의 1MB는 1,000,000바이트입니다.
 
@@ -50,6 +50,24 @@ ProtocolLib과 Citizens는 26.4.1까지 갱신된 개발 빌드입니다. 26.3�
 | Biomes O' Plenty | 26.3.0.0.21(베타) | 23.0MB | [Modrinth](https://modrinth.com/mod/biomes-o-plenty) | 병렬 월드 생성 |
 | └ TerraBlender | 26.3.0.0.9(베타) | 0.1MB | [Modrinth](https://modrinth.com/mod/terrablender) | 의존성 |
 | └ GlitchCore | 26.3.0.0.5(베타) | 0.1MB | [Modrinth](https://modrinth.com/mod/glitchcore) | 의존성 |
+
+## 포털 모드(의존성 포함 9개, 약 7MB)
+
+포털 지원을 실제 모드로 확인하기 위해 추가했습니다.
+
+| 모드 | 버전 | 크기 | 출처 | 시험하는 이유 |
+|---|---|---:|---|---|
+| NetherPortalFix | 26.3.0.1 | 0.2MB | [Modrinth](https://modrinth.com/mod/netherportalfix) | 돌아갈 네더 포털을 바꾸는 Mixin. Balm 필요 |
+| WorldPortal | 0.0.14 | 0.4MB | [Modrinth](https://modrinth.com/mod/worldportal) | 네더 포털을 다른 차원에 연결하는 Mixin |
+| Server-Sided Portals | 2.2.1 | 1.5MB | [Modrinth](https://modrinth.com/mod/server-sided-portals) | 다른 모드와 데이터 팩이 포털을 만드는 라이브러리 |
+| └ Cobweb | 2.2.0 | 0.5MB | [Modrinth](https://modrinth.com/mod/server-sided-portals) | 의존성 |
+| Colored Nether Portals | 1.1 | 0.1MB | [Modrinth](https://modrinth.com/mod/colored-nether-portals) | 새로 만든 포털에 색을 이어 주는 Mixin |
+| Wormhole | 1.1.18 | 0.9MB | [Modrinth](https://modrinth.com/mod/wormhole) | 자체 순간이동 |
+| └ supermartijn642's Core Lib | 1.1.29 | 0.6MB | [Modrinth](https://modrinth.com/mod/wormhole) | 의존성 |
+| └ supermartijn642's Config Lib | 1.1.8 | 0.2MB | [Modrinth](https://modrinth.com/mod/wormhole) | 의존성 |
+| Heaven Dimension | 1.3 | 2.1MB | [Modrinth](https://modrinth.com/mod/heaven-dimension-fabric) | 명령어로 이동하는 차원 |
+
+의존성의 출처는 해당 파일을 요구하는 모드의 페이지로 표시했습니다.
 
 ## 개발 PC에 있는 파일
 
@@ -104,10 +122,47 @@ Mixin 수는 설정 파일의 `mixins`와 `server` 항목을 센 것으로, 조�
 
 NeoForge 원본과 Blast의 클래스를 비교해 시험 대상 모드가 사용하는데 없는 멤버도 확인했습니다. 남은 것은 `Level` 생성자 하나입니다. Lithium과 Axiom에서는 Mixin 클래스에 형식상 들어 있는 호출이므로 실행되지 않습니다. GuideME에서는 안내서 장면을 만드는 `GuidebookLevel`이 사용하므로, 서버에서 이 클래스를 만들면 오류가 발생합니다. 서버를 시작하고 종료하는 동안에는 사용되지 않았습니다.
 
+### 포털 모드 시험
+
+모드를 하나씩 설치한 서버에서 봇과 돼지를 포털에 넣어, 이동한 차원과 도착 위치를 확인했습니다. 6개 모두 통과했고 서버 로그에 스레드 오류가 없습니다. 시험은 [`bench/compat`](../bench/compat)에 있습니다.
+
+| 모드 | 확인한 기능 |
+|---|---|
+| NetherPortalFix | 네더에서 돌아올 때 가까운 다른 포털이 아니라 처음 이용한 포털에 도착 |
+| WorldPortal | 데이터 팩으로 설정한 포털을 이용해 시험용 차원을 왕복(돼지, 플레이어) |
+| Server-Sided Portals | 데이터 팩의 태그로 설정한 포털을 이용해 시험용 차원을 왕복(돼지, 플레이어) |
+| Colored Nether Portals | 네더에 새로 생긴 포털이 이용한 포털의 색을 유지 |
+| Wormhole | 모드의 순간이동 기능으로 같은 차원의 먼 곳과 다른 차원에 도착(돼지) |
+| Heaven Dimension | 높이에 따라 천국 차원으로 이동하고, 떨어지면 오버월드로 복귀 |
+
+모든 구성에서 바닐라 네더 포털도 왕복했습니다. 바닐라 엔드 포털은 플레이어로 시험했으며, 블록을 추가하는 Wormhole 구성에는 시험용 봇이 접속할 수 없어 제외했습니다. 같은 이유로 Wormhole의 포털 블록에 직접 들어가는 동작은 확인하지 못했습니다.
+
+발견해 수정한 문제는 [포털 시험 결과](benchmarks/2026-12-23-stage5-portal.md)에 정리했습니다.
+
+### 누락된 메서드 보완
+
+NeoForge 원본과 Blast의 Minecraft 클래스를 [`MissingMembers.java`](../bench/compat/MissingMembers.java)로 비교해, 모드가 사용할 수 있는데 없거나 형식이 다른 메서드를 보완했습니다.
+
+| 문제 | 처리 |
+|---|---|
+| 모드가 원래 형태로 재정의한 메서드를 서버가 호출하지 않음 | 모드 클래스를 불러올 때 133개 메서드를 [자동으로 연결](mixin-compatibility-guide.md#모드가-재정의한-메서드의-자동-연결) |
+| 원래 형태의 메서드와 생성자가 없어 호출하면 오류가 발생함 | 원래 형태를 다시 추가 |
+| `Level`의 블록 스냅샷 필드가 region 데이터로 옮겨짐 | 모드가 필드에 접근하는 코드를 현재 region의 데이터로 연결 |
+
+순정 NeoForge로 컴파일한 시험 모드 [`bench/compat/mod`](../bench/compat/mod)로 17개 항목을 확인했습니다. 수정하기 전에는 처음 작성한 15개 중 10개가 실패했습니다.
+
+보완한 뒤 포털 모드 6개와 다른 모드 10개를 다시 시험했고, API 시험은 세 설정에서 127개씩 모두 통과했습니다. 봇 60명 게이트 시험에서는 접속 유실이 없었으며 평균 15.86 TPS를 기록했습니다.
+
+다음은 보완하지 않았습니다.
+
+- `MinecraftServer`, `ServerChunkCache`, `ChunkMap`, 암호화 처리기 등 서버 내부 객체의 생성자
+- `Level`의 8인자 생성자(서버에서 가짜 월드를 만드는 모드가 사용)
+- `Level.neighborUpdater`, `Level.blockEntityTickers`, `ChunkAccess.skyLightSources`, `StackedContents.amounts`, `BanListEntry.DATE_FORMAT` 필드
+
 ### 남은 제한
 
 - 리스폰할 때 같은 플레이어 엔티티를 계속 사용하므로 `PlayerEvent.Clone`이 발생하지 않습니다. 이 이벤트로 데이터를 옮기는 모드는 플레이어 시험에서 확인해야 합니다.
-- `Level`의 블록 스냅샷 필드는 region 데이터로 옮겨졌으므로, 이 필드를 직접 사용하는 모드는 동작하지 않습니다.
+- `Level`의 블록 스냅샷 필드에 리플렉션이나 Mixin으로 접근하는 코드는 연결되지 않습니다.
 - `ServerLevel.entityManager`는 조회와 추가만 지원합니다. 저장과 언로드는 청크 시스템이 담당합니다.
 - Curios와 Waystones의 Mixin에는 여러 region이 공유하는 정적 상태가 있고, AE2의 Mixin은 Blast에서 다르게 동작하는 `ChunkMap`을 수정합니다. 실제 영향은 기능 시험에서 확인해야 합니다.
 

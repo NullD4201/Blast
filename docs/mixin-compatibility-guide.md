@@ -197,6 +197,32 @@ rules:
 - `static` 변수나 컬렉션에 상태를 저장하는 삽입 메서드
 - Blast가 교체한 부분(청크 시스템, 틱 루프, 접속 처리)을 수정하는 Mixin
 
+### 인자가 달라진 메서드의 자동 조정
+
+Paper, Folia, Blast의 패치는 바닐라 메서드 373개의 인자를 바꿨습니다. 바닐라의 형태로 작성한 Mixin은 이런 메서드를 찾지 못해 서버 시작이 중단되거나, 실제 코드로 이어 주기만 하는 메서드에 적용됩니다. Blast는 Mixin을 적용하기 전에 다음 항목을 자동으로 맞춥니다.
+
+- 어노테이션의 `method`가 가리키는 메서드
+- `@Inject` 삽입 메서드의 인자 순서와 개수
+- `@Inject`, `@ModifyExpressionValue`, `@ModifyArg`의 삽입 지점이 되는 호출
+
+다음은 조정하지 않습니다.
+
+- `@WrapMethod`, 삽입 지점이나 대상 메서드가 여러 개인 삽입 메서드
+- `method`에 이름을 여러 개 지정한 Mixin(이미 여러 버전을 지원하는 것으로 판단)
+- 메서드의 이름이나 클래스가 바뀐 경우, 코드의 내용이 달라져 삽입 지점이 없는 경우
+
+대상 메서드 목록은 [`MovedMethods.java`](../bench/compat/MovedMethods.java)가 NeoForge와 Blast의 jar를 비교해 만듭니다. 바닐라 패치를 바꿔 메서드의 인자가 달라지면 다시 생성해야 합니다.
+
+### 모드가 재정의한 메서드의 자동 연결
+
+Mixin과 별개로, 모드의 클래스가 바닐라 클래스를 상속해 메서드를 재정의하는 경우도 처리합니다. 서버는 `addEffect`, `remove`, `knockback`, `setTarget`, `playerDestroy` 같은 메서드를 인자가 추가된 형태로 호출하므로, 처리하지 않으면 모드의 코드가 오류 없이 무시됩니다.
+
+- Blast는 모드 클래스를 불러올 때 추가된 형태도 재정의해 모드의 메서드로 연결합니다. 대상은 133개 메서드이며, 하위 클래스에도 적용됩니다.
+- 모드가 `super`를 호출하면 서버가 전달한 추가 인자(이벤트 원인 등)가 유지됩니다. `super`를 호출하지 않으면 바닐라 동작이 취소됩니다.
+- 모드 jar는 바꾸지 않으며, 규칙을 설정할 필요가 없습니다.
+
+Mixin이 바닐라 하위 클래스에 재정의 메서드를 새로 추가하는 경우는 연결하지 않습니다. `ChunkMap.anyPlayerCloseEnoughForSpawning`, `ServerGamePacketListenerImpl.markClientLoaded`, `LivingEntity.travelInFluid`는 서버가 호출하는 형태를 재정의할 수 없으므로 연결되지 않습니다.
+
 ### 상태 확인
 
 | 명령어 | 내용 |

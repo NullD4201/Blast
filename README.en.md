@@ -11,7 +11,7 @@ Minecraft 26.3 · NeoForge 26.3.0.119 · Java 25
 </div>
 
 > [!WARNING]
-> Blast is in early development. There is no release jar yet, and it has not been tested with real-world plugins and mods.
+> Blast is in early development. There is no release jar yet, and real-world plugins and mods have only been tested for server startup and a few features ([test list](docs/compatibility-test-list.md), Korean).
 > Do not use it on a production server.
 
 ## At a glance
