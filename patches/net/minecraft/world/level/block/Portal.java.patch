@@ -1,11 +1,15 @@
 --- a/net/minecraft/world/level/block/Portal.java
 +++ b/net/minecraft/world/level/block/Portal.java
-@@ -13,6 +_,10 @@
+@@ -13,6 +_,14 @@
  
      @Nullable TeleportTransition getPortalDestination(final ServerLevel currentLevel, final Entity entity, final BlockPos portalEntryPos);
  
 +    // Folia start - region threading
-+    public boolean portalAsync(ServerLevel sourceWorld, Entity portalTarget, BlockPos portalPos);
++    // Blast start - portals of mods do not know about regions
++    default boolean portalAsync(ServerLevel sourceWorld, Entity portalTarget, BlockPos portalPos) {
++        return portalTarget.modPortalLogicAsync(this, portalPos);
++    }
++    // Blast end - portals of mods do not know about regions
 +    // Folia end - region threading
 +
      default Portal.Transition getLocalTransition() {

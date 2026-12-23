@@ -2490,7 +2490,7 @@
      }
  
      public boolean isInvulnerable() {
-@@ -3135,23 +_,1333 @@
+@@ -3135,23 +_,1378 @@
      }
  
      public void restoreFrom(Entity oldEntity) {
@@ -3429,6 +3429,51 @@
 +
 +        return this.portalToAsync(portalPos, true, PortalType.NETHER, null); // Blast - portal events
 +    }
++
++    // Blast start - portals of mods do not know about regions
++    /**
++     * Uses a portal that only implements {@link Portal#getPortalDestination}. That method may read, load and change
++     * other worlds, so it runs in the compatibility gate even if its mod supports regions.
++     */
++    public final boolean modPortalLogicAsync(final Portal portal, final BlockPos portalPos) {
++        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot portal entity async");
++        if (this.waitingTeleport != null || !this.canPortalAsync(null, true)) {
++            return false; // another teleport comes first
++        }
++        final ServerLevel origin = (ServerLevel)this.level;
++        final blast.gate.GateOwner owner = blast.gate.GateOwners.of(portal.getClass());
++        TeleportTransition found = null;
++        blast.gate.CompatGate.enter(owner);
++        try {
++            // it may have been moved while this thread was waiting
++            if (this.canUseModPortal(origin, origin)) {
++                found = portal.getPortalDestination(origin, this, portalPos);
++            }
++        } finally {
++            blast.gate.CompatGate.exit();
++        }
++        if (found == null || !this.canUseModPortal(origin, found.newLevel()) || !this.callTravelEvents(found.newLevel()) || !this.canUseModPortal(origin, found.newLevel())) {
++            return false;
++        }
++        final TeleportTransition info = this.callPortalTeleportEvents(found);
++        if (info == null || !this.canUseModPortal(origin, info.newLevel())) {
++            return false;
++        }
++        final TeleportTransition.PostTeleportTransition arrived = info.postTeleportTransition();
++        return this.teleportAsync(
++            info, TELEPORT_FLAG_WITHOUT_EVENTS | TELEPORT_FLAG_LOAD_CHUNK | TELEPORT_FLAG_TELEPORT_PASSENGERS,
++            arrived == null ? null : entity -> blast.gate.CompatGate.run(owner, () -> arrived.onTransition(entity))
++        );
++    }
++
++    private boolean canUseModPortal(final ServerLevel origin, final ServerLevel destination) {
++        return this.level == origin && !this.isRemoved() && this.waitingTeleport == null
++            && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this)
++            && origin.isAllowedToEnterPortal(destination)
++            && (origin == destination || this.canTeleport(origin, destination))
++            && this.canPortalAsync(destination, true);
++    }
++    // Blast end - portals of mods do not know about regions
 +
 +    private static final java.util.concurrent.atomic.AtomicLong CREATE_PORTAL_DOUBLE_CHECK = new java.util.concurrent.atomic.AtomicLong();
 +    private static final java.util.concurrent.atomic.AtomicLong TELEPORT_HOLD_TICKET_GEN = new java.util.concurrent.atomic.AtomicLong();

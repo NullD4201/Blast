@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/entity/PortalProcessor.java
 +++ b/net/minecraft/world/entity/PortalProcessor.java
-@@ -24,13 +_,28 @@
+@@ -24,13 +_,33 @@
              return false;
          } else {
              this.insidePortalThisTick = false;
@@ -8,7 +8,7 @@
 +            return allowedToTeleport && lagCompensation(this.portalTime++, serverLevel) >= this.portal.getPortalTransitionTime(serverLevel, entity); // DivineMC - Lag compensation
          }
      }
- 
++
 +    // DivineMC start - Lag compensation
 +    private int lagCompensation(int original, ServerLevel world) {
 +        if (world.isClientSide()) return original;
@@ -17,13 +17,18 @@
 +        return portalTime;
 +    }
 +    // DivineMC end - Lag compensation
-+
+ 
      public @Nullable TeleportTransition getPortalDestination(ServerLevel serverLevel, Entity entity) {
          return this.portal.getPortalDestination(serverLevel, entity, this.entryPosition);
      }
 +
 +    // Folia start - region threading
 +    public boolean portalAsync(ServerLevel sourceWorld, Entity portalTarget) {
++        // Blast start - portals of mods do not know about regions
++        if (blast.compat.ModPortals.onlySupportsVanilla(this.portal.getClass())) {
++            return portalTarget.modPortalLogicAsync(this.portal, this.entryPosition);
++        }
++        // Blast end - portals of mods do not know about regions
 +        return this.portal.portalAsync(sourceWorld, portalTarget, this.entryPosition);
 +    }
 +    // Folia end - region threading
