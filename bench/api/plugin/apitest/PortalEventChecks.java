@@ -275,6 +275,155 @@ final class PortalEventChecks extends Checks {
         this.teleport(player, home);
         this.teleports(player, home, netherWorld);
         this.teleport(player, home);
+        this.modPortals(player, home, netherWorld);
+        this.teleport(player, home);
+    }
+
+    private interface Destination {
+        net.minecraft.world.level.portal.TeleportTransition find(net.minecraft.server.level.ServerLevel level, net.minecraft.world.entity.Entity entity);
+    }
+
+    /** 바닐라의 Portal 만 구현한 모드 포털 */
+    private record ModPortal(Destination destination) implements net.minecraft.world.level.block.Portal {
+        @Override
+        public net.minecraft.world.level.portal.TeleportTransition getPortalDestination(
+            final net.minecraft.server.level.ServerLevel level, final net.minecraft.world.entity.Entity entity, final net.minecraft.core.BlockPos pos
+        ) {
+            return this.destination.find(level, entity);
+        }
+    }
+
+    /** 네더 포털을 상속해 목적지만 바꾼 모드 포털 */
+    private static final class ModNetherPortal extends net.minecraft.world.level.block.NetherPortalBlock {
+        static volatile Destination destination;
+
+        private ModNetherPortal() {
+            super(null);
+        }
+
+        @Override
+        public net.minecraft.world.level.portal.TeleportTransition getPortalDestination(
+            final net.minecraft.server.level.ServerLevel level, final net.minecraft.world.entity.Entity entity, final net.minecraft.core.BlockPos pos
+        ) {
+            return destination.find(level, entity);
+        }
+
+        @Override
+        public int getPortalTransitionTime(final net.minecraft.server.level.ServerLevel level, final net.minecraft.world.entity.Entity entity) {
+            return 0;
+        }
+    }
+
+    /** 다음 틱에 포털을 이용한다. */
+    private void enter(final Entity entity, final net.minecraft.world.level.block.Portal portal) throws Exception {
+        this.on(entity, () -> {
+            final net.minecraft.world.entity.Entity handle = ((CraftEntity) entity).getHandle();
+            handle.setPortalCooldown(0);
+            handle.portalProcess = null;
+            handle.setAsInsidePortal(portal, handle.blockPosition());
+            return null;
+        });
+    }
+
+    private static net.minecraft.world.level.portal.TeleportTransition transition(final Location to, final Consumer<net.minecraft.world.entity.Entity> arrived) {
+        return new net.minecraft.world.level.portal.TeleportTransition(
+            ((org.bukkit.craftbukkit.CraftWorld) to.getWorld()).getHandle(), new net.minecraft.world.phys.Vec3(to.getX(), to.getY(), to.getZ()),
+            net.minecraft.world.phys.Vec3.ZERO, 30.0F, 10.0F, arrived::accept
+        );
+    }
+
+    private void modPortals(final Player player, final Location home, final World netherWorld) throws Exception {
+        final List<String> arrivals = Collections.synchronizedList(new ArrayList<>());
+        final Consumer<net.minecraft.world.entity.Entity> arrived = entity ->
+            arrivals.add(entity.level().dimension().identifier().getPath() + " " + ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(entity));
+        final List<String> toNether = List.of("travel", "PlayerTeleportEvent", "PlayerChangedWorldEvent", "changed overworld the_nether");
+
+        this.test("mod portals: another world", () -> {
+            final Location to = new Location(netherWorld, 300.5, 100, 60_000.5);
+            this.during(NOTHING, event -> { }, () -> {
+                this.enter(player, new ModPortal((level, entity) -> {
+                    // 많은 모드가 반대편을 찾으면서 포털이나 바닥을 만든다
+                    final net.minecraft.server.level.ServerLevel other = ((org.bukkit.craftbukkit.CraftWorld) netherWorld).getHandle();
+                    for (final net.minecraft.core.BlockPos pos : net.minecraft.core.BlockPos.betweenClosed(298, 99, 59_998, 302, 102, 60_002)) {
+                        other.setBlockAndUpdate(pos, (pos.getY() == 99 ? net.minecraft.world.level.block.Blocks.OBSIDIAN : net.minecraft.world.level.block.Blocks.AIR).defaultBlockState());
+                    }
+                    return transition(to, arrived);
+                }));
+                this.inWorld(player, World.Environment.NETHER);
+                Thread.sleep(500);
+            });
+            same(toNether, this.seen);
+            same(List.of("the_nether true"), arrivals);
+            check(this.on(player, () -> player.getLocation().distance(to)) < 1.0, "not at the target");
+            same(Material.OBSIDIAN, this.at(to, () -> to.clone().add(0, -1, 0).getBlock().getType()));
+        });
+        this.teleport(player, home);
+
+        this.test("mod portals: a subclass of a vanilla portal", () -> {
+            arrivals.clear();
+            final Location to = this.next(home);
+            ModNetherPortal.destination = (level, entity) -> transition(to, arrived);
+            final java.lang.reflect.Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+            field.setAccessible(true);
+            // 블록은 서버가 시작한 뒤에 만들 수 없다
+            final ModNetherPortal portal = (ModNetherPortal) ((sun.misc.Unsafe) field.get(null)).allocateInstance(ModNetherPortal.class);
+            this.during(NOTHING, event -> { }, () -> {
+                this.enter(player, portal);
+                this.untilTrue(() -> !this.seen.isEmpty() && !arrivals.isEmpty());
+            });
+            same(List.of("travel", "PlayerTeleportEvent"), this.seen);
+            same(List.of("overworld true"), arrivals);
+            check(this.on(player, () -> player.getWorld() == home.getWorld() && player.getLocation().distance(to) < 5.0), "not at the target");
+        });
+        this.teleport(player, home);
+
+        this.test("mod portals: near", () -> {
+            arrivals.clear();
+            final Location to = home.clone().add(4, 0, 0);
+            this.enter(player, new ModPortal((level, entity) -> transition(to, arrived)));
+            this.untilTrue(() -> !arrivals.isEmpty());
+            check(this.on(player, () -> player.getLocation().distance(to)) < 1.0, "not at the target");
+            this.teleport(player, home);
+        });
+
+        this.test("mod portals: no destination and cancelled", () -> {
+            arrivals.clear();
+            final java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+            this.during(NOTHING, event -> { }, () -> {
+                this.enter(player, new ModPortal((level, entity) -> {
+                    asked.incrementAndGet();
+                    return null;
+                }));
+                this.untilTrue(() -> asked.get() > 0);
+                Thread.sleep(300);
+            });
+            same(List.of(), this.seen);
+            same(1, asked.get());
+            final ModPortal portal = new ModPortal((level, entity) -> transition(new Location(netherWorld, 300, 100, 70_000), arrived));
+            this.during(on(PlayerTeleportEvent.class, event -> event.setCancelled(true)), event -> { }, () -> {
+                this.enter(player, portal);
+                this.untilTrue(() -> this.seen.contains("PlayerTeleportEvent"));
+            });
+            this.during(NOTHING, event -> event.setCanceled(true), () -> {
+                this.enter(player, portal);
+                this.untilTrue(() -> this.seen.contains("travel"));
+                Thread.sleep(1000);
+            });
+            same(List.of("travel"), this.seen);
+            same(List.of(), arrivals);
+            check(this.on(player, () -> player.getWorld() == home.getWorld() && player.getLocation().distance(home) < 2.0), "the player has left");
+        });
+
+        this.test("mod portals: other entities", () -> {
+            arrivals.clear();
+            final Pig pig = this.at(home, () -> home.getWorld().spawn(home, Pig.class, mob -> mob.setGravity(false)));
+            this.during(NOTHING, event -> { }, () -> {
+                this.enter(pig, new ModPortal((level, entity) -> transition(new Location(netherWorld, 300, 100, 60_000), arrived)));
+                this.untilTrue(() -> !arrivals.isEmpty());
+            });
+            same(List.of("travel", "EntityTeleportEvent", "EntityPortalExitEvent"), this.seen);
+            same(List.of("the_nether true"), arrivals);
+        });
     }
 
     /** 포털이 아닌 비동기 순간이동 */
