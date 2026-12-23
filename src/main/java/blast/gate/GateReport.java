@@ -39,6 +39,10 @@ public final class GateReport {
     public static void mixins(final CommandSender sender, final String[] args) {
         final Collection<MixinControl.Applied> applied = MixinControl.applied();
         final String mod = args.length > 1 ? args[1] : null;
+        if ("check".equals(mod)) {
+            check(sender);
+            return;
+        }
         if (mod == null) {
             final Map<String, int[]> counts = new TreeMap<>();
             for (final MixinControl.Applied mixin : applied) {
@@ -67,6 +71,12 @@ public final class GateReport {
                     rule.action().name().toLowerCase(Locale.ROOT), rule.found() ? "" : " (해당하는 Mixin 이 없거나 아직 로드되지 않음)"));
             }
         }
+    }
+
+    /** Loads all classes that Mixins change. Otherwise a Mixin that does not fit fails when its class is first used. */
+    private static void check(final CommandSender sender) {
+        org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().audit();
+        sender.sendMessage("Blast: 모든 Mixin 의 대상 클래스를 불러왔습니다. 적용하지 못한 Mixin 은 서버 로그에 표시됩니다.");
     }
 
     private static String describe(final String mod, final MixinControl.Handler handler) {
