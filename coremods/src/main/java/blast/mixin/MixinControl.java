@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -53,7 +54,7 @@ public final class MixinControl implements ClassProcessor {
     public enum Action { AUTO, SERIALIZE, PARALLEL, DISABLE }
 
     /** A method that a Mixin adds to Minecraft. */
-    public record Handler(String name, String kind, Action action, String source) {}
+    public record Handler(String name, String kind, Action action, String source, Set<String> methods) {}
 
     /** What to do with a method, and which rule or annotation says so. */
     private record Decision(Action action, String source) {}
@@ -87,10 +88,25 @@ public final class MixinControl implements ClassProcessor {
         "net.minecraft.world.level.Level", Set.of("tickBlockEntities", "guardEntityTick")
     );
 
+    private final MovedMethods movedMethods = new MovedMethods();
     private Map<String, Mod> packages;
 
     public static Collection<Applied> applied() {
         return APPLIED.values();
+    }
+
+    /** @return whether an active Mixin of a mod changes one of the methods, or any method if none is given */
+    public static boolean isChanged(final String target, final Set<String> methods) {
+        for (final Applied mixin : APPLIED.values()) {
+            if (mixin.targets.contains(target)) {
+                for (final Handler handler : mixin.handlers) {
+                    if (handler.action != Action.DISABLE && (methods.isEmpty() || !Collections.disjoint(methods, handler.methods))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     public static List<MixinRule> rules() {
@@ -117,6 +133,11 @@ public final class MixinControl implements ClassProcessor {
     @Override
     public OrderingHint orderingHint() {
         return OrderingHint.EARLY;
+    }
+
+    @Override
+    public void link(final LinkContext context) {
+        this.movedMethods.link(context.bytecodeProvider());
     }
 
     @Override
@@ -214,9 +235,14 @@ public final class MixinControl implements ClassProcessor {
             final Decision decision = decide(mod, name, node, method);
             final Action action = decision.action;
             final String kind = overwrite ? "Overwrite" : simpleName(injectors.getFirst().desc);
-            handlers.add(new Handler(method.name, kind, action, decision.source));
+            handlers.add(new Handler(method.name, kind, action, decision.source, overwrite ? Set.of(method.name) : selectedMethods(injectors)));
             if (action != Action.DISABLE) {
                 this.inspect(node, method, targets, injectors, overwrite, warnings);
+                final Set<String> moved = this.movedMethods.adapt(node, method, targets, injectors);
+                if (!moved.isEmpty()) {
+                    LOGGER.debug("Adapted {}#{} of {} to the changed parameters of {}", name, method.name, mod.id, moved);
+                    changed = true;
+                }
             }
             switch (action) {
                 case DISABLE -> {
@@ -349,16 +375,24 @@ public final class MixinControl implements ClassProcessor {
             }
             final Set<String> methods = REPLACED_METHODS.getOrDefault(target, Set.of());
             for (final AnnotationNode injector : injectors) {
-                if (value(injector, "method") instanceof List<?> names) {
-                    for (final Object selector : names) {
-                        final String called = selector.toString().replaceFirst("\\(.*", "").replaceFirst("^L[^;]*;", "");
-                        if (methods.contains(called)) {
-                            warnings.add("changes " + target + "#" + called + ", which works differently in Blast");
-                        }
+                for (final String called : selectedMethods(List.of(injector))) {
+                    if (methods.contains(called)) {
+                        warnings.add("changes " + target + "#" + called + ", which works differently in Blast");
                     }
                 }
             }
         }
+    }
+
+    /** @return the names of the methods of Minecraft that the injectors change */
+    private static Set<String> selectedMethods(final List<AnnotationNode> injectors) {
+        final Set<String> ret = new LinkedHashSet<>();
+        for (final AnnotationNode injector : injectors) {
+            if (value(injector, "method") instanceof List<?> names) {
+                names.forEach(selector -> ret.add(selector.toString().replaceFirst("\\(.*", "").replaceFirst("^L[^;]*;", "")));
+            }
+        }
+        return ret;
     }
 
     private static boolean isShared(final ClassNode node, final String name) {
