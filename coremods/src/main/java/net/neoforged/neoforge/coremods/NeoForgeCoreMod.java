@@ -26,5 +26,6 @@ public class NeoForgeCoreMod implements ClassProcessorProvider {
 
         collector.add(new MethodRedirector());
         collector.add(new blast.mixin.MixinControl()); // Blast - compatibility gate
+        collector.add(new blast.compat.VanillaBridges()); // Blast - methods of vanilla for mods
     }
 }

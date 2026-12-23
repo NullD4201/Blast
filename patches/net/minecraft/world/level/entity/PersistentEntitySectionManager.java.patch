@@ -19,10 +19,36 @@
  import org.slf4j.Logger;
  
  public class PersistentEntitySectionManager<T extends EntityAccess> implements AutoCloseable {
-@@ -52,6 +_,16 @@
+@@ -37,12 +_,13 @@
+     private final EntityLookup<T> visibleEntityStorage;
+     private final EntitySectionStorage<T> sectionStorage;
+     private final LevelEntityGetter<T> entityGetter;
+-    private final Long2ObjectMap<Visibility> chunkVisibility = new Long2ObjectOpenHashMap<>();
++    private final Long2ObjectMap<Visibility> chunkVisibility; // Blast - see LevelEntityManager
+     private final Long2ObjectMap<PersistentEntitySectionManager.ChunkLoadStatus> chunkLoadStatuses = new Long2ObjectOpenHashMap<>();
+     private final LongSet chunksToUnload = new LongOpenHashSet();
+     private final Queue<ChunkEntities<T>> loadingInbox = Queues.newConcurrentLinkedQueue();
+ 
+     public PersistentEntitySectionManager(Class<T> entityClass, LevelCallback<T> callbacks, EntityPersistentStorage<T> permanentStorage) {
++        this.chunkVisibility = new Long2ObjectOpenHashMap<>(); // Blast - see LevelEntityManager
+         this.visibleEntityStorage = new EntityLookup<>();
+         this.sectionStorage = new EntitySectionStorage<>(entityClass, this.chunkVisibility);
+         this.chunkVisibility.defaultReturnValue(Visibility.HIDDEN);
+@@ -52,6 +_,27 @@
          this.entityGetter = new LevelEntityGetterAdapter<>(this.visibleEntityStorage, this.sectionStorage);
      }
  
++    // Blast start - see LevelEntityManager
++    protected PersistentEntitySectionManager(final EntityLookup<T> visibleEntities, final Long2ObjectMap<Visibility> chunkVisibility) {
++        this.chunkVisibility = chunkVisibility;
++        this.visibleEntityStorage = visibleEntities;
++        this.sectionStorage = null;
++        this.callbacks = null;
++        this.permanentStorage = null;
++        this.entityGetter = null;
++    }
++    // Blast end - see LevelEntityManager
++
 +    // CraftBukkit start - add method to get all entities in chunk
 +    public List<Entity> getEntities(ChunkPos chunkCoordIntPair) {
 +        return sectionStorage.getExistingSectionsInChunk(chunkCoordIntPair.pack()).flatMap(EntitySection::getEntities).map(entity -> (Entity) entity).collect(Collectors.toList());

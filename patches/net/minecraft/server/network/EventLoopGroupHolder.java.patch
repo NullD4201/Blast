@@ -1,6 +1,6 @@
 --- a/net/minecraft/server/network/EventLoopGroupHolder.java
 +++ b/net/minecraft/server/network/EventLoopGroupHolder.java
-@@ -48,19 +_,40 @@
+@@ -48,12 +_,23 @@
              return LocalIoHandler.newFactory();
          }
      };
@@ -20,28 +20,24 @@
  
 +    @Deprecated @io.papermc.paper.annotation.DoNotUse // Paper - use variant with address param
      public static EventLoopGroupHolder remote(boolean allowNativeTransport) {
-+        // Paper start - Unix domain socket support
-+        return remote(null, allowNativeTransport);
-+    }
-+    public static EventLoopGroupHolder remote(final java.net.@Nullable SocketAddress address, final boolean allowNativeTransport) {
-+        // Paper end - Unix domain socket support
++        // Blast start - keep the code of vanilla here, mods change it
          if (allowNativeTransport) {
              if (KQueue.isAvailable()) {
                  return KQUEUE;
-             }
+@@ -66,6 +_,13 @@
  
-             if (Epoll.isAvailable()) {
--                return EPOLL;
-+                // Paper start - Unix domain socket support
-+                if (address instanceof io.netty.channel.unix.DomainSocketAddress) {
-+                    return EPOLL_UNIX_DOMAIN;
-+                } else {
-+                    return EPOLL;
-+                }
-+                // Paper end - Unix domain socket support
-             }
-         }
+         return NIO;
+     }
++    // Paper start - Unix domain socket support
++    public static EventLoopGroupHolder remote(final java.net.@Nullable SocketAddress address, final boolean allowNativeTransport) {
++        final EventLoopGroupHolder holder = remote(allowNativeTransport);
++        return holder == EPOLL && address instanceof io.netty.channel.unix.DomainSocketAddress ? EPOLL_UNIX_DOMAIN : holder;
++        // Blast end - keep the code of vanilla here, mods change it
++    }
++    // Paper end - Unix domain socket support
  
+     public static EventLoopGroupHolder local() {
+         return LOCAL;
 @@ -78,13 +_,30 @@
      }
  

@@ -106,8 +106,16 @@
                      level.playSound(null, pos, SoundEvents.BOTTLE_EMPTY, SoundSource.BLOCKS, 1.0F, 1.0F);
                      level.gameEvent(null, GameEvent.FLUID_PLACE, pos);
                  }
-@@ -118,14 +_,14 @@
-         Items.DYED_SHULKER_BOX.forEach(dyedShulkerBox -> WATER.put(dyedShulkerBox, CauldronInteractions::shulkerBoxInteraction));
+@@ -113,19 +_,19 @@
+                 return InteractionResult.TRY_WITH_EMPTY_HAND;
+             }
+         });
+-        WATER.put(ItemTags.CAULDRON_CAN_REMOVE_DYE, CauldronInteractions::dyedItemIteration);
+-        Items.BANNER.forEach(banner -> WATER.put(banner, CauldronInteractions::bannerInteraction));
+-        Items.DYED_SHULKER_BOX.forEach(dyedShulkerBox -> WATER.put(dyedShulkerBox, CauldronInteractions::shulkerBoxInteraction));
++        WATER.put(ItemTags.CAULDRON_CAN_REMOVE_DYE, (CauldronInteraction.Directed) CauldronInteractions::dyedItemIteration);
++        Items.BANNER.forEach(banner -> WATER.put(banner, (CauldronInteraction.Directed) CauldronInteractions::bannerInteraction));
++        Items.DYED_SHULKER_BOX.forEach(dyedShulkerBox -> WATER.put(dyedShulkerBox, (CauldronInteraction.Directed) CauldronInteractions::shulkerBoxInteraction));
          LAVA.put(
              Items.BUCKET,
 -            (state, level, pos, player, hand, itemInHand) -> fillBucket(
@@ -124,7 +132,7 @@
                  state,
                  level,
                  pos,
-@@ -134,7 +_,7 @@
+@@ -134,16 +_,16 @@
                  itemInHand,
                  new ItemStack(Items.POWDER_SNOW_BUCKET),
                  s -> s.getValue(LayeredCauldronBlock.LEVEL) == 3,
@@ -133,6 +141,18 @@
              )
          );
          addDefaultInteractions(POWDER_SNOW);
+     }
+ 
+     public static void addDefaultInteractions(CauldronInteraction.Dispatcher interactionMap) {
+-        interactionMap.put(Items.LAVA_BUCKET, CauldronInteractions::fillLavaInteraction);
+-        interactionMap.put(Items.WATER_BUCKET, CauldronInteractions::fillWaterInteraction);
+-        interactionMap.put(Items.POWDER_SNOW_BUCKET, CauldronInteractions::fillPowderSnowInteraction);
++        interactionMap.put(Items.LAVA_BUCKET, (CauldronInteraction.Directed) CauldronInteractions::fillLavaInteraction);
++        interactionMap.put(Items.WATER_BUCKET, (CauldronInteraction.Directed) CauldronInteractions::fillWaterInteraction);
++        interactionMap.put(Items.POWDER_SNOW_BUCKET, (CauldronInteraction.Directed) CauldronInteractions::fillPowderSnowInteraction);
+     }
+ 
+     public static InteractionResult fillBucket(
 @@ -156,17 +_,48 @@
          ItemStack newItem,
          Predicate<BlockState> canFill,
@@ -264,7 +284,7 @@
      ) {
          Block block = Block.byItem(itemInHand.getItem());
          if (!(block instanceof ShulkerBoxBlock)) {
-@@ -229,41 +_,59 @@
+@@ -229,45 +_,89 @@
          }
  
          if (!level.isClientSide()) {
@@ -329,3 +349,33 @@
          }
  
          return InteractionResult.SUCCESS;
+     }
++
++    // Blast start - methods of vanilla, which mods use
++    public static InteractionResult fillWaterInteraction(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, ItemStack itemInHand) {
++        return fillWaterInteraction(state, level, pos, player, hand, itemInHand, null);
++    }
++
++    public static InteractionResult fillLavaInteraction(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, ItemStack itemInHand) {
++        return fillLavaInteraction(state, level, pos, player, hand, itemInHand, null);
++    }
++
++    public static InteractionResult fillPowderSnowInteraction(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, ItemStack itemInHand) {
++        return fillPowderSnowInteraction(state, level, pos, player, hand, itemInHand, null);
++    }
++
++    public static InteractionResult shulkerBoxInteraction(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, ItemStack itemInHand) {
++        return shulkerBoxInteraction(state, level, pos, player, hand, itemInHand, null);
++    }
++
++    public static InteractionResult bannerInteraction(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, ItemStack itemInHand) {
++        return bannerInteraction(state, level, pos, player, hand, itemInHand, null);
++    }
++
++    public static InteractionResult dyedItemIteration(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, ItemStack itemInHand) {
++        return dyedItemIteration(state, level, pos, player, hand, itemInHand, null);
++    }
++    // Blast end - methods of vanilla, which mods use
+ 
+     private static boolean isUnderWater(Level level, BlockPos pos) {
+         FluidState fluidState = level.getFluidState(pos.above());

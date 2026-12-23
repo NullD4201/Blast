@@ -22,14 +22,12 @@ import com.mohistmc.youer.eventhandler.dispatcher.BlockEventDispatcher;
 import com.mohistmc.youer.eventhandler.dispatcher.EntityEventDispatcher;
 import com.mohistmc.youer.eventhandler.dispatcher.ItemEventDispatcher;
 import com.mohistmc.youer.eventhandler.dispatcher.PlayerEventDispatcher;
-import com.mohistmc.youer.eventhandler.dispatcher.WorldEventDispatcher;
 import net.neoforged.neoforge.common.NeoForge;
 
 public class EventDispatcherRegistry {
 
     public static void init() {
         NeoForge.EVENT_BUS.register(new PlayerEventDispatcher());
-        NeoForge.EVENT_BUS.register(new WorldEventDispatcher());
         NeoForge.EVENT_BUS.register(new ItemEventDispatcher());
         NeoForge.EVENT_BUS.register(new EntityEventDispatcher());
         NeoForge.EVENT_BUS.register(new BlockEventDispatcher());

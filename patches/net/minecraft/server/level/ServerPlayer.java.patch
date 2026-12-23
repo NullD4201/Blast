@@ -1292,7 +1292,7 @@
          }
      }
  
-@@ -1136,7 +_,325 @@
+@@ -1136,7 +_,366 @@
          }
      }
  
@@ -1356,9 +1356,14 @@
 +        ca.spottedleaf.concurrentutil.completable.CallbackCompletable<org.bukkit.Location> spawnPosComplete =
 +            new ca.spottedleaf.concurrentutil.completable.CallbackCompletable<>();
 +        boolean[] usedRespawnAnchor = new boolean[1];
++        // Blast start - respawn events
++        final ServerPlayer.RespawnPosAngle[] respawnBlock = new ServerPlayer.RespawnPosAngle[1];
++        final boolean[] missingRespawnBlock = new boolean[1];
++        // Blast end - respawn events
 +
 +        // set up post spawn location logic
-+        spawnPosComplete.addWaiter((spawnLoc, throwable) -> {
++        spawnPosComplete.addWaiter((foundLoc, throwable) -> {
++            final org.bukkit.Location spawnLoc = this.callRespawnEvents(foundLoc, respawnBlock[0], missingRespawnBlock[0], usedRespawnAnchor, reason, alive); // Blast - respawn events
 +            // update pos and velocity
 +            ServerPlayer.this.setPosRaw(spawnLoc.getX(), spawnLoc.getY(), spawnLoc.getZ());
 +            ServerPlayer.this.setYRot(spawnLoc.getYaw());
@@ -1387,6 +1392,13 @@
 +                    }
 +                    ServerPlayer.this.connection.restartClientLoadTimerAfterRespawn();
 +                    // now the respawn logic is complete
++                    // Blast start - respawn events
++                    net.neoforged.neoforge.event.EventHooks.firePlayerRespawnEvent(ServerPlayer.this, alive);
++                    new com.destroystokyo.paper.event.player.PlayerPostRespawnEvent(
++                        ServerPlayer.this.getBukkitEntity(), spawnLoc,
++                        respawnBlock[0] != null && respawnBlock[0].isBedSpawn(), respawnBlock[0] != null && respawnBlock[0].isAnchorSpawn(), missingRespawnBlock[0], reason
++                    ).callEvent();
++                    // Blast end - respawn events
 +
 +                    // last, call the function callback
 +                    if (respawnComplete != null) {
@@ -1419,6 +1431,7 @@
 +                            null, false, com.destroystokyo.paper.event.player.PlayerSetSpawnEvent.Cause.PLAYER_RESPAWN
 +                        );
 +                        // default to regular spawn
++                        missingRespawnBlock[0] = true; // Blast - respawn events
 +                        fudgeSpawnLocation(this.server.getLevel(Level.OVERWORLD), spawnPosComplete);
 +                        return;
 +                    }
@@ -1426,6 +1439,7 @@
 +                    boolean isRespawnAnchor = respawnWorld.getBlockState(respawnConfig.respawnData.pos()).is(net.minecraft.world.level.block.Blocks.RESPAWN_ANCHOR);
 +                    boolean isBed = respawnWorld.getBlockState(respawnConfig.respawnData.pos()).is(net.minecraft.tags.BlockTags.BEDS);
 +                    usedRespawnAnchor[0] = !alive && isRespawnAnchor;
++                    respawnBlock[0] = spawnPos; // Blast - respawn events
 +
 +                    // finished now, pass the location on
 +                    spawnPosComplete.complete(
@@ -1436,6 +1450,33 @@
 +            );
 +        }
 +    }
++
++    // Blast start - respawn events
++    /** Lets plugins and mods change where the player respawns. */
++    private org.bukkit.Location callRespawnEvents(
++        final org.bukkit.Location found, final ServerPlayer.@Nullable RespawnPosAngle block, final boolean missingBlock, final boolean[] usedAnchor,
++        final org.bukkit.event.player.PlayerRespawnEvent.RespawnReason reason, final boolean alive
++    ) {
++        final org.bukkit.event.player.PlayerRespawnEvent event = new org.bukkit.event.player.PlayerRespawnEvent(
++            this.getBukkitEntity(), found.clone(), block != null && block.isBedSpawn(), block != null && block.isAnchorSpawn(), missingBlock, reason
++        );
++        event.callEvent();
++        final org.bukkit.Location location = event.getRespawnLocation();
++        if (block != null && block.consumeAnchorCharge() != null) {
++            if (location.equals(found)) {
++                block.consumeAnchorCharge().run();
++            } else {
++                usedAnchor[0] = false;
++            }
++        }
++        final var positionEvent = net.neoforged.neoforge.event.EventHooks.firePlayerRespawnPositionEvent(this, new TeleportTransition(
++            ((org.bukkit.craftbukkit.CraftWorld)location.getWorld()).getHandle(), org.bukkit.craftbukkit.util.CraftLocation.toVec3(location), Vec3.ZERO,
++            location.getYaw(), location.getPitch(), TeleportTransition.DO_NOTHING
++        ), alive);
++        final TeleportTransition target = positionEvent.getTeleportTransition();
++        return org.bukkit.craftbukkit.util.CraftLocation.toBukkit(target.position(), target.newLevel(), target.yRot(), target.xRot());
++    }
++    // Blast end - respawn events
 +
 +    @Override
 +    protected void teleportSyncSameRegion(Vec3 pos, Float yaw, Float pitch, Vec3 velocity) {

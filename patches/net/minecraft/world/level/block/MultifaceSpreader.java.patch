@@ -1,6 +1,6 @@
 --- a/net/minecraft/world/level/block/MultifaceSpreader.java
 +++ b/net/minecraft/world/level/block/MultifaceSpreader.java
-@@ -159,14 +_,14 @@
+@@ -159,14 +_,18 @@
                      level.getChunk(spreadPos.pos()).markPosForPostProcessing(spreadPos.pos());
                  }
  
@@ -14,6 +14,10 @@
  
 -    public record SpreadPos(BlockPos pos, Direction face) {
 +    public record SpreadPos(BlockPos pos, Direction face, BlockPos source) { // CraftBukkit
++        public SpreadPos(BlockPos pos, Direction face) { // Blast - method of vanilla, which mods use
++            this(pos, face, pos);
++        }
++
      }
  
      @FunctionalInterface

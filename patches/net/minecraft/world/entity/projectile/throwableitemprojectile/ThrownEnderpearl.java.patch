@@ -18,12 +18,12 @@
      }
  
      @Override
-@@ -81,6 +_,81 @@
+@@ -81,6 +_,96 @@
          hitResult.getEntity().hurt(this.damageSources().thrown(this, this.getOwner()), 0.0F);
      }
  
 +    // Folia start - region threading
-+    private static void attemptTeleport(Entity source, Entity enderPearl, ServerLevel checkWorld, net.minecraft.world.phys.Vec3 to) {
++    private static void attemptTeleport(Entity source, ThrownEnderpearl enderPearl, ServerLevel checkWorld, net.minecraft.world.phys.Vec3 landed, HitResult hitResult) { // Blast - event of NeoForge
 +        final boolean onPortalCooldown = source.isOnPortalCooldown();
 +        // ignore retired callback, in those cases we do not want to teleport
 +        source.getBukkitEntity().taskScheduler.schedule(
@@ -32,6 +32,21 @@
 +                    return;
 +                }
 +                // source is now an invalid reference, do not use it, use the entity parameter
++                // Blast start - event of NeoForge
++                final net.minecraft.world.phys.Vec3 to;
++                final float attackDamage;
++                if (entity instanceof ServerPlayer owner) {
++                    final var event = net.neoforged.neoforge.event.EventHooks.onEnderPearlLand(owner, landed.x, landed.y, landed.z, enderPearl, 5.0F, hitResult);
++                    if (event.isCanceled()) {
++                        return;
++                    }
++                    to = event.getTarget();
++                    attackDamage = event.getAttackDamage();
++                } else {
++                    to = landed;
++                    attackDamage = 5.0F;
++                }
++                // Blast end - event of NeoForge
 +                net.minecraft.world.phys.Vec3 endermitePos = entity.position();
 +
 +                // dismount from any vehicles, so we can teleport and to prevent desync
@@ -82,7 +97,7 @@
 +                            // damage player
 +                            teleported.resetFallDistance();
 +                            player.resetCurrentImpulseContext();
-+                            player.hurtServer(player.level(), player.damageSources().enderPearl().eventEntityDamager(enderPearl), 5.0F); // CraftBukkit // Paper - fix DamageSource API
++                            player.hurtServer(player.level(), player.damageSources().enderPearl().eventEntityDamager(enderPearl), attackDamage); // CraftBukkit // Paper - fix DamageSource API
 +                            playSound(teleported.level(), to);
 +                        } else {
 +                            // reset fall damage so that if the entity was falling they do not instantly die
@@ -112,7 +127,7 @@
 +                }
 +                Entity entity = this.owner != null ? findOwnerIncludingDeadPlayer(level, this.owner.getUUID()) : null; // the owner may be removed from the world while teleporting
 +                if (entity != null) {
-+                    attemptTeleport(entity, this, (ServerLevel)this.level(), this.oldPosition());
++                    attemptTeleport(entity, this, (ServerLevel)this.level(), this.oldPosition(), hitResult); // Blast - event of NeoForge
 +                }
 +                this.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.HIT);
 +                return;

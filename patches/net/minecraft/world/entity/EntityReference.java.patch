@@ -65,6 +65,24 @@
                  return resolved;
              }
          }
+@@ -85,6 +_,17 @@
+         return entity != null && clazz.isAssignableFrom(entity.getClass()) ? clazz.cast(entity) : null;
+     }
+ 
++    // Blast start - methods of vanilla, which mods use
++    public boolean matches(UniquelyIdentifyable entity) {
++        return this.getUUID().equals(entity.getUUID());
++    }
++
++    @SuppressWarnings({"rawtypes", "unchecked"})
++    public static @Nullable EntityReference of(final @Nullable UniquelyIdentifyable entity) {
++        return entity == null ? null : entity instanceof Entity real ? new EntityReference(real) : new EntityReference(entity.getUUID());
++    }
++    // Blast end - methods of vanilla, which mods use
++
+     public boolean matches(StoredEntityType entity) {
+         return this.getUUID().equals(entity.getUUID());
+     }
 @@ -99,7 +_,7 @@
          }
      }

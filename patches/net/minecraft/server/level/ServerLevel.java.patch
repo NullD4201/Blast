@@ -75,7 +75,7 @@
      public static final BlockPos END_SPAWN_POINT = new BlockPos(100, 50, 0);
      public static final IntProvider RAIN_DELAY = UniformInt.of(12000, 180000);
      public static final IntProvider RAIN_DURATION = UniformInt.of(12000, 24000);
-@@ -193,69 +_,481 @@
+@@ -193,69 +_,507 @@
      private static final int EMPTY_TIME_NO_TICK = 300;
      private static final int MAX_SCHEDULED_TICKS_PER_TICK = 65536;
      private static final AtomicInteger ENTITY_COUNTER = new AtomicInteger();
@@ -122,6 +122,20 @@
 -    private final boolean tickTime;
 +    public final boolean tickTime; // Folia - region threading
      private final LevelDebugSynchronizers debugSynchronizers = new LevelDebugSynchronizers(this);
+-
+-    public ServerLevel(
+-        MinecraftServer server,
+-        Executor executor,
+-        LevelStorageSource.LevelStorageAccess levelStorage,
+-        ServerLevelData levelData,
+-        ResourceKey<Level> dimension,
+-        LevelStem levelStem,
+-        boolean isDebug,
+-        long biomeZoomSeed,
+-        List<CustomSpawner> customSpawners,
+-        boolean tickTime
+-    ) {
+-        super(levelData, dimension, server.registryAccess(), levelStem.type(), false, isDebug, biomeZoomSeed, server.getMaxChainedNeighborUpdates());
 +    // NeoForge: If present, this level uses its own seed instead of the server's global seed
 +    private final java.util.OptionalLong seedOverride;
 +    /// {@return the override for the seed, specified in the [LevelStem] this level was constructed from}, if any
@@ -475,18 +489,34 @@
 +        // Folia - region threading
 +    }
 +    // Paper end - chunk tick iteration
- 
-     public ServerLevel(
--        MinecraftServer server,
--        Executor executor,
--        LevelStorageSource.LevelStorageAccess levelStorage,
--        ServerLevelData levelData,
--        ResourceKey<Level> dimension,
--        LevelStem levelStem,
--        boolean isDebug,
--        long biomeZoomSeed,
--        List<CustomSpawner> customSpawners,
--        boolean tickTime
++
++    // Blast start - constructor of vanilla, which mods use to add levels
++    /** Whether the server still has to do what it does for its own levels. */
++    public boolean blast$createdByMod;
++    /** Not used by the server itself. */
++    public final net.minecraft.world.level.entity.PersistentEntitySectionManager<Entity> entityManager = new blast.compat.LevelEntityManager(this);
++
++    public ServerLevel(
++            MinecraftServer server,
++            Executor executor,
++            LevelStorageSource.LevelStorageAccess levelStorage,
++            net.minecraft.world.level.storage.ServerLevelData levelData,
++            ResourceKey<Level> dimension,
++            LevelStem levelStem,
++            boolean isDebug,
++            long biomeZoomSeed,
++            List<CustomSpawner> customSpawners,
++            boolean tickTime
++    ) {
++        this(server, executor, levelStorage, server.getWorldGenSettings(), dimension, levelStem, isDebug, biomeZoomSeed, customSpawners, tickTime,
++            ResourceKey.create(net.minecraft.core.registries.Registries.LEVEL_STEM, dimension.identifier()), org.bukkit.World.Environment.CUSTOM, null, null,
++            new SavedDataStorage(levelStorage.getDimensionPath(dimension).resolve(net.minecraft.world.level.storage.LevelResource.DATA.id()), server.getFixerUpper(), server.registryAccess()),
++            io.papermc.paper.world.PaperWorldLoader.loadWorldData(server, dimension, levelStorage.getLevelId() + "_" + dimension.identifier().getNamespace() + "_" + dimension.identifier().getPath()));
++        this.blast$createdByMod = true;
++    }
++    // Blast end - constructor of vanilla, which mods use to add levels
++
++    public ServerLevel(
 +            MinecraftServer server,
 +            Executor executor,
 +            LevelStorageSource.LevelStorageAccess levelStorage,
@@ -505,8 +535,7 @@
 +            SavedDataStorage savedDataStorage,
 +            io.papermc.paper.world.PaperWorldLoader.LoadedWorldData loadedWorldData
 +            // Paper end - add parameters
-     ) {
--        super(levelData, dimension, server.registryAccess(), levelStem.type(), false, isDebug, biomeZoomSeed, server.getMaxChainedNeighborUpdates());
++    ) {
 +        // NeoForge: set seed override asap because things like the chunk cache constructor check level.getSeed()
 +        this.seedOverride = levelStem.seedOverride();
 +        biomeZoomSeed = net.minecraft.util.ExtraCodecs.fromOptionalLong.apply(levelStem.seedOverride()).map(net.minecraft.world.level.biome.BiomeManager::obfuscateSeed).orElse(biomeZoomSeed);
@@ -1523,7 +1552,7 @@
          }
      }
  
-@@ -879,9 +_,25 @@
+@@ -879,9 +_,26 @@
          return !(entity instanceof Player player && (this.server.isUnderSpawnProtection(this, pos, player) || !this.getWorldBorder().isWithinBounds(pos)));
      }
  
@@ -1533,6 +1562,7 @@
 +        if (doFull) {
 +            org.bukkit.Bukkit.getPluginManager().callEvent(new org.bukkit.event.world.WorldSaveEvent(this.getWorld()));
 +            this.saveLevelData(false);
++            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.LevelEvent.Save(this)); // Blast - level events of NeoForge
 +        }
 +        // chunk autosave is already called by the ChunkSystem during unload processing (ChunkMap#processUnloads)
 +    }
@@ -1550,7 +1580,7 @@
              if (progressListener != null) {
                  progressListener.progressStartNoAbort(Component.translatable("menu.savingLevel"));
              }
-@@ -891,16 +_,21 @@
+@@ -891,16 +_,22 @@
                  progressListener.progressStage(Component.translatable("menu.savingChunks"));
              }
  
@@ -1561,6 +1591,7 @@
 -                this.entityManager.autoSave();
 +            if (!close) { chunkSource.save(flush); } // Paper - add close param
 +            // Paper - rewrite chunk system
++            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.LevelEvent.Save(this)); // Blast - level events of NeoForge
 +        }
 +        // Paper start - add close param
 +        if (close) {

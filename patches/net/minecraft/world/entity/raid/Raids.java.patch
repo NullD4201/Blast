@@ -140,15 +140,28 @@
          }
  
          this.setDirty();
-@@ -154,14 +_,19 @@
+@@ -154,14 +_,30 @@
      }
  
      private int getUniqueId() {
 -        return ++this.nextId;
-+        return this.nextAvailableID.incrementAndGet(); // Folia - make raids thread-safe
-     }
- 
+-    }
+-
 -    public @Nullable Raid getNearbyRaid(BlockPos pos, int maxDistSqr) {
++        return this.nextAvailableID.incrementAndGet(); // Folia - make raids thread-safe
++    }
++
++    // Blast start - method of vanilla, which mods use
++    public @Nullable Raid getNearbyRaid(final BlockPos pos, final int maxDistSqr) {
++        for (final ServerLevel level : net.minecraft.server.MinecraftServer.getServer().getAllLevels()) {
++            if (level.getRaids() == this) {
++                return this.getNearbyRaid(level, pos, maxDistSqr);
++            }
++        }
++        return null;
++    }
++    // Blast end - method of vanilla, which mods use
++
 +    public @Nullable Raid getNearbyRaid(final ServerLevel world, final BlockPos pos, final int maxDistSqr) { // Folia - make raids thread-safe - add ServerLevel param
          Raid closest = null;
          double closestDistanceSqr = maxDistSqr;

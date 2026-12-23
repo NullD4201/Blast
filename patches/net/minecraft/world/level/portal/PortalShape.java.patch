@@ -145,11 +145,15 @@
          }
  
          return 21;
-@@ -171,10 +_,23 @@
+@@ -171,10 +_,27 @@
          return this.width >= 2 && this.width <= 21 && this.height >= 3 && this.height <= 21;
      }
  
 -    public void createPortalBlocks(LevelAccessor level) {
++    public void createPortalBlocks(final LevelAccessor level) { // Blast - method of vanilla, which mods use
++        this.createPortalBlocks(level, null);
++    }
++
 +    // CraftBukkit start - return boolean, add entity
 +    public boolean createPortalBlocks(final LevelAccessor level, final Entity entity) {
 +        org.bukkit.World bworld = level.getMinecraftWorld().getWorld();

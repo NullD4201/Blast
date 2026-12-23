@@ -52,7 +52,7 @@
              this.setDirty();
          }
      }
-@@ -101,7 +_,24 @@
+@@ -101,7 +_,28 @@
          return result.get();
      }
  
@@ -73,6 +73,10 @@
 +        );
 +    }
 +    // Paper end - time skip event
++
++    public void addTicks(Holder<WorldClock> clock, final int ticks) { // Blast - method of vanilla, which mods use
++        this.addTicks(clock, (long)ticks);
++    }
 +
 +    public void addTicks(Holder<WorldClock> clock, final long ticks) { // Paper
          this.modifyClock(clock, instance -> instance.totalTicks = Math.max(instance.totalTicks + ticks, 0L));

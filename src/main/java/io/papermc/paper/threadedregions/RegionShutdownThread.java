@@ -21,7 +21,7 @@ public final class RegionShutdownThread extends ca.spottedleaf.moonrise.common.u
     ThreadedRegionizer.ThreadedRegion<TickRegions.TickRegionData, TickRegions.TickRegionSectionData> shuttingDown;
 
     public RegionShutdownThread(final String name) {
-        super(name);
+        super(net.neoforged.fml.util.thread.SidedThreadGroups.SERVER, null, name); // Blast - mods find out by the group on which side they are
         this.setUncaughtExceptionHandler((thread, thr) -> {
             LOGGER.error("Error shutting down server", thr);
         });
@@ -51,6 +51,17 @@ public final class RegionShutdownThread extends ca.spottedleaf.moonrise.common.u
     // it will not however let us perform arbitrary sync loads, arbitrary world state lookups simply because
     // the data required to do that is regionised, and we can only access it when we OWN the region, and we do not.
     // Thus, the only operation that the shutdown thread will perform
+
+    // Blast start - lifecycle events of NeoForge
+    /** The worlds have to be saved even if a mod fails. */
+    private void postEvent(final net.neoforged.bus.api.Event event) {
+        try {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event);
+        } catch (final Throwable thr) {
+            LOGGER.error("A mod failed to handle " + event, thr);
+        }
+    }
+    // Blast end - lifecycle events of NeoForge
 
     private void saveLevelData(final ServerLevel world) {
         try {
@@ -160,6 +171,10 @@ public final class RegionShutdownThread extends ca.spottedleaf.moonrise.common.u
             TickRegions.getScheduler().dumpAliveThreadTraces("Did not shut down in time");
         }
 
+        // Blast start - lifecycle events of NeoForge
+        this.postEvent(new net.neoforged.neoforge.event.server.ServerStoppingEvent(MinecraftServer.getServer()));
+        net.neoforged.neoforge.server.ServerLifecycleHooks.expectServerStopped();
+        // Blast end - lifecycle events of NeoForge
         MinecraftServer.getServer().stopServer(); // stop part 1: most logic, kicking players, plugins, etc
         // halt all chunk systems first so that any in-progress chunk generation stops
         LOGGER.info("Halting chunk systems...");
@@ -209,11 +224,17 @@ public final class RegionShutdownThread extends ca.spottedleaf.moonrise.common.u
 
             LOGGER.info("Saving level data...");
             this.saveLevelData(world);
+            this.postEvent(new net.neoforged.neoforge.event.level.LevelEvent.Save(world)); // Blast - level events of NeoForge
             LOGGER.info("Saved level data");
 
             LOGGER.info("Saved world data for world '" + WorldUtil.getWorldName(world) + "'");
         }
         LOGGER.info("Saved all worlds");
+        // Blast start - level events of NeoForge
+        for (final ServerLevel world : MinecraftServer.getServer().getAllLevels()) {
+            this.postEvent(new net.neoforged.neoforge.event.level.LevelEvent.Unload(world));
+        }
+        // Blast end - level events of NeoForge
 
         LOGGER.info("Saving global world data...");
         MinecraftServer.getServer().saveGlobalData(true);

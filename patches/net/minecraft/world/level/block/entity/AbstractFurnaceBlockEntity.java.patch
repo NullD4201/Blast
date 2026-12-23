@@ -329,12 +329,16 @@
      @Override
      public boolean canPlaceItem(int slot, ItemStack itemStack) {
          if (slot == 2) {
-@@ -368,8 +_,8 @@
+@@ -368,8 +_,12 @@
      public void awardUsedRecipes(Player player, List<ItemStack> itemStacks) {
      }
  
 -    public void awardUsedRecipesAndPopExperience(ServerPlayer player) {
 -        List<RecipeHolder<?>> recipesToAward = this.getRecipesToAwardAndPopExperience(player.level(), player.position());
++    public void awardUsedRecipesAndPopExperience(ServerPlayer player) { // Blast - method of vanilla, which mods use
++        this.awardUsedRecipesAndPopExperience(player, ItemStack.EMPTY, 0);
++    }
++
 +    public void awardUsedRecipesAndPopExperience(ServerPlayer player, ItemStack itemstack, int amount) { // CraftBukkit
 +        List<RecipeHolder<?>> recipesToAward = this.getRecipesToAwardAndPopExperience(player.level(), player.position(), this.worldPosition, player, itemstack, amount); // CraftBukkit
          player.awardRecipes(recipesToAward);

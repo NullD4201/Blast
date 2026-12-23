@@ -62,7 +62,7 @@ public final class TickRegionScheduler {
             // on Linux, thread affinity is copied from the parent thread - but we do not want that, so we need
             // to adjust the thread affinity of child threads
             // the group allows the numa instance to accurately collect the child threads
-            private final ThreadGroup threadGroup = new ThreadGroup("Folia Region Scheduler ThreadGroup");
+            private final ThreadGroup threadGroup = net.neoforged.fml.util.thread.SidedThreadGroups.SERVER; // Blast - mods find out by the group on which side they are
 
             @Override
             public Thread newThread(final Runnable run) {

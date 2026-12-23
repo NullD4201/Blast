@@ -86,7 +86,7 @@
          int size = this.getSize();
          if (!this.level().isClientSide() && size > 1 && this.isDeadOrDying()) {
              float width = this.getDimensions(this.getPose()).width();
-@@ -191,20 +_,51 @@
+@@ -191,20 +_,57 @@
              int halfSize = size / 2;
              int count = this.getSplitCount();
              PlayerTeam team = this.getTeam();
@@ -102,7 +102,6 @@
 +            java.util.List<LivingEntity> cubeMobs = new java.util.ArrayList<>(count);
 +            // CraftBukkit end
 +
-+            var children = new java.util.ArrayList<net.minecraft.world.entity.Mob>(); // Neo: Children list for MobSplitEvent.
 +            this.preventConversionSpawns = true;
  
              for (int i = 0; i < count; i++) {
@@ -131,7 +130,14 @@
 +                super.remove(reason, eventCause); // add Bukkit remove cause
 +                return;
 +            }
-+            for (LivingEntity cubeMob : cubeMobs) {
++            // Blast start - event of NeoForge
++            final java.util.List<net.minecraft.world.entity.Mob> children = new java.util.ArrayList<>(cubeMobs.size());
++            cubeMobs.forEach(cubeMob -> children.add((net.minecraft.world.entity.Mob)cubeMob));
++            if (net.neoforged.neoforge.event.EventHooks.onMobSplit(this, children).isCanceled()) {
++                children.clear();
++            }
++            for (LivingEntity cubeMob : children) {
++                // Blast end - event of NeoForge
 +                this.level().addFreshEntity(cubeMob, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.SLIME_SPLIT);
 +            }
 +            // CraftBukkit end

@@ -303,11 +303,10 @@
  
          this.pickup = switch (owner) {
              case Player ignored when this.pickup == AbstractArrow.Pickup.DISALLOWED -> AbstractArrow.Pickup.ALLOWED;
-@@ -632,17 +_,32 @@
+@@ -632,17 +_,42 @@
      @Override
      public void playerTouch(Player player) {
          if (!this.level().isClientSide() && (this.isInGround() || this.isNoPhysics()) && this.shakeTime <= 0) {
--            if (this.tryPickup(player)) {
 +            // CraftBukkit start
 +            ItemStack itemstack = this.getPickupItem();
 +            if (this.pickup == Pickup.ALLOWED && !itemstack.isEmpty() && player.getInventory().canHold(itemstack) > 0) {
@@ -322,7 +321,8 @@
 +                itemstack = item.getItem();
 +            }
 +
-+            if (this.tryPickup(player, itemstack)) {
++            this.blast$pickup = itemstack; // Blast - mods override the method of vanilla
+             if (this.tryPickup(player)) {
 +                // CraftBukkit end
                  player.take(this, 1);
 -                this.discard();
@@ -332,6 +332,15 @@
      }
  
 -    protected boolean tryPickup(Player player) {
++    // Blast start - mods override the method of vanilla
++    private @Nullable ItemStack blast$pickup;
++
++    protected boolean tryPickup(final Player player) {
++        final ItemStack pickup = this.blast$pickup;
++        return this.tryPickup(player, pickup == null ? this.getPickupItem() : pickup);
++    }
++    // Blast end - mods override the method of vanilla
++
 +    protected boolean tryPickup(final Player player, final ItemStack pickupItem) { // Paper - pass custom pickup item
          return switch (this.pickup) {
              case DISALLOWED -> false;

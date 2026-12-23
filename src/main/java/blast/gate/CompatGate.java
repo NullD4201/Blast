@@ -42,8 +42,6 @@ public final class CompatGate {
 
     private static final Logger LOGGER = LogManager.getLogger("Blast");
 
-    /** Keeps chunks touched by the gate holder loaded until the gate is released. */
-    private static final TicketType GATE_TICKET = ca.spottedleaf.moonrise.patches.chunk_system.ticket.ChunkSystemTicketType.create("blast_gate", Long::compareTo);
     private static final AtomicLong TICKET_IDS = new AtomicLong();
 
     private static final long WARN_AFTER = TimeUnit.SECONDS.toNanos(5L);
@@ -82,6 +80,12 @@ public final class CompatGate {
     // context of a holder that is not a region thread
     private static volatile @Nullable ThreadedRegion<TickRegionData, TickRegionSectionData> foreignRegion;
     private static volatile @Nullable RegionizedWorldData foreignData;
+
+    /** Separate because Mixins of mods use this class before the registries, which ticket types need, exist. */
+    private static final class Tickets {
+        /** Keeps chunks touched by the gate holder loaded until the gate is released. */
+        static final TicketType GATE = ca.spottedleaf.moonrise.patches.chunk_system.ticket.ChunkSystemTicketType.create("blast_gate", Long::compareTo);
+    }
 
     private record Frame(GateOwner owner, @Nullable ThreadedRegion<TickRegionData, TickRegionSectionData> region, long start, long[] nested) {}
 
@@ -323,7 +327,7 @@ public final class CompatGate {
     private static void release() {
         for (final GateTicket ticket : TICKETS) {
             ticket.world.moonrise$getChunkTaskScheduler().chunkHolderManager.removeTicketAtLevel(
-                GATE_TICKET, ticket.chunk, ChunkHolderManager.MAX_TICKET_LEVEL, ticket.id
+                Tickets.GATE, ticket.chunk, ChunkHolderManager.MAX_TICKET_LEVEL, ticket.id
             );
         }
         TICKETS.clear();
@@ -609,7 +613,7 @@ public final class CompatGate {
         final long chunk = CoordinateUtils.getChunkKey(chunkX, chunkZ);
         final Long id = TICKET_IDS.getAndIncrement();
         final ChunkHolderManager manager = world.moonrise$getChunkTaskScheduler().chunkHolderManager;
-        manager.addTicketAtLevel(GATE_TICKET, chunk, ChunkHolderManager.MAX_TICKET_LEVEL, id);
+        manager.addTicketAtLevel(Tickets.GATE, chunk, ChunkHolderManager.MAX_TICKET_LEVEL, id);
         TICKETS.add(new GateTicket(world, chunk, id));
         manager.processTicketUpdates(chunkX, chunkZ);
     }

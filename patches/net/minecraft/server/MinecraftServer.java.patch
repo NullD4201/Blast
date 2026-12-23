@@ -437,7 +437,7 @@
      }
  
      protected abstract boolean initServer() throws IOException;
-@@ -388,15 +_,15 @@
+@@ -388,15 +_,24 @@
          };
      }
  
@@ -448,20 +448,42 @@
              && JvmProfiler.INSTANCE.start(Environment.from(this));
          ProfiledDuration profiledDuration = JvmProfiler.INSTANCE.onWorldLoadedStarted();
 -        this.worldData.setModdedInfo(this.getServerModName(), this.getModdedStatus().shouldReportAsModified());
--        this.createLevels();
++        // Paper start - rework world loading process
++        // Blast start - mods add their own levels at the end of createLevels
+         this.createLevels();
 -        this.forceDifficulty();
 -        this.prepareLevels();
-+        // Paper start - rework world loading process
-+        io.papermc.paper.world.PaperWorldLoader loader = io.papermc.paper.world.PaperWorldLoader.create(this, this.storageSource.getLevelId());
-+        loader.loadInitialWorlds();
++        final Map<ResourceKey<Level>, ServerLevel> created = this.levels;
++        this.levels = Collections.unmodifiableMap(created);
++        for (final ServerLevel level : List.copyOf(created.values())) {
++            if (level.blast$createdByMod) {
++                this.initWorld(level, null);
++                this.prepareLevel(level);
++            }
++        }
++        // Blast end - mods add their own levels at the end of createLevels
 +        // Paper end - rework world loading process
          if (profiledDuration != null) {
              profiledDuration.finish(true);
          }
-@@ -410,33 +_,150 @@
+@@ -410,33 +_,162 @@
          }
      }
  
+-    protected void forceDifficulty() {
+-    }
+-
++    // Blast start - mods add their own levels at the end of createLevels
+     protected void createLevels() {
+-        ServerLevelData levelData = this.worldData.overworldData();
+-        boolean isDebug = this.worldData.isDebugWorld();
+-        Registry<LevelStem> dimensions = this.registries.compositeAccess().lookupOrThrow(Registries.LEVEL_STEM);
+-        WorldOptions worldOptions = this.worldGenSettings.options();
++        io.papermc.paper.world.PaperWorldLoader.create(this, this.storageSource.getLevelId()).loadInitialWorlds();
++        this.levels = Maps.newLinkedHashMap(this.levels);
++    }
++    // Blast end - mods add their own levels at the end of createLevels
++
 +    // Paper start - rework world loading process
 +    protected void initPostWorld() {
 +        // Paper start - Configurable player collision; Handle collideRule team for player collision toggle
@@ -488,14 +510,9 @@
 +    }
 +    // Paper end - rework world loading process
 +
-     protected void forceDifficulty() {
-     }
- 
--    protected void createLevels() {
--        ServerLevelData levelData = this.worldData.overworldData();
--        boolean isDebug = this.worldData.isDebugWorld();
--        Registry<LevelStem> dimensions = this.registries.compositeAccess().lookupOrThrow(Registries.LEVEL_STEM);
--        WorldOptions worldOptions = this.worldGenSettings.options();
++    protected void forceDifficulty() {
++    }
++
 +    // Paper start - rework world loading process
 +    public void createLevel(
 +            LevelStem levelStem,
@@ -604,6 +621,11 @@
 +        overworld.getWorldBorder().setAbsoluteMaxSize(this.getAbsoluteMaxWorldSize());
 +        this.getPlayerList().addWorldborderListener(overworld);
 +        this.server.getPluginManager().callEvent(new org.bukkit.event.world.WorldInitEvent(overworld.getWorld()));
++        // Blast start - level events of NeoForge
++        if (!overworld.blast$createdByMod) { // otherwise the mod has already done it
++            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.LevelEvent.Load(overworld));
++        }
++        // Blast end - level events of NeoForge
 +        // Paper end - rework world loading process
          if (!levelData.isInitialized()) {
              try {
@@ -1855,7 +1877,7 @@
      }
  
      public KeyPair getKeyPair() {
-@@ -1275,11 +_,17 @@
+@@ -1275,11 +_,37 @@
          }
      }
  
@@ -1864,6 +1886,26 @@
 -            this.worldData.setDifficulty(this.worldData.isHardcore() ? Difficulty.HARD : difficulty);
 -            this.updateMobSpawningFlags();
 -            this.getPlayerList().getPlayers().forEach(this::sendDifficultyUpdate);
++    // Blast start - methods of vanilla, which mods use
++    public void setDifficulty(final Difficulty difficulty, final boolean ignoreLock) {
++        for (final ServerLevel level : this.getAllLevels()) {
++            this.setDifficulty(level, difficulty, null, ignoreLock);
++        }
++    }
++
++    public void setWeatherParameters(final int clearTime, final int rainTime, final boolean raining, final boolean thundering) {
++        for (final ServerLevel level : this.getAllLevels()) {
++            this.setWeatherParameters(level, clearTime, rainTime, raining, thundering);
++        }
++    }
++
++    public <T> void onGameRuleChanged(final GameRule<T> rule, final T value) {
++        for (final ServerLevel level : this.getAllLevels()) {
++            this.onGameRuleChanged(level, rule, value);
++        }
++    }
++    // Blast end - methods of vanilla, which mods use
++
 +    // Paper start - per level difficulty, WorldDifficultyChangeEvent
 +    public void setDifficulty(final ServerLevel level, final Difficulty difficulty, final @Nullable CommandSourceStack source, final boolean ignoreLock) {
 +        io.papermc.paper.world.saveddata.PaperLevelOverrides worldData = level.serverLevelData;

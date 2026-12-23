@@ -64,7 +64,7 @@
          values.unwrap().ifRight(directValues -> {
              if (directValues.isEmpty()) {
                  throw new UnsupportedOperationException("Ingredients can't be empty");
-@@ -47,35 +_,121 @@
+@@ -47,35 +_,125 @@
          this.values = values;
      }
  
@@ -117,6 +117,11 @@
  
 -    public boolean acceptsItem(Holder<Item> item) {
 -        return this.values.contains(item);
+-    }
++    public boolean acceptsItem(Holder<Item> item) { // Blast - method of vanilla, which mods use
++        return this.acceptsItem(new io.papermc.paper.inventory.recipe.ItemOrExact.Item(item));
++    }
++
 +    // Paper start - Improve exact choice recipe ingredients
 +    public boolean acceptsItem(io.papermc.paper.inventory.recipe.ItemOrExact itemOrExact) {
 +        return switch (itemOrExact) {
@@ -131,7 +136,7 @@
 +            case io.papermc.paper.inventory.recipe.ItemOrExact.Exact(final ItemStack exact)
 +                    -> this.isExact() && this.itemStacks.contains(exact);
 +        };
-     }
++    }
 +    // Paper end - Improve exact choice recipe ingredients
  
      @Override

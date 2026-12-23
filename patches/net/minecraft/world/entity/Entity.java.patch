@@ -2151,13 +2151,16 @@
      }
  
      protected void addPassenger(Entity passenger) {
-@@ -2570,12 +_,62 @@
+@@ -2570,12 +_,68 @@
  
              this.passengers = ImmutableList.copyOf(newPassengers);
          }
 -    }
 -
 -    protected void removePassenger(Entity passenger) {
+-        if (passenger.getVehicle() == this) {
+-            throw new IllegalStateException("Use x.stopRiding(y), not y.removePassenger(x)");
+-        }
 +
 +        // Purpur start - Ridables
 +        if (isRidable() && this.passengers.get(0) == passenger && passenger instanceof Player player) {
@@ -2168,15 +2171,11 @@
 +    }
 +
 +    // Paper start - Force entity dismount during teleportation
-+    protected boolean removePassenger(final Entity passenger) {
-+        return this.removePassenger(passenger, false);
-+    }
-+
-+    protected boolean removePassenger(final Entity passenger, final boolean suppressCancellation) { // CraftBukkit
++    private boolean removePassenger(final Entity passenger, final boolean suppressCancellation) { // CraftBukkit // Blast - private, mods override the method of vanilla
 +        // Paper end - Force entity dismount during teleportation
-         if (passenger.getVehicle() == this) {
-             throw new IllegalStateException("Use x.stopRiding(y), not y.removePassenger(x)");
-         }
++        if (passenger.getVehicle() == this) {
++            throw new IllegalStateException("Use x.stopRiding(y), not y.removePassenger(x)");
++        }
 +        // CraftBukkit start
 +        if (this.valid) { // Folia - region threading - suppress entire event logic during worldgen
 +        org.bukkit.craftbukkit.entity.CraftEntity craft = (org.bukkit.craftbukkit.entity.CraftEntity) passenger.getBukkitEntity().getVehicle();
@@ -2207,6 +2206,16 @@
 +        }
 +        } // Folia - region threading - suppress entire event logic during worldgen
 +        // CraftBukkit end
++        // Blast start - mods override the method of vanilla
++        this.removePassenger(passenger);
++        return true;
++    }
++
++    protected void removePassenger(final Entity passenger) {
++        if (passenger.getVehicle() == this) {
++            throw new IllegalStateException("Use x.stopRiding(y), not y.removePassenger(x)");
++        }
++        // Blast end - mods override the method of vanilla
 +
 +        // Purpur start - Ridables
 +        if (this.rider != null && this.passengers.get(0) == this.rider) {
@@ -2217,14 +2226,7 @@
  
          if (this.passengers.size() == 1 && this.passengers.get(0) == passenger) {
              this.passengers = ImmutableList.of();
-@@ -2584,12 +_,15 @@
-         }
- 
-         passenger.boardingCooldown = 60;
-+        return true; // CraftBukkit
-     }
- 
-     protected boolean canAddPassenger(Entity passenger) {
+@@ -2590,6 +_,8 @@
          return this.passengers.isEmpty();
      }
  

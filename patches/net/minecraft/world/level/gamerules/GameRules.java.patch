@@ -22,11 +22,34 @@
      public <T> T get(GameRule<T> gameRule) {
          T value = this.rules.get(gameRule);
          if (value == null) {
-@@ -130,13 +_,15 @@
+@@ -130,13 +_,39 @@
          }
      }
  
--    public <T> void set(GameRule<T> gameRule, T value, @Nullable MinecraftServer server) {
++    // Blast start - methods of vanilla, which mods use; there the rules apply to all levels
+     public <T> void set(GameRule<T> gameRule, T value, @Nullable MinecraftServer server) {
++        this.set(gameRule, value, (ServerLevel)null);
++        if (server != null) {
++            for (final ServerLevel level : server.getAllLevels()) {
++                level.getGameRules().set(gameRule, value, level);
++            }
++        }
++    }
++
++    public void setAll(final GameRules other, final @Nullable MinecraftServer server) {
++        this.setAll(other.rules, server);
++    }
++
++    public void setAll(final GameRuleMap gameRulesMap, final @Nullable MinecraftServer server) {
++        this.setAll(gameRulesMap, (ServerLevel)null);
++        if (server != null) {
++            for (final ServerLevel level : server.getAllLevels()) {
++                level.getGameRules().setAll(gameRulesMap, level);
++            }
++        }
++    }
++    // Blast end - methods of vanilla, which mods use; there the rules apply to all levels
++
 +    public <T> void set(GameRule<T> gameRule, T value, @Nullable ServerLevel level) { // Paper - per-world game rules
          if (!this.rules.has(gameRule)) {
              LOGGER.warn("Tried to set invalid game rule '{}' to value '{}'", gameRule.getIdentifierWithFallback(), value);

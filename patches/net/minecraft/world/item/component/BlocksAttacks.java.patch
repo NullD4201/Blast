@@ -1,10 +1,14 @@
 --- a/net/minecraft/world/item/component/BlocksAttacks.java
 +++ b/net/minecraft/world/item/component/BlocksAttacks.java
-@@ -85,11 +_,15 @@
+@@ -85,11 +_,19 @@
              );
      }
  
 -    public void disable(ServerLevel level, LivingEntity user, float baseSeconds, ItemStack blockingWith) {
++    public void disable(ServerLevel level, LivingEntity user, float baseSeconds, ItemStack blockingWith) { // Blast - method of vanilla, which mods use
++        this.disable(level, user, baseSeconds, blockingWith, user);
++    }
++
 +    public void disable(ServerLevel level, LivingEntity user, float baseSeconds, ItemStack blockingWith, LivingEntity attacker) { // Paper
          int cooldownTicks = this.disableBlockingForTicks(baseSeconds);
          if (cooldownTicks > 0) {

@@ -10,8 +10,9 @@
          }
      }),
      CLEAR_FREEZE(Entity::clearFreeze),
-     FIRE_IGNITE(BaseFireBlock::fireIgnite),
+-    FIRE_IGNITE(BaseFireBlock::fireIgnite),
 -    LAVA_IGNITE(Entity::lavaIgnite),
++    FIRE_IGNITE((entity, pos) -> BaseFireBlock.fireIgnite(entity, pos)),
 +    LAVA_IGNITE((entity, pos) -> entity.lavaIgnite(pos)), // Paper - track lava contact
      EXTINGUISH(Entity::clearFire);
  

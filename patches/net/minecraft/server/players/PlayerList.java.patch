@@ -551,7 +551,7 @@
                  return Component.translatable("multiplayer.disconnect.not_whitelisted");
              }
  
-@@ -358,23 +_,24 @@
+@@ -358,23 +_,29 @@
                  IpBanListEntry ban = this.ipBans.get(address);
                  MutableComponent reason = Component.translatable("multiplayer.disconnect.banned_ip.reason", ban.getReasonMessage());
                  if (ban.getExpires() != null) {
@@ -572,6 +572,11 @@
      }
  
 -    public boolean disconnectAllPlayersWithProfile(UUID playerId) {
++    public boolean disconnectAllPlayersWithProfile(UUID uuid) { // Blast - method of vanilla, which mods use
++        final ServerPlayer player = this.getPlayer(uuid);
++        return player != null && this.disconnectAllPlayersWithProfile(player.getGameProfile());
++    }
++
 +    public boolean disconnectAllPlayersWithProfile(GameProfile profile) { // Paper - validate usernames
 +        UUID playerId = profile.id(); // Paper - validate usernames
          Set<ServerPlayer> dupes = Sets.newIdentityHashSet();
@@ -1200,12 +1205,16 @@
              wasFullyFiltered |= filtered && message.isFullyFiltered();
          }
  
-@@ -758,13 +_,21 @@
+@@ -758,13 +_,25 @@
          return message.hasSignature() && !message.hasExpiredServer(Instant.now());
      }
  
 -    public ServerStatsCounter getPlayerStats(Player player) {
 +    // CraftBukkit start
++    public ServerStatsCounter getPlayerStats(final net.minecraft.world.entity.player.Player player) { // Blast - method of vanilla, which mods use
++        return player instanceof ServerPlayer serverPlayer ? this.getPlayerStats(serverPlayer) : this.getPlayerStats(player.getGameProfile());
++    }
++
 +    public ServerStatsCounter getPlayerStats(final ServerPlayer player) {
          GameProfile gameProfile = player.getGameProfile();
 -        return this.stats.computeIfAbsent(gameProfile.id(), id -> {

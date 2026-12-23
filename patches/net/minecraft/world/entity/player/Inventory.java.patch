@@ -144,13 +144,34 @@
  
      public int getFreeSlot() {
          for (int i = 0; i < this.items.size(); i++) {
-@@ -110,8 +_,10 @@
+@@ -110,8 +_,32 @@
          return -1;
      }
  
--    public void addAndPickItem(ItemStack itemStack) {
--        this.setSelectedSlot(this.getSuitableHotbarSlot());
 +    // Paper start - Add PlayerPickItemEvent
++    // Blast start - methods of vanilla, which mods use; the slot was chosen by the event
++    private int blast$pickSlot = NOT_FOUND_INDEX;
++
++    public void setPickSlot(final int slot) {
++        this.blast$pickSlot = slot;
++    }
++
++    private int blast$takePickSlot() {
++        final int slot = this.blast$pickSlot;
++        this.blast$pickSlot = NOT_FOUND_INDEX;
++        return slot == NOT_FOUND_INDEX ? this.getSuitableHotbarSlot() : slot;
++    }
++
+     public void addAndPickItem(ItemStack itemStack) {
+-        this.setSelectedSlot(this.getSuitableHotbarSlot());
++        this.addAndPickItem(itemStack, this.blast$takePickSlot());
++    }
++
++    public void pickSlot(int slot) {
++        this.pickSlot(slot, this.blast$takePickSlot());
++    }
++    // Blast end - methods of vanilla, which mods use; the slot was chosen by the event
++
 +    public void addAndPickItem(ItemStack itemStack, final int targetSlot) {
 +        this.setSelectedSlot(targetSlot);
 +        // Paper end - Add PlayerPickItemEvent
@@ -170,11 +191,15 @@
          ItemStack tmp = this.items.get(this.selected);
          this.items.set(this.selected, this.items.get(slot));
          this.items.set(slot, tmp);
-@@ -147,12 +_,12 @@
+@@ -147,12 +_,16 @@
          return !item.isDamaged() && !item.isEnchanted() && !item.has(DataComponents.CUSTOM_NAME);
      }
  
 -    public int findSlotMatchingCraftingIngredient(Holder<Item> item, ItemStack existingItem) {
++    public int findSlotMatchingCraftingIngredient(Holder<Item> item, ItemStack existingItem) { // Blast - method of vanilla, which mods use
++        return this.findSlotMatchingCraftingIngredient(new io.papermc.paper.inventory.recipe.ItemOrExact.Item(item), existingItem);
++    }
++
 +    public int findSlotMatchingCraftingIngredient(io.papermc.paper.inventory.recipe.ItemOrExact item, ItemStack existingItem) {
          for (int i = 0; i < this.items.size(); i++) {
              ItemStack inventoryItemStack = this.items.get(i);

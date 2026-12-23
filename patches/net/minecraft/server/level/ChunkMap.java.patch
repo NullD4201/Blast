@@ -50,7 +50,7 @@
 +    public final ChunkMap.DistanceManager distanceManager;
 +    private final String storageName;
 +    //private final PlayerMap playerMap = new PlayerMap(); // Folia - region threading
-+    //public final Int2ObjectMap<ChunkMap.TrackedEntity> entityMap = new Int2ObjectOpenHashMap<>(); // Folia - region threading
++    public final Int2ObjectMap<ChunkMap.TrackedEntity> entityMap = new blast.compat.TrackedEntityMap(this); // Folia - region threading // Blast - read-only view for mods
      private final Long2ByteMap chunkTypeCache = new Long2ByteOpenHashMap();
 -    private final Long2LongMap nextChunkSaveTime = new Long2LongOpenHashMap();
 -    private final LongSet chunksToEagerlySave = new LongLinkedOpenHashSet();

@@ -99,7 +99,7 @@
  
      @Override
 -    public void createResult() {
-+    public final void createResult() {
++    public void createResult() { // Blast - plugins override it, like in vanilla
 +        // Neo: Override the real createResult() method to invoke the vanilla logic, and then call the event hook.
 +        // Since the vanilla createResult() has multiple returns, we need to wrap it. The choices are this, or pack it in a lambda.
 +        this.createResultInternal();
