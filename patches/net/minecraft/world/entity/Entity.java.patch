@@ -2235,7 +2235,7 @@
      protected boolean couldAcceptPassenger() {
          return true;
      }
-@@ -2675,20 +_,23 @@
+@@ -2675,41 +_,72 @@
          return Vec3.directionFromRotation(this.getRotationVector());
      }
  
@@ -2262,7 +2262,8 @@
          if (this.level() instanceof ServerLevel level) {
              this.processPortalCooldown();
              if (this.portalProcess != null) {
-@@ -2696,17 +_,24 @@
+-                if (this.portalProcess.processPortalTeleportation(level, this, this.canUsePortal(false))) {
++                if (this.modPortalLoaded || this.portalProcess.processPortalTeleportation(level, this, this.canUsePortal(false))) { // Blast - mods change the code of vanilla portals
                      ProfilerFiller profiler = Profiler.get();
                      profiler.push("portal");
                      this.setPortalCooldown();
@@ -2272,7 +2273,22 @@
 +                    // Folia start - region threading
 +                    try {
 +                        // Blast start - it is still in the world until the target is loaded, and a listener may have moved it
-+                        boolean started = this.portalProcess.portalAsync(level, this);
++                        boolean started = false;
++                        if (!this.portalProcess.isChangedByMods() && !blast.compat.ModPortals.changesTeleport(this.getClass())) {
++                            started = this.portalProcess.portalAsync(level, this);
++                        } else {
++                            if (this.modPortalLoaded || !this.loadModPortal(this.portalProcess)) {
++                                this.modPortalOwner = blast.gate.GateOwners.of(this.portalProcess.getPortal().getClass());
++                                try {
++                                    TeleportTransition transition = this.findModPortal(this.portalProcess.getPortal(), this.portalProcess.getEntryPosition());
++                                    if (transition != null) {
++                                        this.teleportToPortalDestination(level, transition); // mods change this call
++                                    }
++                                } finally {
++                                    this.modPortalOwner = null;
++                                }
++                            }
++                        }
 +                        return started && this.waitingTeleport == null
 +                            || this.isRemoved() || this.level() != level || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this);
 +                        // Blast end - it is still in the world until the target is loaded, and a listener may have moved it
@@ -2292,6 +2308,15 @@
      }
  
      public void teleportToPortalDestination(ServerLevel level, TeleportTransition teleportTransition) {
++        // Blast start - mods change the code of vanilla portals
++        if (this.modPortalOwner != null) {
++            this.leaveThroughModPortal(teleportTransition, this.modPortalOwner);
++            return;
++        }
++        // Blast end - mods change the code of vanilla portals
+         ServerLevel newLevel = teleportTransition.newLevel();
+         if (level.isAllowedToEnterPortal(newLevel) && (newLevel.dimension() == level.dimension() || this.canTeleport(level, newLevel))) {
+             this.teleport(teleportTransition);
 @@ -2751,6 +_,8 @@
          return !this.passengers.isEmpty();
      }
@@ -2490,7 +2515,7 @@
      }
  
      public boolean isInvulnerable() {
-@@ -3135,23 +_,1378 @@
+@@ -3135,23 +_,1467 @@
      }
  
      public void restoreFrom(Entity oldEntity) {
@@ -3178,10 +3203,28 @@
 +            return;
 +        }
 +
++        loadPortalChunks(destination, center, target.searchRadius(), target.createRadius(), target.canCreate(), (chunks, afterwards) -> {
++            if (chunks.isEmpty()) {
++                afterwards.run();
++                this.whileWaiting(waiting, entity -> entity.waitingTeleport = null, () -> {});
++            } else {
++                loaded.accept(chunks, afterwards);
++            }
++        });
++    }
++
++    /**
++     * Loads what is needed to find or create the other side of a nether portal.
++     *
++     * @param loaded gets the chunks around the portal, which are empty if there is no portal and it may not be created, and what to run once they are not needed any more
++     */
++    private static void loadPortalChunks(final ServerLevel destination, final BlockPos center, final int searchRadius, final int createRadius, final boolean canCreate,
++                                         final java.util.function.BiConsumer<List<net.minecraft.world.level.chunk.ChunkAccess>, Runnable> loaded) {
++        final ca.spottedleaf.concurrentutil.util.Priority priority = ca.spottedleaf.concurrentutil.util.Priority.HIGH;
 +        final var tickets = destination.moonrise$getChunkTaskScheduler().chunkHolderManager;
 +        final int level = ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.MAX_TICKET_LEVEL;
 +        final Long holdId = Long.valueOf(TELEPORT_HOLD_TICKET_GEN.getAndIncrement());
-+        destination.moonrise$loadChunksAsync(center, target.searchRadius() + 32, net.minecraft.world.level.chunk.status.ChunkStatus.EMPTY, priority, searched -> {
++        destination.moonrise$loadChunksAsync(center, searchRadius + 32, net.minecraft.world.level.chunk.status.ChunkStatus.EMPTY, priority, searched -> {
 +            final List<ChunkPos> held = searched.stream().filter(java.util.Objects::nonNull).map(net.minecraft.world.level.chunk.ChunkAccess::getPos).toList();
 +            for (final ChunkPos chunk : held) {
 +                tickets.addTicketAtLevel(TicketType.TELEPORT_HOLD_TICKET, chunk, level, holdId);
@@ -3191,14 +3234,13 @@
 +                    tickets.removeTicketAtLevel(TicketType.TELEPORT_HOLD_TICKET, chunk, level, holdId);
 +                }
 +            };
-+            final BlockUtil.FoundRectangle portal = net.minecraft.world.level.block.NetherPortalBlock.findPortalAround(destination, center, destination.getWorldBorder(), target.searchRadius());
-+            if (portal == null && !target.canCreate()) {
-+                release.run();
-+                this.whileWaiting(waiting, entity -> entity.waitingTeleport = null, () -> {});
++            final BlockUtil.FoundRectangle portal = net.minecraft.world.level.block.NetherPortalBlock.findPortalAround(destination, center, destination.getWorldBorder(), searchRadius);
++            if (portal == null && !canCreate) {
++                loaded.accept(List.of(), release);
 +                return;
 +            }
 +            destination.moonrise$loadChunksAsync(
-+                portal != null ? portal.minCorner : center, portal != null ? 32 : target.createRadius() + 32, priority, chunks -> loaded.accept(chunks, release)
++                portal != null ? portal.minCorner : center, portal != null ? 32 : createRadius + 32, priority, chunks -> loaded.accept(chunks, release)
 +            );
 +        });
 +    }
@@ -3440,19 +3482,39 @@
 +        if (this.waitingTeleport != null || !this.canPortalAsync(null, true)) {
 +            return false; // another teleport comes first
 +        }
++        final TeleportTransition found = this.findModPortal(portal, portalPos);
++        return found != null && this.leaveThroughModPortal(found, blast.gate.GateOwners.of(portal.getClass()));
++    }
++
++    private @Nullable TeleportTransition findModPortal(final Portal portal, final BlockPos portalPos) {
 +        final ServerLevel origin = (ServerLevel)this.level;
-+        final blast.gate.GateOwner owner = blast.gate.GateOwners.of(portal.getClass());
-+        TeleportTransition found = null;
-+        blast.gate.CompatGate.enter(owner);
++        blast.gate.CompatGate.enter(blast.gate.GateOwners.of(portal.getClass()));
 +        try {
 +            // it may have been moved while this thread was waiting
-+            if (this.canUseModPortal(origin, origin)) {
-+                found = portal.getPortalDestination(origin, this, portalPos);
-+            }
++            return this.canUseModPortal(origin, origin) ? portal.getPortalDestination(origin, this, portalPos) : null;
 +        } finally {
 +            blast.gate.CompatGate.exit();
 +        }
-+        if (found == null || !this.canUseModPortal(origin, found.newLevel()) || !this.callTravelEvents(found.newLevel()) || !this.canUseModPortal(origin, found.newLevel())) {
++    }
++
++    private boolean leaveThroughModPortal(final TeleportTransition found, final blast.gate.GateOwner owner) {
++        final ServerLevel origin = (ServerLevel)this.level;
++        if (blast.gate.CompatGate.isHeld()) {
++            blast.gate.CompatGate.require(this, "Cannot portal entity async"); // the mod may have used the other world last
++        }
++        blast.compat.ModPortals.used(origin, this.blockPosition(), found.newLevel());
++        if (blast.compat.ModPortals.changesTeleport(this.getClass())) {
++            if (!this.canUseModPortal(origin, found.newLevel())) {
++                return false;
++            }
++            blast.gate.CompatGate.enter(owner);
++            try {
++                return this.teleport(found) != null; // calls the events itself
++            } finally {
++                blast.gate.CompatGate.exit();
++            }
++        }
++        if (!this.canUseModPortal(origin, found.newLevel()) || !this.callTravelEvents(found.newLevel()) || !this.canUseModPortal(origin, found.newLevel())) {
 +            return false;
 +        }
 +        final TeleportTransition info = this.callPortalTeleportEvents(found);
@@ -3464,6 +3526,58 @@
 +            info, TELEPORT_FLAG_WITHOUT_EVENTS | TELEPORT_FLAG_LOAD_CHUNK | TELEPORT_FLAG_TELEPORT_PASSENGERS,
 +            arrived == null ? null : entity -> blast.gate.CompatGate.run(owner, () -> arrived.onTransition(entity))
 +        );
++    }
++
++    private blast.gate.@Nullable GateOwner modPortalOwner;
++    private boolean modPortalLoaded;
++
++    /**
++     * Loads the other side of a vanilla portal that is changed by a mod, so that the code of the mod does not have to
++     * wait for it in the compatibility gate. The portal is used by {@link #handlePortal} afterwards.
++     *
++     * @return false if it can be used at once
++     */
++    private boolean loadModPortal(final PortalProcessor process) {
++        if (this.waitingTeleport != null || !this.canPortalAsync(null, true)) {
++            return true; // another teleport comes first
++        }
++        final ServerLevel origin = (ServerLevel)this.level;
++        final ServerLevel destination = blast.compat.ModPortals.expectedDestination(origin, this.blockPosition(), process.getPortal());
++        if (destination == null || destination == origin) {
++            return false;
++        }
++        final double scale = net.minecraft.world.level.dimension.DimensionType.getTeleportationScale(origin.dimensionType(), destination.dimensionType());
++        final BlockPos center = destination.getWorldBorder().clampToBounds(this.getX() * scale, this.getY(), this.getZ() * scale);
++        final var environment = destination.paperConfig().environment;
++        int searchRadius = environment.portalSearchRadius;
++        if (origin.paperConfig().environment.portalSearchVanillaDimensionScaling && destination.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.NETHER) {
++            searchRadius = (int)(searchRadius / destination.dimensionType().coordinateScale());
++        }
++        final WaitingTeleport waiting = new WaitingTeleport(null);
++        waiting.portal = true;
++        this.waitingTeleport = waiting;
++        final Vec3 entry = this.position();
++        loadPortalChunks(destination, center, searchRadius, environment.portalCreateRadius, true, (chunks, afterwards) -> {
++            final Runnable releaseChunks = holdForTeleport(destination, chunks);
++            final Runnable release = () -> {
++                releaseChunks.run();
++                afterwards.run();
++            };
++            this.whileWaiting(waiting, entity -> {
++                entity.waitingTeleport = null;
++                try {
++                    if (entity.level == origin && entity.position().closerThan(entry, PORTAL_WAIT_DISTANCE)) {
++                        entity.portalProcess = process; // it has expired because of the cooldown
++                        entity.modPortalLoaded = true;
++                        entity.handlePortal();
++                    }
++                } finally {
++                    entity.modPortalLoaded = false;
++                    release.run();
++                }
++            }, release);
++        });
++        return true;
 +    }
 +
 +    private boolean canUseModPortal(final ServerLevel origin, final ServerLevel destination) {
@@ -4022,7 +4136,24 @@
          );
          return newEntity != null;
      }
-@@ -3450,7 +_,7 @@
+@@ -3445,12 +_,24 @@
+ 
+     public void teleportTo(double x, double y, double z) {
+         if (this.level() instanceof ServerLevel) {
++            // Blast start - compatibility gate
++            if (this.valid && !this.isRemoved() && blast.gate.CompatGate.isHeld()) {
++                blast.gate.CompatGate.require(this, "Must use teleportAsync while in region threading");
++                if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.level(), Mth.floor(x) >> 4, Mth.floor(z) >> 4)) {
++                    this.stopRiding();
++                    this.teleportToRegion((ServerLevel)this.level(), new TeleportTransition(
++                        (ServerLevel)this.level(), new Vec3(x, y, z), this.getDeltaMovement(), this.getYRot(), this.getXRot(), TeleportTransition.DO_NOTHING
++                    ));
++                    return;
++                }
++            }
++            // Blast end - compatibility gate
+             this.snapTo(x, y, z, this.getYRot(), this.getXRot());
+             this.teleportPassengers();
          }
      }
  

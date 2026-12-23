@@ -50,7 +50,7 @@
                  0,
                  level.getGameRules()
                      .get(player.getAbilities().invulnerable ? GameRules.PLAYERS_NETHER_PORTAL_CREATIVE_DELAY : GameRules.PLAYERS_NETHER_PORTAL_DEFAULT_DELAY)
-@@ -121,52 +_,103 @@
+@@ -121,46 +_,112 @@
  
      @Override
      public @Nullable TeleportTransition getPortalDestination(ServerLevel currentLevel, Entity entity, BlockPos portalEntryPos) {
@@ -76,6 +76,7 @@
          BlockPos approximateExitPos = newWorldBorder.clampToBounds(entity.getX() * teleportationScale, entity.getY(), entity.getZ() * teleportationScale);
 -        return this.getExitPortal(newLevel, entity, portalEntryPos, approximateExitPos, toNether, newWorldBorder);
 -    }
+-
 +        // Paper start - Configurable portal search radius
 +        int portalSearchRadius = newLevel.paperConfig().environment.portalSearchRadius;
 +        if (entity.level().paperConfig().environment.portalSearchVanillaDimensionScaling && toNether) {
@@ -90,7 +91,14 @@
 +        newLevel = ((org.bukkit.craftbukkit.CraftWorld) result.to().getWorld()).getHandle();
 +        newWorldBorder = newLevel.getWorldBorder();
 +        approximateExitPos = newWorldBorder.clampToBounds(result.to().getX(), result.to().getY(), result.to().getZ());
-+        return this.getExitPortal(newLevel, entity, portalEntryPos, approximateExitPos, toNether, newWorldBorder, result);
++        // Blast start - mods change the code of vanilla
++        org.bukkit.craftbukkit.event.PortalEventResult previous = net.minecraft.world.level.portal.PortalForcer.useEvent(result);
++        try {
++            return this.getExitPortal(newLevel, entity, portalEntryPos, approximateExitPos, toNether, newWorldBorder);
++        } finally {
++            net.minecraft.world.level.portal.PortalForcer.useEvent(previous);
++        }
++        // Blast end - mods change the code of vanilla
 +        // CraftBukkit end
 +    }
 +
@@ -120,13 +128,13 @@
 +        });
 +    }
 +    // Folia end - region threading
- 
++
++    // Blast start - mods change the code of vanilla
      private @Nullable TeleportTransition getExitPortal(
--        ServerLevel newLevel, Entity entity, BlockPos portalEntryPos, BlockPos approximateExitPos, boolean toNether, WorldBorder worldBorder
-+        ServerLevel newLevel, Entity entity, BlockPos portalEntryPos, BlockPos approximateExitPos, boolean toNether, WorldBorder worldBorder, org.bukkit.craftbukkit.event.PortalEventResult result // CraftBukkit
+         ServerLevel newLevel, Entity entity, BlockPos portalEntryPos, BlockPos approximateExitPos, boolean toNether, WorldBorder worldBorder
      ) {
--        Optional<BlockPos> exitPortalPos = newLevel.getPortalForcer().findClosestPortalPosition(approximateExitPos, toNether, worldBorder);
-+        Optional<BlockPos> exitPortalPos = newLevel.getPortalForcer().findClosestPortalPosition(approximateExitPos, worldBorder, result.searchRadius()); // CraftBukkit
++        org.bukkit.craftbukkit.event.PortalEventResult event = net.minecraft.world.level.portal.PortalForcer.currentEvent(toNether); // CraftBukkit
+         Optional<BlockPos> exitPortalPos = newLevel.getPortalForcer().findClosestPortalPosition(approximateExitPos, toNether, worldBorder);
          BlockUtil.FoundRectangle exitPortal;
          TeleportTransition.PostTeleportTransition post;
          if (exitPortalPos.isPresent()) {
@@ -143,32 +151,37 @@
 +                blockPos -> newLevel.getBlockStateFromEmptyChunk(blockPos) == portalState // Folia - region threading
              );
              post = TeleportTransition.PLAY_PORTAL_SOUND.then(e -> e.placePortalTicket(pos));
--        } else {
+         } else {
 -            if (entity.isSpectator()) {
--                return null;
--            }
--
-+        } else if (result.canCreatePortal()) { // CraftBukkit
++            if (!event.canCreatePortal()) { // CraftBukkit
+                 return null;
+             }
+ 
              Direction.Axis sourcePortalAxis = entity.level().getBlockState(portalEntryPos).getOptionalValue(AXIS).orElse(Direction.Axis.X);
 -            Optional<BlockUtil.FoundRectangle> createdExit = newLevel.getPortalForcer().createPortal(approximateExitPos, sourcePortalAxis);
-+            Optional<BlockUtil.FoundRectangle> createdExit = newLevel.getPortalForcer().createPortal(approximateExitPos, sourcePortalAxis, entity, result.createRadius()); // CraftBukkit
-             if (createdExit.isEmpty()) {
+-            if (createdExit.isEmpty()) {
 -                LOGGER.error("Unable to create a portal, likely target out of worldborder");
++            net.minecraft.world.level.portal.PortalForcer.Creation creation = newLevel.getPortalForcer().startCreation(approximateExitPos, event.createRadius());
++            Optional<BlockUtil.FoundRectangle> createdExit = Optional.empty();
++            boolean created = false;
++            try {
++                createdExit = newLevel.getPortalForcer().createPortal(approximateExitPos, sourcePortalAxis);
++            } finally {
++                created = creation.finish(entity, createdExit.isPresent());
++            }
++            if (!created) {
 +                // LOGGER.error("Unable to create a portal, likely target out of worldborder"); // CraftBukkit
                  return null;
              }
  
-             exitPortal = createdExit.get();
-             post = TeleportTransition.PLAY_PORTAL_SOUND.then(TeleportTransition.PLACE_PORTAL_TICKET);
-         }
-+        // CraftBukkit start
-+        else {
-+            return null;
-+        }
-+        // CraftBukkit end
+@@ -170,6 +_,7 @@
  
          return getDimensionTransitionFromExit(entity, portalEntryPos, exitPortal, newLevel, post);
      }
++    // Blast end - mods change the code of vanilla
+ 
+     private static TeleportTransition getDimensionTransitionFromExit(
+         Entity entity,
 @@ -195,7 +_,7 @@
          return createDimensionTransition(newLevel, exitPortal, axis, offset, entity, postTeleportTransition);
      }

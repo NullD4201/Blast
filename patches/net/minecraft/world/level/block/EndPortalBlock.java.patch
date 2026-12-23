@@ -19,13 +19,21 @@
 +            org.bukkit.event.entity.EntityPortalEnterEvent event = new org.bukkit.event.entity.EntityPortalEnterEvent(entity.getBukkitEntity(), org.bukkit.craftbukkit.util.CraftLocation.toBukkit(pos, level), org.bukkit.PortalType.ENDER); // Paper - add portal type
 +            if (!event.callEvent()) return; // Paper - make cancellable
 +            // CraftBukkit end
-+            if (false && !level.isClientSide() && level.dimension() == Level.END && entity instanceof ServerPlayer player && !player.seenCredits) { // Folia - region threading - do not show credits
++            if (!level.isClientSide() && level.dimension() == Level.END && showCredits() && entity instanceof ServerPlayer player && !player.seenCredits) { // Folia - region threading - do not show credits // Blast - keep the call of vanilla, mods change it
 +                if (level.paperConfig().misc.disableEndCredits) {player.seenCredits = true; return;} // Paper - Option to disable end credits
                  player.showEndCredits();
              } else {
                  entity.setAsInsidePortal(this, pos);
-@@ -63,9 +_,8 @@
+@@ -61,11 +_,16 @@
+         }
+     }
  
++    // Blast start - keep the call of vanilla, mods change it
++    private static boolean showCredits() {
++        return false;
++    }
++    // Blast end - keep the call of vanilla, mods change it
++
      @Override
      public @Nullable TeleportTransition getPortalDestination(ServerLevel currentLevel, Entity entity, BlockPos portalEntryPos) {
 -        LevelData.RespawnData respawnData = currentLevel.getRespawnData();

@@ -1,30 +1,139 @@
 --- a/net/minecraft/world/level/portal/PortalForcer.java
 +++ b/net/minecraft/world/level/portal/PortalForcer.java
-@@ -11,6 +_,7 @@
+@@ -11,6 +_,8 @@
  import net.minecraft.world.entity.ai.village.poi.PoiManager;
  import net.minecraft.world.entity.ai.village.poi.PoiRecord;
  import net.minecraft.world.entity.ai.village.poi.PoiTypes;
++import net.minecraft.world.level.ChunkPos;
 +import net.minecraft.world.level.block.Block;
  import net.minecraft.world.level.block.Blocks;
  import net.minecraft.world.level.block.NetherPortalBlock;
  import net.minecraft.world.level.block.state.BlockState;
-@@ -39,17 +_,63 @@
+@@ -38,17 +_,48 @@
+         this.level = level;
      }
  
-     public Optional<BlockPos> findClosestPortalPosition(BlockPos approximateExitPos, boolean toNether, WorldBorder worldBorder) {
-+        // CraftBukkit start
-+        return findClosestPortalPosition(approximateExitPos, worldBorder, toNether ? 16 : 128); // Search Radius
++    // Blast start - mods change the code of vanilla
++    private static final ThreadLocal<org.bukkit.craftbukkit.event.@org.jspecify.annotations.Nullable PortalEventResult> EVENT = new ThreadLocal<>();
++
++    /** Uses the radii that plugins have chosen until the previous value is set again. */
++    public static org.bukkit.craftbukkit.event.@org.jspecify.annotations.Nullable PortalEventResult useEvent(org.bukkit.craftbukkit.event.@org.jspecify.annotations.Nullable PortalEventResult event) {
++        org.bukkit.craftbukkit.event.PortalEventResult previous = EVENT.get();
++        if (event == null) {
++            EVENT.remove();
++        } else {
++            EVENT.set(event);
++        }
++        return previous;
 +    }
 +
-+    public Optional<BlockPos> findClosestPortalPosition(BlockPos approximateExitPos, WorldBorder worldBorder, int radius) {
++    /** @return what plugins have chosen for the portal that is used now */
++    public static org.bukkit.craftbukkit.event.PortalEventResult currentEvent(boolean toNether) {
++        org.bukkit.craftbukkit.event.PortalEventResult event = EVENT.get();
++        return event != null ? event : new org.bukkit.craftbukkit.event.PortalEventResult(null, toNether ? 16 : 128, 16, true);
++    }
++
++    private static int createRadius() {
++        org.bukkit.craftbukkit.event.PortalEventResult event = EVENT.get();
++        return event == null ? 16 : event.createRadius();
++    }
++
++    // Mods change the calls, the variable "radius" and the second lambda, which has to be the second one of this class
+     public Optional<BlockPos> findClosestPortalPosition(BlockPos approximateExitPos, boolean toNether, WorldBorder worldBorder) {
          PoiManager poiManager = this.level.getPoiManager();
 -        int radius = toNether ? 16 : 128;
 -        poiManager.ensureLoadedAndValid(this.level, approximateExitPos, radius);
--        return poiManager.getInSquare(type -> type.is(PoiTypes.NETHER_PORTAL), approximateExitPos, radius, PoiManager.Occupancy.ANY)
--            .map(PoiRecord::getPos)
--            .filter(worldBorder::isWithinBounds)
++        org.bukkit.craftbukkit.event.PortalEventResult event = EVENT.get();
++        int radius = event != null ? event.searchRadius() : toNether ? 16 : 128;
++        // poiManager.ensureLoadedAndValid(this.level, approximateExitPos, radius); // Paper - optimise poi lookup - we can let it load as it reads
+         return poiManager.getInSquare(type -> type.is(PoiTypes.NETHER_PORTAL), approximateExitPos, radius, PoiManager.Occupancy.ANY)
+             .map(PoiRecord::getPos)
+             .filter(worldBorder::isWithinBounds)
 -            .filter(pos -> this.level.getBlockState(pos).hasProperty(BlockStateProperties.HORIZONTAL_AXIS))
--            .min(Comparator.<BlockPos>comparingDouble(p -> p.distSqr(approximateExitPos)).thenComparingInt(Vec3i::getY));
++            .filter(pos -> this.level.getBlockStateFromEmptyChunk(pos).hasProperty(BlockStateProperties.HORIZONTAL_AXIS) && !this.isAboveNetherCeiling(pos))
+             .min(Comparator.<BlockPos>comparingDouble(p -> p.distSqr(approximateExitPos)).thenComparingInt(Vec3i::getY));
+     }
+ 
++    private boolean isAboveNetherCeiling(BlockPos pos) {
++        return this.level.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.NETHER && this.level.paperConfig().environment.netherCeilingVoidDamageHeight.test(height -> pos.getY() >= height);
++    }
++
+     public Optional<BlockUtil.FoundRectangle> createPortal(BlockPos origin, Direction.Axis portalAxis) {
+         Direction direction = Direction.get(Direction.AxisDirection.POSITIVE, portalAxis);
+         double closestFullDistanceSqr = -1.0;
+@@ -57,10 +_,15 @@
+         BlockPos closestPartialPosition = null;
+         WorldBorder worldBorder = this.level.getWorldBorder();
+         int maxPlaceableY = Math.min(this.level.getMaxY(), this.level.getMinY() + this.level.getLogicalHeight() - 1);
++        // Paper start - Configurable nether ceiling damage; make sure the max height doesn't exceed the void damage height
++        if (this.level.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.NETHER && this.level.paperConfig().environment.netherCeilingVoidDamageHeight.enabled()) {
++            maxPlaceableY = Math.min(maxPlaceableY, this.level.paperConfig().environment.netherCeilingVoidDamageHeight.intValue() - 1);
++        }
++        // Paper end - Configurable nether ceiling damage
+         int edgeDistance = 1;
+         BlockPos.MutableBlockPos mutable = origin.mutable();
+ 
+-        for (BlockPos.MutableBlockPos columnPos : BlockPos.spiralAround(origin, 16, Direction.EAST, Direction.SOUTH)) {
++        for (BlockPos.MutableBlockPos columnPos : BlockPos.spiralAround(origin, createRadius(), Direction.EAST, Direction.SOUTH)) {
+             int height = Math.min(maxPlaceableY, this.level.getHeight(Heightmap.Types.MOTION_BLOCKING, columnPos.getX(), columnPos.getZ()));
+             if (worldBorder.isWithinBounds(columnPos) && worldBorder.isWithinBounds(columnPos.move(direction, 1))) {
+                 columnPos.move(direction.getOpposite(), 1);
+@@ -155,6 +_,102 @@
+         return Optional.of(new BlockUtil.FoundRectangle(closestFullPosition.immutable(), 2, 3));
+     }
+ 
++    /** Creates the portal and tells plugins about it before the blocks are placed. */
++    public Optional<BlockUtil.FoundRectangle> createPortal(BlockPos origin, Direction.Axis portalAxis, net.minecraft.world.entity.Entity entity, int createRadius) {
++        org.bukkit.craftbukkit.event.PortalEventResult previous = useEvent(new org.bukkit.craftbukkit.event.PortalEventResult(null, createRadius, createRadius, true));
++        Optional<BlockUtil.FoundRectangle> created = Optional.empty();
++        Creation creation = this.startCreation(origin, createRadius);
++        try {
++            created = this.createPortal(origin, portalAxis);
++        } finally {
++            useEvent(previous);
++            if (!creation.finish(entity, created.isPresent())) {
++                created = Optional.empty();
++            }
++        }
++        return created;
++    }
++
++    /** Records the blocks that are placed until {@link Creation#finish} is called. */
++    public Creation startCreation(BlockPos origin, int createRadius) {
++        // the recorded blocks belong to a region, which may change while chunks are loading
++        for (ChunkPos pos : ChunkPos.rangeClosed(ChunkPos.containing(origin.offset(-createRadius - 2, 0, -createRadius - 2)), ChunkPos.containing(origin.offset(createRadius + 2, 0, createRadius + 2))).toList()) {
++            this.level.getChunk(pos.x(), pos.z());
++        }
++        io.papermc.paper.threadedregions.RegionizedWorldData data = this.level.getCurrentWorldData();
++        io.papermc.paper.threadedregions.RegionizedWorldData.Captures captures = data.suspendCaptures();
++        data.captureTreeGeneration = true;
++        return new Creation(this.level, data, captures);
++    }
++
++    public record Creation(ServerLevel level, io.papermc.paper.threadedregions.RegionizedWorldData data, io.papermc.paper.threadedregions.RegionizedWorldData.Captures captures) {
++        /** @return whether the portal exists now */
++        public boolean finish(net.minecraft.world.entity.@org.jspecify.annotations.Nullable Entity entity, boolean created) {
++            java.util.List<org.bukkit.craftbukkit.block.CraftBlockState> blocks = new java.util.ArrayList<>(this.data.capturedBlockStates.values());
++            this.captures.restore();
++            if (!created) {
++                return false;
++            }
++            org.bukkit.event.world.PortalCreateEvent event = new org.bukkit.event.world.PortalCreateEvent(
++                (java.util.List<org.bukkit.block.BlockState>)(java.util.List)blocks, this.level.getWorld(), entity == null ? null : entity.getBukkitEntity(), org.bukkit.event.world.PortalCreateEvent.CreateReason.NETHER_PAIR
++            );
++            if (!event.callEvent()) {
++                return false;
++            }
++            for (org.bukkit.craftbukkit.block.CraftBlockState block : blocks) {
++                block.place(block.getFlags());
++            }
++            return true;
++        }
++    }
++    // Blast end - mods change the code of vanilla
++
++    public Optional<BlockPos> findClosestPortalPosition(BlockPos approximateExitPos, WorldBorder worldBorder, int radius) {
++        PoiManager poiManager = this.level.getPoiManager();
 +        // int radius = toNether ? 16 : 128;
 +        // CraftBukkit end
 +        // Paper start - optimise poi lookup
@@ -67,87 +176,11 @@
 +        // now we're done
 +        return Optional.ofNullable(lowestYRecord == null ? null : lowestYRecord.getPos());
 +        // Paper end - optimise poi lookup
-     }
- 
-     public Optional<BlockUtil.FoundRectangle> createPortal(BlockPos origin, Direction.Axis portalAxis) {
-+        // CraftBukkit start
-+        return this.createPortal(origin, portalAxis, null, 16);
 +    }
 +
-+    public Optional<BlockUtil.FoundRectangle> createPortal(BlockPos origin, Direction.Axis portalAxis, net.minecraft.world.entity.Entity entity, int createRadius) {
-+        // CraftBukkit end
-         Direction direction = Direction.get(Direction.AxisDirection.POSITIVE, portalAxis);
-         double closestFullDistanceSqr = -1.0;
-         BlockPos closestFullPosition = null;
-@@ -57,10 +_,15 @@
-         BlockPos closestPartialPosition = null;
-         WorldBorder worldBorder = this.level.getWorldBorder();
-         int maxPlaceableY = Math.min(this.level.getMaxY(), this.level.getMinY() + this.level.getLogicalHeight() - 1);
-+        // Paper start - Configurable nether ceiling damage; make sure the max height doesn't exceed the void damage height
-+        if (this.level.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.NETHER && this.level.paperConfig().environment.netherCeilingVoidDamageHeight.enabled()) {
-+            maxPlaceableY = Math.min(maxPlaceableY, this.level.paperConfig().environment.netherCeilingVoidDamageHeight.intValue() - 1);
-+        }
-+        // Paper end - Configurable nether ceiling damage
-         int edgeDistance = 1;
-         BlockPos.MutableBlockPos mutable = origin.mutable();
- 
--        for (BlockPos.MutableBlockPos columnPos : BlockPos.spiralAround(origin, 16, Direction.EAST, Direction.SOUTH)) {
-+        for (BlockPos.MutableBlockPos columnPos : BlockPos.spiralAround(origin, createRadius, Direction.EAST, Direction.SOUTH)) { // CraftBukkit
-             int height = Math.min(maxPlaceableY, this.level.getHeight(Heightmap.Types.MOTION_BLOCKING, columnPos.getX(), columnPos.getZ()));
-             if (worldBorder.isWithinBounds(columnPos) && worldBorder.isWithinBounds(columnPos.move(direction, 1))) {
-                 columnPos.move(direction.getOpposite(), 1);
-@@ -104,6 +_,7 @@
-             closestFullDistanceSqr = closestPartialDistanceSqr;
-         }
- 
-+        org.bukkit.craftbukkit.util.BlockStateListPopulator blockList = new org.bukkit.craftbukkit.util.BlockStateListPopulator(this.level); // CraftBukkit - Use BlockStateListPopulator
-         if (closestFullDistanceSqr == -1.0) {
-             int minStartY = Math.max(this.level.getMinY() - -1, 70);
-             int maxStartY = maxPlaceableY - 9;
-@@ -128,7 +_,7 @@
-                             height,
-                             width * direction.getStepZ() + box * clockWise.getStepZ()
-                         );
--                        this.level.setBlockAndUpdate(mutable, blockState);
-+                        blockList.setBlock(mutable, blockState, Block.UPDATE_ALL); // CraftBukkit
-                     }
-                 }
-             }
-@@ -138,7 +_,7 @@
-             for (int height = -1; height < 4; height++) {
-                 if (width == -1 || width == 2 || height == -1 || height == 3) {
-                     mutable.setWithOffset(closestFullPosition, width * direction.getStepX(), height, width * direction.getStepZ());
--                    this.level.setBlockAndUpdate(mutable, Blocks.OBSIDIAN.defaultBlockState());
-+                    blockList.setBlock(mutable, Blocks.OBSIDIAN.defaultBlockState(), Block.UPDATE_ALL); // CraftBukkit
-                 }
-             }
-         }
-@@ -146,12 +_,22 @@
-         BlockState portalBlockState = Blocks.NETHER_PORTAL.defaultBlockState().setValue(NetherPortalBlock.AXIS, portalAxis);
- 
-         for (int width = 0; width < 2; width++) {
--            for (int height = 0; height < 3; height++) {
--                mutable.setWithOffset(closestFullPosition, width * direction.getStepX(), height, width * direction.getStepZ());
--                this.level.setBlock(mutable, portalBlockState, 18);
-+            for (int heightx = 0; heightx < 3; heightx++) {
-+                mutable.setWithOffset(closestFullPosition, width * direction.getStepX(), heightx, width * direction.getStepZ());
-+                blockList.setBlock(mutable, portalBlockState, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE); // CraftBukkit
-             }
-         }
- 
-+        // CraftBukkit start
-+        org.bukkit.World bworld = this.level.getWorld();
-+        org.bukkit.event.world.PortalCreateEvent event = new org.bukkit.event.world.PortalCreateEvent((java.util.List<org.bukkit.block.BlockState>) (java.util.List) blockList.getSnapshotBlocks(), bworld, entity == null ? null : entity.getBukkitEntity(), org.bukkit.event.world.PortalCreateEvent.CreateReason.NETHER_PAIR);
-+
-+        this.level.getCraftServer().getPluginManager().callEvent(event);
-+        if (event.isCancelled()) {
-+            return Optional.empty();
-+        }
-+        blockList.placeBlocks();
-+        // CraftBukkit end
-         return Optional.of(new BlockUtil.FoundRectangle(closestFullPosition.immutable(), 2, 3));
-     }
- 
+     private boolean canPortalReplaceBlock(BlockPos.MutableBlockPos pos) {
+         BlockState blockState = this.level.getBlockState(pos);
+         return blockState.canBeReplaced() && blockState.getFluidState().isEmpty();
 @@ -168,6 +_,13 @@
                  mutable.setWithOffset(
                      origin, direction.getStepX() * width + clockWise.getStepX() * offset, height, direction.getStepZ() * width + clockWise.getStepZ() * offset

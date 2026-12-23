@@ -626,10 +626,11 @@ public final class PoiAccess {
         // First up, we need to iterate the chunks
         // all the values here are in chunk sections
         final int lowerX = Mth.floor(sourcePosition.getX() - range) >> 4;
-        final int lowerY = Math.max(WorldUtil.getMinSection(poiStorage.levelHeightAccessor), Mth.floor(sourcePosition.getY() - range) >> 4);
+        final boolean anyY = maxDistanceSqr == Double.MAX_VALUE; // Blast - a square has no limits on the y axis
+        final int lowerY = anyY ? WorldUtil.getMinSection(poiStorage.levelHeightAccessor) : Math.max(WorldUtil.getMinSection(poiStorage.levelHeightAccessor), Mth.floor(sourcePosition.getY() - range) >> 4);
         final int lowerZ = Mth.floor(sourcePosition.getZ() - range) >> 4;
         final int upperX = Mth.floor(sourcePosition.getX() + range) >> 4;
-        final int upperY = Math.min(WorldUtil.getMaxSection(poiStorage.levelHeightAccessor), Mth.floor(sourcePosition.getY() + range) >> 4);
+        final int upperY = anyY ? WorldUtil.getMaxSection(poiStorage.levelHeightAccessor) : Math.min(WorldUtil.getMaxSection(poiStorage.levelHeightAccessor), Mth.floor(sourcePosition.getY() + range) >> 4);
         final int upperZ = Mth.floor(sourcePosition.getZ() + range) >> 4;
 
         // Vanilla iterates by x until max is reached then increases z
