@@ -35,7 +35,7 @@ import net.minecraft.world.phys.Vec3;
  * Blast API 의 자동 시험. 서버의 시험 플러그인(bench/api)이 로그에 "APIASK 번호 봇 질문" 을 쓰면, 접속한 봇이 실제로 받은 패킷을 기준으로
  * 답하거나 요청한 행동을 하고 콘솔 명령어로 결과를 알려 준다.
  *
- * <pre>java -cp ... bench/ApiBench.java 서버폴더 서버jar 포트</pre>
+ * <pre>java -cp ... bench/ApiBench.java 서버폴더 서버jar 포트 [데이터 팩 폴더]</pre>
  */
 public final class ApiBench {
 
@@ -248,6 +248,17 @@ public final class ApiBench {
             "allow-flight=true", "enforce-secure-profile=false", "difficulty=easy", "pause-when-empty-seconds=-1", "spawn-monsters=false", ""));
         if (!Files.exists(dir.resolve("bukkit.yml"))) Files.writeString(dir.resolve("bukkit.yml"), "settings:\n  connection-throttle: -1\n");
 
+        if (args.length > 3) {
+            Path pack = Path.of(args[3]), target = dir.resolve("world/datapacks/test");
+            try (var files = Files.walk(pack)) {
+                for (Path file : files.filter(Files::isRegularFile).toList()) {
+                    Path copy = target.resolve(pack.relativize(file).toString());
+                    Files.createDirectories(copy.getParent());
+                    Files.copy(file, copy);
+                }
+            }
+        }
+
         Process server = new ProcessBuilder(ProcessHandle.current().info().command().orElse("java"), "-Xmx3G", "-XX:ActiveProcessorCount=8", "-jar", jar.toString(), "nogui")
             .directory(dir.toFile()).redirectErrorStream(true).start();
         Runtime.getRuntime().addShutdownHook(new Thread(server::destroyForcibly));
@@ -282,7 +293,8 @@ public final class ApiBench {
                 done.countDown();
             }
         });
-        if (!joined.await(3, TimeUnit.MINUTES)) {
+        boolean bots = !Boolean.getBoolean("noBots"); // 블록을 추가하는 모드가 있으면 봇이 접속할 수 없다
+        if (!joined.await(bots ? 180 : 40, TimeUnit.SECONDS) && bots) {
             System.out.println("봇이 접속하지 못했습니다: " + clients[0].closeReason + " / " + clients[1].closeReason);
         } else {
             write(console, "gamerule advance_time false");

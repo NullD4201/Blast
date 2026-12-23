@@ -153,7 +153,8 @@ final class CauseChecks extends Checks {
         });
         this.cause("command and chat of a player", () -> { // 서버는 두 패킷을 틱 스레드 밖에서 받는다
             final var typed = this.watch(org.bukkit.event.player.PlayerCommandPreprocessEvent.class, listener, event -> true);
-            final var seen = this.watch(EntitySpawnEvent.class, listener, event -> event.getEntity() instanceof Zombie);
+            final var seen = this.watch(EntitySpawnEvent.class, listener, event -> event.getEntity() instanceof Zombie
+                && event.getEntity().getEntitySpawnReason() == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.COMMAND);
             final var chat = this.watch(io.papermc.paper.event.player.AsyncChatEvent.class, listener, event -> true);
             this.ask(0, "command summon zombie ~ ~ ~1 {NoAI:1b}");
             this.untilTrue(() -> seen.get() != null);

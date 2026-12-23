@@ -98,6 +98,7 @@ final class ToolChecks extends Checks {
         });
         this.test("tasks: entity", () -> {
             final Zombie zombie = await(api.tasks().call(home, () -> home.getWorld().spawn(home, Zombie.class, mob -> {
+                mob.leaveVehicle(); // 드물게 닭을 타고 나오면 순간이동할 수 없다
                 mob.setAI(false);
                 mob.setRemoveWhenFarAway(false);
             })));

@@ -120,7 +120,7 @@ public final class GateMod {
     private static String report() {
         final long sum = PLAIN.values().stream().mapToLong(Integer::longValue).sum();
         final boolean ok = sum == plainTotal && FAILURES.get() == 0L && ACCESSES.get() > 0L && most("listener") == 1 && most("automatic") == 1
-            && most("serialized") == 1 && most("parallel") > 1 == blast.BlastConfig.regionThreading && most("version") == 1 && most("disabled") == 0 && most("disabled class") == 0;
+            && most("serialized") == 1 && most("parallel") > 1 == blast.BlastConfig.regionThreading && most("version") == 1 && most("moved constructor") == 1 && most("moved tick") == 1 && most("disabled") == 0 && most("disabled class") == 0;
         return "GATETEST mod " + (ok ? "OK" : "FAILED") + " calls=" + sum + "/" + plainTotal + " failures=" + FAILURES + " " + PROBES;
     }
 }

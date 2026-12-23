@@ -75,6 +75,7 @@ final class AiChecks extends Checks {
         final Location at = bot(0).getLocation().add(0, 0, 4);
         final Zombie zombie = this.at(at, () -> at.getWorld().spawn(at, Zombie.class, mob -> {
             mob.setShouldBurnInDay(false);
+            mob.leaveVehicle(); // 드물게 닭을 타고 나오면 순간이동할 수 없다
             mob.setAdult();
             mob.getEquipment().clear(); // 드물게 창을 가지고 나와 다른 시험의 엔티티를 공격한다
         }));

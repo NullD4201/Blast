@@ -98,6 +98,21 @@ final class TeleportChecks extends Checks {
             Thread.sleep(1000);
             check(this.on(player, () -> player.getLocation().distance(far) > 1000.0), "wrong place");
         });
+        this.test("teleport: a method of the server moves a mob to another region", () -> {
+            final Location far = home.clone().add(80_000, 0, 0);
+            final org.bukkit.entity.Entity pig = this.at(home, () -> home.getWorld().spawn(home, org.bukkit.entity.Pig.class));
+            this.on(pig, () -> {
+                blast.gate.CompatGate.run(blast.gate.ServerTasks.UNKNOWN, () ->
+                    ((org.bukkit.craftbukkit.entity.CraftEntity) pig).getHandle().teleportTo(far.getX(), far.getY(), far.getZ()));
+                return null;
+            });
+            this.at(far, () -> {
+                check(pig.isValid() && pig.getLocation().distance(far) < 3.0, pig.getLocation());
+                check(far.getChunk().getEntities().length > 0, "not in the chunk");
+                pig.remove();
+                return null;
+            });
+        });
         this.teleport(player, home);
     }
 }

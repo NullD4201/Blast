@@ -68,7 +68,7 @@ java -cp <서버 클래스패스> bench/RegionTest.java 25 false
 |---|---|
 | `gate-plugin.jar` | 월드 생성·언로드, 텔레포트, 틱 중인 플레이어의 월드 이동, scoreboard, 비동기 이벤트를 region을 구분하지 않고 사용. 플레이어가 추방되면 실패 |
 | `gate-parallel.jar` | Folia 지원을 선언한 플러그인. 동시에 실행되고 다른 region 접근은 거부되어야 함. 게이트를 점유한 스레드에서 허용된 접근은 `gated`로 따로 집계. 블록을 캐던 플레이어가 먼 곳으로 이동한 상황도 검사 |
-| `gate-mod.jar` | 삽입 메서드별로 비활성화, 직렬, 병렬 규칙을 적용하는 모드. 자주 언로드되는 청크도 여러 플레이어가 번갈아 사용 |
+| `gate-mod.jar` | 삽입 메서드별로 비활성화, 직렬, 병렬 규칙을 적용하는 모드. 인자가 바뀐 바닐라 메서드에 Mixin이 자동으로 맞춰지는지도 검사. 자주 언로드되는 청크도 여러 플레이어가 번갈아 사용 |
 
 1. `bash bench/gate/build.sh <JDK 25 bin 폴더> <클래스 경로 인자 파일> <출력 폴더>`로 빌드합니다.
 2. 플러그인 두 개는 `plugins/`, 모드는 `mods/`, `gate/mixins.yml`은 `blast-config/`에 복사합니다.
@@ -84,6 +84,40 @@ java -cp <서버 클래스패스> bench/RegionTest.java 25 false
 2. `java -cp <바닐라 클래스패스> bench/ApiBench.java <서버 폴더> <서버 jar> <포트>`로 실행합니다.
 
 로그 끝에 `APITEST DONE passed N, failed 0`이 기록되어야 통과입니다. 기본 설정, 시험 플러그인을 `parallel`로 지정한 설정, 안전 모드에서 각각 실행합니다.
+
+## 모드 포털 시험
+
+`compat/plugin/`은 실제 포털 모드를 설치한 서버에서 봇과 돼지를 이동시키고, 설치된 모드에 맞는 시험만 실행합니다. `compat/datapack/`에는 시험용 차원과 포털 설정이 있습니다.
+
+1. `compat/plugin/apitest/ModPortalTest.java`를 `api/plugin/apitest/Checks.java`와 함께 컴파일하고, `compat/plugin/plugin.yml`을 포함한 jar를 `plugins/`에 복사합니다.
+2. 시험할 모드와 의존성을 `mods/`에 복사합니다.
+3. `java -cp <바닐라 클래스패스> bench/ApiBench.java <서버 폴더> <서버 jar> <포트> bench/compat/datapack`으로 실행합니다. 블록을 추가하는 모드에는 바닐라 봇이 접속할 수 없으므로 `-DnoBots=true`를 추가합니다.
+
+통과 기준은 Blast API 시험과 같습니다.
+
+## 메서드 재정의 시험
+
+`compat/mod/`는 인자가 추가된 바닐라 메서드를 원래 형태로 재정의하는 모드입니다. 서버가 모드의 코드를 실행하는지, `super` 호출에서 추가 인자가 유지되는지 확인합니다.
+
+1. **순정 NeoForge의 Minecraft jar를 클래스 경로의 맨 앞에 두고** `compat/mod/overridetest/`를 컴파일합니다. Blast의 클래스로 컴파일하면 실제 모드와 형태가 달라집니다.
+2. `compat/mod/META-INF`를 포함한 jar를 `mods/`에 복사합니다.
+3. `java -DnoBots=true -cp <바닐라 클래스패스> bench/ApiBench.java <서버 폴더> <서버 jar> <포트>`로 실행합니다. 통과 기준은 Blast API 시험과 같습니다.
+
+## 옮겨진 메서드 목록 생성
+
+`compat/MovedMethods.java`는 NeoForge와 Blast의 Minecraft jar를 비교해, 패치가 인자를 바꾼 메서드의 목록을 만듭니다. Mixin 자동 조정에 사용합니다. 모드가 재정의하는 메서드와 서버가 호출하는 메서드의 대응표도 함께 만듭니다.
+
+```powershell
+java -cp <asm;asm-tree> bench/compat/MovedMethods.java <NeoForge의 Minecraft jar> <Blast의 Minecraft jar> coremods/src/main/resources/blast/moved-methods.txt coremods/src/main/resources/blast/overridden-methods.txt
+```
+
+`is not called`로 출력되는 항목은 바닐라 하위 클래스가 원래 형태만 재정의한 경우입니다. 서버가 원래 형태를 호출하는지 확인해야 합니다.
+
+`compat/MissingMembers.java`는 NeoForge에는 있지만 Blast에는 없는 메서드와 필드를 출력합니다. jar만 비교하므로 실행 중에 추가되는 메서드(`VanillaBridges`)도 누락으로 표시됩니다.
+
+```powershell
+java -cp <asm;asm-tree> bench/compat/MissingMembers.java <NeoForge의 Minecraft jar> <Blast의 Minecraft jar>
+```
 
 ## 월드 생성 시험
 
