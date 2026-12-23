@@ -10,6 +10,8 @@ tasks.withType(JavaCompile).configureEach {
 
 dependencies {
     compileOnly 'org.jetbrains:annotations:26.0.2-1'
+    compileOnly "net.neoforged.fancymodloader:loader:${project.fancy_mod_loader_version}"
+    compileOnly 'org.slf4j:slf4j-api:2.0.17'
     annotationProcessor 'org.projectlombok:lombok:1.18.42'
     compileOnly 'org.projectlombok:lombok:1.18.42'
 
