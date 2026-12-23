@@ -1247,7 +1247,8 @@ public abstract class CraftEntity implements org.bukkit.entity.Entity {
                 Entity.TELEPORT_FLAG_LOAD_CHUNK | Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS, // preserve behavior with old API: dismount the entity so it can teleport
                 (Entity entityTp) -> {
                     ret.complete(Boolean.TRUE);
-                }
+                },
+                () -> ret.complete(Boolean.FALSE) // Blast - load the target of a teleport while the player is still in the world
             );
             if (!success) {
                 ret.complete(Boolean.FALSE);

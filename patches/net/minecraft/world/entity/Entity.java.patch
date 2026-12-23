@@ -2486,7 +2486,7 @@
      }
  
      public boolean isInvulnerable() {
-@@ -3135,23 +_,876 @@
+@@ -3135,23 +_,990 @@
      }
  
      public void restoreFrom(Entity oldEntity) {
@@ -2851,9 +2851,110 @@
 +        );
 +    }
 +
++    // Blast start - load the target of a teleport while the player is still in the world
++    /** A teleport that waits for its target. The entity stays where it is and keeps ticking. */
++    private static final class WaitingTeleport {
++        private final @Nullable Runnable failed;
++        private final java.util.concurrent.atomic.AtomicBoolean reported = new java.util.concurrent.atomic.AtomicBoolean();
++
++        private WaitingTeleport(final @Nullable Runnable failed) {
++            this.failed = failed;
++        }
++
++        private void fail() {
++            if (this.failed != null && !this.reported.getAndSet(true)) {
++                this.failed.run();
++            }
++        }
++    }
++
++    private @Nullable WaitingTeleport waitingTeleport;
++
++    /** Something else has moved this entity, which replaces a teleport that still waits for its target. */
++    public final void cancelWaitingTeleport() {
++        final WaitingTeleport waiting = this.waitingTeleport;
++        this.waitingTeleport = null;
++        if (waiting != null) {
++            waiting.fail();
++        }
++    }
++
++    private static boolean isLoadedForTeleport(final ServerLevel destination, final int chunkX, final int chunkZ) {
++        for (int z = chunkZ - 1; z <= chunkZ + 1; ++z) {
++            for (int x = chunkX - 1; x <= chunkX + 1; ++x) {
++                if (destination.moonrise$getFullChunkIfLoaded(x, z) == null) {
++                    return false;
++                }
++            }
++        }
++        return true;
++    }
++
++    /**
++     * Without this, a player is in no region until the target has been generated. When many players are sent to new
++     * terrain at once, each of them would freeze for several seconds.
++     */
++    private void teleportWhenLoaded(final ServerLevel destination, final Vec3 pos, final Float yaw, final Float pitch, final Vec3 velocity,
++                                    final org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause, final long teleportFlags,
++                                    final java.util.function.@Nullable Consumer<Entity> teleportComplete, final @Nullable Runnable teleportFailed) {
++        final WaitingTeleport waiting = new WaitingTeleport(teleportFailed);
++        this.waitingTeleport = waiting;
++        final int chunkX = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkX(pos);
++        final int chunkZ = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkZ(pos);
++        final var tickets = destination.moonrise$getChunkTaskScheduler().chunkHolderManager;
++        final int level = ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.FULL_LOADED_TICKET_LEVEL;
++        final Long holdId = Long.valueOf(TELEPORT_HOLD_TICKET_GEN.getAndIncrement());
++        destination.loadChunks(chunkX - 1, chunkZ - 1, chunkX + 1, chunkZ + 1, ca.spottedleaf.concurrentutil.util.Priority.HIGHER, chunks -> {
++            final List<ChunkPos> held = chunks.stream().filter(java.util.Objects::nonNull).map(net.minecraft.world.level.chunk.ChunkAccess::getPos).toList();
++            for (final ChunkPos chunk : held) {
++                tickets.addTicketAtLevel(TicketType.TELEPORT_HOLD_TICKET, chunk, level, holdId);
++            }
++            final Runnable release = () -> {
++                for (final ChunkPos chunk : held) {
++                    tickets.addTicketAtLevel(TicketType.POST_TELEPORT, chunk, level, null);
++                    tickets.removeTicketAtLevel(TicketType.TELEPORT_HOLD_TICKET, chunk, level, holdId);
++                }
++            };
++            final boolean scheduled = this.getBukkitEntity().taskScheduler.schedule((final Entity entity) -> {
++                try {
++                    if (entity.waitingTeleport != waiting) {
++                        return; // cancelled, which has already been reported
++                    }
++                    entity.waitingTeleport = null;
++                    if (!entity.teleportAsync(destination, pos, yaw, pitch, velocity, cause, teleportFlags, teleportComplete, teleportFailed, true)) {
++                        waiting.fail();
++                    }
++                } finally {
++                    release.run();
++                }
++            }, (final Entity retired) -> {
++                release.run();
++                waiting.fail();
++            }, 1L);
++            if (!scheduled) {
++                release.run();
++                waiting.fail();
++            }
++        });
++    }
++
 +    public final boolean teleportAsync(ServerLevel destination, Vec3 pos, Float yaw, Float pitch, Vec3 velocity,
 +                                       org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause, long teleportFlags,
 +                                       java.util.function.Consumer<Entity> teleportComplete) {
++        return this.teleportAsync(destination, pos, yaw, pitch, velocity, cause, teleportFlags, teleportComplete, null, false);
++    }
++
++    /** @param teleportFailed called when the teleport fails after this method has returned true */
++    public final boolean teleportAsync(ServerLevel destination, Vec3 pos, Float yaw, Float pitch, Vec3 velocity,
++                                       org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause, long teleportFlags,
++                                       java.util.function.@Nullable Consumer<Entity> teleportComplete, @Nullable Runnable teleportFailed) {
++        return this.teleportAsync(destination, pos, yaw, pitch, velocity, cause, teleportFlags, teleportComplete, teleportFailed, false);
++    }
++
++    private boolean teleportAsync(ServerLevel destination, Vec3 pos, Float yaw, Float pitch, Vec3 velocity,
++                                  org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause, long teleportFlags,
++                                  java.util.function.@Nullable Consumer<Entity> teleportComplete, @Nullable Runnable teleportFailed, boolean targetWasLoaded) {
++        // Blast end - load the target of a teleport while the player is still in the world
 +        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot teleport entity async");
 +
 +        if (!ServerLevel.isInSpawnableBounds(new BlockPos(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getBlockX(pos), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getBlockY(pos), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getBlockZ(pos)))) {
@@ -2886,6 +2987,7 @@
 +        }
 +
 +        // TODO any events that can modify go HERE
++        this.cancelWaitingTeleport(); // Blast - load the target of a teleport while the player is still in the world
 +
 +        // check for same region
 +        if (destination == this.level()
@@ -2924,6 +3026,16 @@
 +            return true;
 +        }
 +
++        // Blast start - load the target of a teleport while the player is still in the world
++        if (!targetWasLoaded && (teleportFlags & TELEPORT_FLAG_LOAD_CHUNK) != 0L
++                && cause != org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.END_GATEWAY // would start again in every tick
++                && this.getSelfAndPassengers().anyMatch(entity -> entity instanceof ServerPlayer)
++                && !isLoadedForTeleport(destination, ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkX(pos), ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkZ(pos))) {
++            this.teleportWhenLoaded(destination, pos, yaw, pitch, velocity, cause, teleportFlags, teleportComplete, teleportFailed);
++            return true;
++        }
++        // Blast end - load the target of a teleport while the player is still in the world
++
 +        EntityTreeNode passengerTree = this.detachPassengers();
 +        List<EntityTreeNode> fullPassengerTree = passengerTree.getFullTree();
 +        ServerLevel originWorld = (ServerLevel)this.level;
@@ -2942,6 +3054,7 @@
 +    }
 +
 +    public void preChangeDimension() {
++        this.cancelWaitingTeleport(); // Blast - load the target of a teleport while the player is still in the world
 +        if (this instanceof Leashable leashable) {
 +            leashable.dropLeash();
 +        }
@@ -3289,6 +3402,7 @@
 +    // Folia end - region threading
 +
      public @Nullable Entity teleport(TeleportTransition transition) {
++        this.cancelWaitingTeleport(); // Blast - load the target of a teleport while the player is still in the world
 +        blast.gate.CompatGate.require(this, "Must use teleportAsync while in region threading"); // Blast - compatibility gate
 +        // Paper start - Fix item duplication and teleport issues
 +        if ((!this.isAlive() || !this.valid) && (transition.newLevel() != this.level)) {

@@ -42,7 +42,8 @@ public final class TeleportUtils {
                         }
                         (useFromRootVehicle ? realFrom.getRootVehicle() : realFrom).teleportAsync(
                             ((CraftWorld)loc.getWorld()).getHandle(), pos, null, null, null,
-                            cause, teleportFlags, onComplete
+                            cause, teleportFlags, onComplete,
+                            onComplete == null ? null : () -> onComplete.accept(null) // Blast - load the target of a teleport while the player is still in the world
                         );
                     },
                     (final Entity retired) -> {

@@ -1292,7 +1292,7 @@
          }
      }
  
-@@ -1136,7 +_,366 @@
+@@ -1136,7 +_,368 @@
          }
      }
  
@@ -1355,6 +1355,7 @@
 +
 +        ca.spottedleaf.concurrentutil.completable.CallbackCompletable<org.bukkit.Location> spawnPosComplete =
 +            new ca.spottedleaf.concurrentutil.completable.CallbackCompletable<>();
++        this.cancelWaitingTeleport(); // Blast - load the target of a teleport while the player is still in the world
 +        boolean[] usedRespawnAnchor = new boolean[1];
 +        // Blast start - respawn events
 +        final ServerPlayer.RespawnPosAngle[] respawnBlock = new ServerPlayer.RespawnPosAngle[1];
@@ -1652,6 +1653,7 @@
 +
 +    @Override
      public @Nullable ServerPlayer teleport(TeleportTransition transition) {
++        this.cancelWaitingTeleport(); // Blast - load the target of a teleport while the player is still in the world
 +        blast.gate.CompatGate.require(this, "Must use teleportAsync while in region threading"); // Blast - compatibility gate
 +        if (this.isSleeping()) return null; // CraftBukkit - SPIGOT-3154
 +        if (!net.neoforged.neoforge.common.CommonHooks.onTravelToDimension(this, transition.newLevel().dimension()))
