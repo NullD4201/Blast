@@ -96,7 +96,10 @@ final class ViewChecks extends Checks {
             this.sees(0, block(at.clone().add(0, 10, 0)), "air");
         });
 
-        final Zombie zombie = this.at(home, () -> home.getWorld().spawn(home.clone().add(2, 0, 2), Zombie.class, mob -> mob.setAI(false)));
+        final Zombie zombie = this.at(home, () -> home.getWorld().spawn(home.clone().add(2, 0, 2), Zombie.class, mob -> {
+            mob.setAI(false);
+            mob.getEquipment().clear();
+        }));
         this.test("view: hide entity", () -> {
             this.sees(0, "entity " + zombie.getEntityId(), "true");
             view.hide(zombie);

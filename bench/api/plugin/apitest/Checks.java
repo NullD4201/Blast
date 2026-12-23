@@ -121,6 +121,26 @@ abstract class Checks {
         }
     }
 
+    /** 플러그인이 플레이어의 이동을 취소하는 동안 실행한다. */
+    void withoutMovement(final int bot, final Body body) throws Exception {
+        final AtomicInteger cancelled = new AtomicInteger();
+        final org.bukkit.event.Listener listener = new org.bukkit.event.Listener() {
+        };
+        Bukkit.getPluginManager().registerEvent(org.bukkit.event.player.PlayerMoveEvent.class, listener, org.bukkit.event.EventPriority.NORMAL, (ignored, event) -> {
+            if (event instanceof final org.bukkit.event.player.PlayerMoveEvent move && !(event instanceof org.bukkit.event.player.PlayerTeleportEvent)
+                && move.getPlayer().equals(bot(bot))) {
+                move.setCancelled(true);
+                cancelled.incrementAndGet();
+            }
+        }, this.plugin);
+        try {
+            body.run();
+        } finally {
+            org.bukkit.event.HandlerList.unregisterAll(listener);
+        }
+        check(cancelled.get() > 0, "no movement was cancelled");
+    }
+
     void teleport(final Entity entity, final Location location) throws Exception {
         check(entity.teleportAsync(location).get(15, TimeUnit.SECONDS), "teleport failed");
     }

@@ -54,6 +54,18 @@ final class TeleportChecks extends Checks {
             check(this.on(player, () -> player.getLocation().distance(near) < 3.0), "wrong place");
         });
 
+        this.test("teleport: a cancelled movement keeps a waiting one", () -> {
+            final Location far = home.clone().add(60_000, 0, 20_000);
+            this.withoutMovement(1, () -> {
+                final CompletableFuture<Boolean> teleport = this.on(player, () -> player.teleportAsync(far));
+                this.ask(1, "look 90");
+                check(result(teleport), "failed");
+                this.ask(1, "look 180");
+                Thread.sleep(200);
+            });
+            check(this.on(player, () -> player.getLocation().distance(far) < 3.0), "wrong place");
+        });
+
         this.test("teleport: a passenger's vehicle", () -> {
             final Location far = home.clone().add(40_000, 0, 20_000);
             final org.bukkit.entity.Entity[] boat = new org.bukkit.entity.Entity[1];

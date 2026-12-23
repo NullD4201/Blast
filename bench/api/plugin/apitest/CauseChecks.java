@@ -167,7 +167,11 @@ final class CauseChecks extends Checks {
             final var spawned = this.watch(EntitySpawnEvent.class, listener, event -> event.getEntity() instanceof Skeleton
                 && event.getEntity().getEntitySpawnReason() == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM);
             final var damaged = this.watch(EntityDamageEvent.class, listener, event -> event.getEntity() instanceof Zombie);
-            final Zombie target = this.at(at, () -> at.getWorld().spawn(at, Zombie.class, mob -> mob.setAI(false)));
+            final Zombie target = this.at(at, () -> at.getWorld().spawn(at, Zombie.class, mob -> {
+                mob.setAI(false);
+                mob.setAdult();
+                mob.getEquipment().clear();
+            }));
             final Skeleton skeleton = this.at(at, () -> {
                 final Skeleton shooter = at.getWorld().spawn(at.clone().add(0, 0, 4), Skeleton.class, mob -> mob.setShouldBurnInDay(false));
                 shooter.setTarget(target);

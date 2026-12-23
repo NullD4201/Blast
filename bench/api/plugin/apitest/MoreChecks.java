@@ -67,6 +67,7 @@ final class MoreChecks extends Checks {
         return this.at(at, () -> at.getWorld().spawn(at, Zombie.class, mob -> {
             mob.setAI(false);
             mob.setAdult();
+            mob.getEquipment().clear(); // 드물게 장비를 가지고 나온다
             mob.setRemoveWhenFarAway(false);
         }));
     }

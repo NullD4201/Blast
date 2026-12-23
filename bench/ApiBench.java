@@ -181,6 +181,11 @@ public final class ApiBench {
                     this.menu = 0;
                     return "ok";
                 }
+                case "look" -> { // 방향만 바꾸는 이동
+                    var packet = new net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Rot(Float.parseFloat(q[1]), 0F, false, false);
+                    this.send(BlastBench.PLAY_OUT.get("move_player_rot"), b -> net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.Rot.STREAM_CODEC.encode(b, packet));
+                    return "ok";
+                }
                 case "forget" -> { // 다시 접속하면 열린 메뉴가 없다
                     this.menu = 0;
                     return "ok";

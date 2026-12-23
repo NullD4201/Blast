@@ -73,7 +73,11 @@ final class AiChecks extends Checks {
     void run() throws Exception {
         final BlastApi api = BlastApi.of(this.plugin);
         final Location at = bot(0).getLocation().add(0, 0, 4);
-        final Zombie zombie = this.at(at, () -> at.getWorld().spawn(at, Zombie.class, mob -> mob.setShouldBurnInDay(false)));
+        final Zombie zombie = this.at(at, () -> at.getWorld().spawn(at, Zombie.class, mob -> {
+            mob.setShouldBurnInDay(false);
+            mob.setAdult();
+            mob.getEquipment().clear(); // 드물게 창을 가지고 나와 다른 시험의 엔티티를 공격한다
+        }));
         final Villager villager = this.at(at, () -> at.getWorld().spawn(at, Villager.class));
         final MobAI ai = api.ai(zombie);
 
