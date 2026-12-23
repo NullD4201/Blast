@@ -2262,7 +2262,7 @@
          if (this.level() instanceof ServerLevel level) {
              this.processPortalCooldown();
              if (this.portalProcess != null) {
-@@ -2696,17 +_,20 @@
+@@ -2696,17 +_,24 @@
                      ProfilerFiller profiler = Profiler.get();
                      profiler.push("portal");
                      this.setPortalCooldown();
@@ -2271,7 +2271,11 @@
 -                        this.teleportToPortalDestination(level, teleportTransition);
 +                    // Folia start - region threading
 +                    try {
-+                        return this.portalProcess.portalAsync(level, this);
++                        // Blast start - it is still in the world until the target is loaded, and a listener may have moved it
++                        boolean started = this.portalProcess.portalAsync(level, this);
++                        return started && this.waitingTeleport == null
++                            || this.isRemoved() || this.level() != level || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this);
++                        // Blast end - it is still in the world until the target is loaded, and a listener may have moved it
 +                    } finally {
 +                        profiler.pop();
                      }
@@ -2486,7 +2490,7 @@
      }
  
      public boolean isInvulnerable() {
-@@ -3135,23 +_,990 @@
+@@ -3135,23 +_,1333 @@
      }
  
      public void restoreFrom(Entity oldEntity) {
@@ -2685,6 +2689,12 @@
 +     * to teleport if and only if dismounting would result in the teleport being allowed.
 +     */
 +    public static final long TELEPORT_FLAG_UNMOUNT = 1L << 2;
++    // Blast start - teleport events
++    /**
++     * Flag to indicate that no events are called, because the caller has already done that or the entity does not really move.
++     */
++    public static final long TELEPORT_FLAG_WITHOUT_EVENTS = 1L << 3;
++    // Blast end - teleport events
 +
 +    protected void placeSingleSync(ServerLevel originWorld, ServerLevel destination, EntityTreeNode treeNode, long teleportFlags) {
 +        destination.addDuringTeleport(this);
@@ -2737,6 +2747,11 @@
 +                    for (EntityTreeNode node : fullTree) {
 +                        node.root.postChangeDimension();
 +                    }
++                    // Blast start - portal events
++                    for (EntityTreeNode node : fullTree) {
++                        node.root.arrivedFrom(originWorld, teleportFlags);
++                    }
++                    // Blast end - portal events
 +
 +                    if (teleportComplete != null) {
 +                        teleportComplete.accept(Entity.this);
@@ -2855,6 +2870,7 @@
 +    /** A teleport that waits for its target. The entity stays where it is and keeps ticking. */
 +    private static final class WaitingTeleport {
 +        private final @Nullable Runnable failed;
++        private boolean portal;
 +        private final java.util.concurrent.atomic.AtomicBoolean reported = new java.util.concurrent.atomic.AtomicBoolean();
 +
 +        private WaitingTeleport(final @Nullable Runnable failed) {
@@ -2876,6 +2892,27 @@
 +        this.waitingTeleport = null;
 +        if (waiting != null) {
 +            waiting.fail();
++        }
++    }
++
++    /** Sends a player to where a plugin wants it after a movement. A short correction does not replace a waiting teleport. */
++    public final void correctMovement(final org.bukkit.Location to) {
++        final WaitingTeleport waiting = this.waitingTeleport;
++        final Level world = this.level;
++        final Vec3 before = this.position();
++        final boolean keep = waiting != null && to.getWorld() == world.getWorld()
++            && before.closerThan(new Vec3(to.getX(), to.getY(), to.getZ()), PORTAL_WAIT_DISTANCE);
++        if (keep) {
++            this.waitingTeleport = null;
++        }
++        this.getBukkitEntity().teleportAsync(to, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN);
++        if (keep) {
++            // a listener may have sent the player somewhere else
++            if (this.waitingTeleport == null && this.valid && this.level == world && this.position().closerThan(before, PORTAL_WAIT_DISTANCE)) {
++                this.waitingTeleport = waiting;
++            } else {
++                waiting.fail();
++            }
 +        }
 +    }
 +
@@ -2901,41 +2938,328 @@
 +        this.waitingTeleport = waiting;
 +        final int chunkX = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkX(pos);
 +        final int chunkZ = ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkZ(pos);
++        destination.loadChunks(chunkX - 1, chunkZ - 1, chunkX + 1, chunkZ + 1, ca.spottedleaf.concurrentutil.util.Priority.HIGHER, chunks -> this.teleportFromWorld(
++            waiting, destination, chunks,
++            entity -> entity.teleportAsync(destination, pos, yaw, pitch, velocity, cause, teleportFlags | TELEPORT_FLAG_WITHOUT_EVENTS, teleportComplete, teleportFailed, true)
++        ));
++    }
++
++    /** Keeps the loaded target until the entity has left its world, unless the teleport has been cancelled. */
++    private void teleportFromWorld(final WaitingTeleport waiting, final ServerLevel destination, final List<net.minecraft.world.level.chunk.ChunkAccess> chunks,
++                                   final java.util.function.Predicate<Entity> teleport) {
++        final Runnable release = holdForTeleport(destination, chunks);
++        this.whileWaiting(waiting, entity -> {
++            entity.waitingTeleport = null;
++            try {
++                if (!teleport.test(entity)) {
++                    waiting.fail();
++                }
++            } finally {
++                release.run();
++            }
++        }, () -> {
++            release.run();
++            waiting.fail();
++        });
++    }
++
++    /** @return releases the chunks, which stay loaded for a few more ticks */
++    private static Runnable holdForTeleport(final ServerLevel destination, final List<net.minecraft.world.level.chunk.ChunkAccess> chunks) {
 +        final var tickets = destination.moonrise$getChunkTaskScheduler().chunkHolderManager;
 +        final int level = ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.FULL_LOADED_TICKET_LEVEL;
 +        final Long holdId = Long.valueOf(TELEPORT_HOLD_TICKET_GEN.getAndIncrement());
-+        destination.loadChunks(chunkX - 1, chunkZ - 1, chunkX + 1, chunkZ + 1, ca.spottedleaf.concurrentutil.util.Priority.HIGHER, chunks -> {
-+            final List<ChunkPos> held = chunks.stream().filter(java.util.Objects::nonNull).map(net.minecraft.world.level.chunk.ChunkAccess::getPos).toList();
++        final List<ChunkPos> held = chunks.stream().filter(java.util.Objects::nonNull).map(net.minecraft.world.level.chunk.ChunkAccess::getPos).toList();
++        for (final ChunkPos chunk : held) {
++            tickets.addTicketAtLevel(TicketType.TELEPORT_HOLD_TICKET, chunk, level, holdId);
++        }
++        return () -> {
++            for (final ChunkPos chunk : held) {
++                tickets.addTicketAtLevel(TicketType.POST_TELEPORT, chunk, level, null);
++                tickets.removeTicketAtLevel(TicketType.TELEPORT_HOLD_TICKET, chunk, level, holdId);
++            }
++        };
++    }
++
++    /** Continues in the region of the entity, or calls the last argument if the teleport has been cancelled meanwhile. */
++    private void whileWaiting(final WaitingTeleport waiting, final java.util.function.Consumer<Entity> run, final Runnable cancelled) {
++        final boolean scheduled = this.getBukkitEntity().taskScheduler.schedule((final Entity entity) -> {
++            if (entity.waitingTeleport == waiting) {
++                run.accept(entity);
++            } else {
++                cancelled.run();
++            }
++        }, (final Entity retired) -> cancelled.run(), 1L);
++        if (!scheduled) {
++            cancelled.run();
++        }
++    }
++
++    /** A player who has gone further than this from the portal while its other side was loading does not want to use it anymore. */
++    private static final double PORTAL_WAIT_DISTANCE = 16.0;
++
++    /**
++     * Where a portal leads to, after plugins have changed it.
++     *
++     * @param to for a nether portal, around where the other portal is searched
++     * @param changed whether a plugin has chosen another location
++     */
++    private record PortalTarget(ServerLevel level, org.bukkit.Location to, boolean changed, int searchRadius, int createRadius, boolean canCreate) {
++        private BlockPos center() {
++            return this.level.getWorldBorder().clampToBounds(this.to.getX(), this.to.getY(), this.to.getZ());
++        }
++    }
++
++    /**
++     * Calls the events that come before the other side is known.
++     *
++     * @return null if the entity must not use the portal
++     */
++    private @Nullable PortalTarget callPortalEvents(final PortalType type) {
++        final ServerLevel origin = (ServerLevel)this.level;
++        final org.bukkit.Location to;
++        int searchRadius = 0;
++        int createRadius = 0;
++        if (type == PortalType.NETHER) {
++            ServerLevel destination = origin.getServer().getLevel(origin.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.NETHER ? Level.OVERWORLD : Level.NETHER);
++            final io.papermc.paper.event.entity.EntityPortalReadyEvent ready = new io.papermc.paper.event.entity.EntityPortalReadyEvent(
++                this.getBukkitEntity(), destination == null ? null : destination.getWorld(), org.bukkit.PortalType.NETHER
++            );
++            if (!ready.callEvent()) {
++                this.portalProcess = null;
++                return null;
++            }
++            if (ready.getTargetWorld() == null) {
++                return null;
++            }
++            destination = ((org.bukkit.craftbukkit.CraftWorld)ready.getTargetWorld()).getHandle();
++            to = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(netherPortalTarget(origin, destination, this.position()), destination);
++            searchRadius = netherPortalSearchRadius(origin, destination);
++            createRadius = destination.paperConfig().environment.portalCreateRadius;
++        } else {
++            final net.minecraft.world.level.storage.LevelData.RespawnData respawn = origin.getServer().findRespawnDimension().getRespawnData();
++            final boolean fromEnd = origin.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.END;
++            final ServerLevel destination = origin.getServer().getLevel(fromEnd ? respawn.dimension() : Level.END);
++            if (destination == null) {
++                return null;
++            }
++            to = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(
++                Vec3.atBottomCenterOf(fromEnd ? respawn.pos() : ServerLevel.END_SPAWN_POINT.below()), destination,
++                fromEnd ? this.getYRot() + respawn.yaw() : Direction.WEST.toYRot(), this.getXRot() + (fromEnd ? respawn.pitch() : 0.0F)
++            );
++        }
++
++        final org.bukkit.craftbukkit.event.PortalEventResult result = org.bukkit.craftbukkit.event.CraftEventFactory.handlePortalEvents(
++            this, to.clone(), type == PortalType.NETHER ? org.bukkit.PortalType.NETHER : org.bukkit.PortalType.ENDER, searchRadius, createRadius
++        );
++        if (result == null) {
++            return null;
++        }
++        final ServerLevel destination = ((org.bukkit.craftbukkit.CraftWorld)result.to().getWorld()).getHandle();
++        if (!origin.isAllowedToEnterPortal(destination)) {
++            return null;
++        }
++        if (!this.callTravelEvents(destination)) {
++            return null;
++        }
++        return new PortalTarget(destination, result.to().clone(), !result.to().equals(to), result.searchRadius(), result.createRadius(), result.canCreatePortal());
++    }
++
++    /** @return whether the mods let this entity and its passengers go there */
++    private boolean callTravelEvents(final ServerLevel destination) {
++        for (final Entity entity : this.getSelfAndPassengers().toList()) {
++            if (!net.neoforged.neoforge.common.CommonHooks.onTravelToDimension(entity, destination.dimension())) {
++                return false;
++            }
++        }
++        return true;
++    }
++
++    /** @return where the plugins let this entity and its passengers go, null if they have cancelled it */
++    private org.bukkit.@Nullable Location callTeleportEvents(final org.bukkit.Location to, final org.bukkit.event.player.PlayerTeleportEvent.TeleportCause cause) {
++        org.bukkit.Location result = to;
++        for (final Entity entity : this.getSelfAndPassengers().toList()) {
++            final org.bukkit.Location target;
++            if (entity instanceof ServerPlayer player) {
++                final org.bukkit.event.player.PlayerTeleportEvent event = new org.bukkit.event.player.PlayerTeleportEvent(player.getBukkitEntity(), player.getBukkitEntity().getLocation(), to.clone(), cause);
++                target = event.callEvent() ? event.getTo() : null;
++            } else {
++                final org.bukkit.event.entity.EntityTeleportEvent event = org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTeleportEvent(entity, to.clone());
++                target = event.isCancelled() ? null : event.getTo();
++            }
++            if (target == null) {
++                return null;
++            }
++            if (entity == this) {
++                result = target;
++            }
++        }
++        return result;
++    }
++
++    /**
++     * Calls the events with the exact location, while the entity is still in its world.
++     *
++     * @return null if the teleport has been cancelled
++     */
++    private @Nullable TeleportTransition callPortalTeleportEvents(TeleportTransition info) {
++        final PositionMoveRotation move = PositionMoveRotation.calculateAbsolute(PositionMoveRotation.of(this), PositionMoveRotation.of(info), info.relatives());
++        final org.bukkit.Location to = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(move.position(), info.newLevel(), move.yRot(), move.xRot());
++        final org.bukkit.Location target = this.callTeleportEvents(to, info.cause());
++        if (target == null) {
++            return null;
++        }
++        if (!target.equals(to)) {
++            info = info.withChangedLocation(target).withVelocity(Vec3.ZERO).withRelatives(Set.of());
++        }
++        return this instanceof ServerPlayer ? info : callPortalExitEvent(this, this.getBukkitEntity().getLocation(), info);
++    }
++
++    private static TeleportTransition callPortalExitEvent(final Entity entity, final org.bukkit.Location from, final TeleportTransition info) {
++        final PositionMoveRotation move = PositionMoveRotation.calculateAbsolute(PositionMoveRotation.of(entity), PositionMoveRotation.of(info), info.relatives());
++        final org.bukkit.Location to = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(move.position(), info.newLevel(), move.yRot(), move.xRot());
++        final org.bukkit.util.Vector after = org.bukkit.craftbukkit.util.CraftVector.toBukkit(move.deltaMovement());
++        final org.bukkit.event.entity.EntityPortalExitEvent event = new org.bukkit.event.entity.EntityPortalExitEvent(
++            entity.getBukkitEntity(), from, to.clone(), org.bukkit.craftbukkit.util.CraftVector.toBukkit(entity.getDeltaMovement()), after.clone()
++        );
++        if (!event.callEvent() || event.getTo() == null) {
++            // cancelling does not cancel the teleport, only the position and velocity
++            final org.bukkit.Location unchanged = event.getFrom().clone();
++            unchanged.setWorld(to.getWorld());
++            return info.withChangedLocation(unchanged).withRelatives(Set.of()).withVelocity(org.bukkit.craftbukkit.util.CraftVector.toVec3(event.getBefore()));
++        }
++        if (to.equals(event.getTo()) && after.equals(event.getAfter())) {
++            return info;
++        }
++        return info.withChangedLocation(event.getTo()).withRelatives(Set.of()).withVelocity(org.bukkit.craftbukkit.util.CraftVector.toVec3(event.getAfter()));
++    }
++
++    /**
++     * Loads and finds the other side of a portal while the entity stays in its world and keeps ticking. A new portal is
++     * created right before the entity leaves, so a player who has gone away meanwhile has not changed the destination.
++     */
++    private void portalWhenLoaded(final PortalTarget target, final BlockPos portalPos, final boolean takePassengers, final PortalType type,
++                                  final java.util.function.@Nullable Consumer<Entity> teleportComplete) {
++        final WaitingTeleport waiting = new WaitingTeleport(null);
++        waiting.portal = true;
++        this.waitingTeleport = waiting;
++        final ServerLevel origin = (ServerLevel)this.level;
++        final ServerLevel destination = target.level();
++        final Vec3 entry = this.position();
++        final java.util.function.BiConsumer<List<net.minecraft.world.level.chunk.ChunkAccess>, Runnable> loaded = (chunks, afterwards) -> {
++            final Runnable releaseChunks = holdForTeleport(destination, chunks);
++            final Runnable release = () -> {
++                releaseChunks.run();
++                afterwards.run();
++            };
++            this.whileWaiting(waiting, entity -> {
++                if (entity.level != origin || !entity.position().closerThan(entry, PORTAL_WAIT_DISTANCE)) {
++                    entity.waitingTeleport = null;
++                    release.run();
++                    return;
++                }
++                final ca.spottedleaf.concurrentutil.completable.CallbackCompletable<TeleportTransition> found = new ca.spottedleaf.concurrentutil.completable.CallbackCompletable<>();
++                found.addWaiter((final TeleportTransition info, final Throwable thrown) -> entity.whileWaiting(waiting, leaving -> {
++                    leaving.waitingTeleport = null;
++                    try {
++                        if (info != null) {
++                            leaving.leaveThroughPortal(info, takePassengers, type, teleportComplete);
++                        }
++                    } finally {
++                        release.run();
++                    }
++                }, release));
++                entity.findOrCreatePortalAsync(origin, portalPos, target, type, found);
++            }, release);
++        };
++        final ca.spottedleaf.concurrentutil.util.Priority priority = ca.spottedleaf.concurrentutil.util.Priority.HIGH;
++        final BlockPos center = target.center();
++        if (type == PortalType.END) {
++            destination.moonrise$loadChunksAsync(center, 16, priority, chunks -> loaded.accept(chunks, () -> {}));
++            return;
++        }
++
++        final var tickets = destination.moonrise$getChunkTaskScheduler().chunkHolderManager;
++        final int level = ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.MAX_TICKET_LEVEL;
++        final Long holdId = Long.valueOf(TELEPORT_HOLD_TICKET_GEN.getAndIncrement());
++        destination.moonrise$loadChunksAsync(center, target.searchRadius() + 32, net.minecraft.world.level.chunk.status.ChunkStatus.EMPTY, priority, searched -> {
++            final List<ChunkPos> held = searched.stream().filter(java.util.Objects::nonNull).map(net.minecraft.world.level.chunk.ChunkAccess::getPos).toList();
 +            for (final ChunkPos chunk : held) {
 +                tickets.addTicketAtLevel(TicketType.TELEPORT_HOLD_TICKET, chunk, level, holdId);
 +            }
 +            final Runnable release = () -> {
 +                for (final ChunkPos chunk : held) {
-+                    tickets.addTicketAtLevel(TicketType.POST_TELEPORT, chunk, level, null);
 +                    tickets.removeTicketAtLevel(TicketType.TELEPORT_HOLD_TICKET, chunk, level, holdId);
 +                }
 +            };
-+            final boolean scheduled = this.getBukkitEntity().taskScheduler.schedule((final Entity entity) -> {
-+                try {
-+                    if (entity.waitingTeleport != waiting) {
-+                        return; // cancelled, which has already been reported
-+                    }
-+                    entity.waitingTeleport = null;
-+                    if (!entity.teleportAsync(destination, pos, yaw, pitch, velocity, cause, teleportFlags, teleportComplete, teleportFailed, true)) {
-+                        waiting.fail();
-+                    }
-+                } finally {
-+                    release.run();
-+                }
-+            }, (final Entity retired) -> {
++            final BlockUtil.FoundRectangle portal = net.minecraft.world.level.block.NetherPortalBlock.findPortalAround(destination, center, destination.getWorldBorder(), target.searchRadius());
++            if (portal == null && !target.canCreate()) {
 +                release.run();
-+                waiting.fail();
-+            }, 1L);
-+            if (!scheduled) {
-+                release.run();
-+                waiting.fail();
++                this.whileWaiting(waiting, entity -> entity.waitingTeleport = null, () -> {});
++                return;
 +            }
++            destination.moonrise$loadChunksAsync(
++                portal != null ? portal.minCorner : center, portal != null ? 32 : target.createRadius() + 32, priority, chunks -> loaded.accept(chunks, release)
++            );
 +        });
++    }
++
++    /** The last step of {@link #portalWhenLoaded}, which removes the entity from its world. */
++    private void leaveThroughPortal(final TeleportTransition found, final boolean takePassengers, final PortalType type,
++                                    final java.util.function.@Nullable Consumer<Entity> teleportComplete) {
++        final ServerLevel origin = (ServerLevel)this.level;
++        if (!this.canPortalAsync(found.newLevel(), takePassengers)) {
++            return;
++        }
++        final TeleportTransition info = this.callPortalTeleportEvents(found);
++        // a listener may have moved or killed the entity
++        if (info == null || this.level != origin || this.waitingTeleport != null || !this.canPortalAsync(info.newLevel(), takePassengers)) {
++            return;
++        }
++        if (info != found) {
++            this.teleportAsync(
++                info.newLevel(), info.position(), Float.valueOf(info.yRot()), Float.valueOf(info.xRot()), info.deltaMovement(), info.cause(),
++                TELEPORT_FLAG_WITHOUT_EVENTS | TELEPORT_FLAG_LOAD_CHUNK | (takePassengers ? TELEPORT_FLAG_TELEPORT_PASSENGERS : 0L), teleportComplete
++            );
++            return;
++        }
++
++        final EntityTreeNode tree = this.detachPassengers();
++        final List<EntityTreeNode> nodes = tree.getFullTree();
++        for (final EntityTreeNode node : nodes) {
++            node.root.preChangeDimension();
++            node.root.prePortalLogic(origin, info.newLevel(), type);
++        }
++        for (final EntityTreeNode node : nodes) {
++            node.root = node.root.transformForAsyncTeleport(info.newLevel(), null, null, null, null);
++            node.root.setPortalCooldown();
++            node.root.transform(info);
++        }
++        tree.root.placeInAsync(
++            origin, info.newLevel(), TELEPORT_FLAG_LOAD_CHUNK | (takePassengers ? TELEPORT_FLAG_TELEPORT_PASSENGERS : 0L), tree, portalComplete(info, teleportComplete)
++        );
++    }
++
++    private static java.util.function.Consumer<Entity> portalComplete(final TeleportTransition info, final java.util.function.@Nullable Consumer<Entity> teleportComplete) {
++        return teleported -> {
++            if (info.postTeleportTransition() != null) {
++                info.postTeleportTransition().onTransition(teleported);
++            }
++            if (teleportComplete != null) {
++                teleportComplete.accept(teleported);
++            }
++        };
++    }
++
++    private static int netherPortalSearchRadius(final ServerLevel origin, final ServerLevel destination) {
++        final boolean destinationIsNether = destination.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.NETHER;
++        return origin.paperConfig().environment.portalSearchVanillaDimensionScaling && destinationIsNether ?
++            (int)(destination.paperConfig().environment.portalSearchRadius / destination.dimensionType().coordinateScale()) :
++            destination.paperConfig().environment.portalSearchRadius;
++    }
++
++    private static BlockPos netherPortalTarget(final ServerLevel origin, final ServerLevel destination, final Vec3 entry) {
++        final double scale = net.minecraft.world.level.dimension.DimensionType.getTeleportationScale(origin.dimensionType(), destination.dimensionType());
++        return destination.getWorldBorder().clampToBounds(entry.x * scale, entry.y, entry.z * scale);
 +    }
 +
 +    public final boolean teleportAsync(ServerLevel destination, Vec3 pos, Float yaw, Float pitch, Vec3 velocity,
@@ -2986,7 +3310,27 @@
 +            }
 +        }
 +
-+        // TODO any events that can modify go HERE
++        // Blast start - teleport events
++        if ((teleportFlags & TELEPORT_FLAG_WITHOUT_EVENTS) == 0L) {
++            final ServerLevel origin = (ServerLevel)this.level;
++            final org.bukkit.Location to = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(
++                pos, destination, yaw == null ? this.getYRot() : yaw.floatValue(), pitch == null ? this.getXRot() : pitch.floatValue()
++            );
++            final org.bukkit.Location target = this.callTravelEvents(destination) ? this.callTeleportEvents(to, cause) : null;
++            // a listener may have moved or killed the entity
++            if (target == null || this.level != origin || this.isRemoved() || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this)) {
++                return false;
++            }
++            final long flags = teleportFlags | TELEPORT_FLAG_WITHOUT_EVENTS;
++            // checks everything again
++            return target.equals(to)
++                ? this.teleportAsync(destination, pos, yaw, pitch, velocity, cause, flags, teleportComplete, teleportFailed, targetWasLoaded)
++                : this.teleportAsync(
++                    ((org.bukkit.craftbukkit.CraftWorld)target.getWorld()).getHandle(), org.bukkit.craftbukkit.util.CraftLocation.toVec3(target),
++                    Float.valueOf(target.getYaw()), Float.valueOf(target.getPitch()), Vec3.ZERO, cause, flags, teleportComplete, teleportFailed, targetWasLoaded
++                );
++        }
++        // Blast end - teleport events
 +        this.cancelWaitingTeleport(); // Blast - load the target of a teleport while the player is still in the world
 +
 +        // check for same region
@@ -3064,6 +3408,12 @@
 +        this.resetStoredPositions();
 +    }
 +
++    // Blast start - portal events
++    /** Called in the region of the destination once this entity and its passengers are there. */
++    protected void arrivedFrom(ServerLevel origin, long teleportFlags) {
++    }
++    // Blast end - portal events
++
 +    protected static enum PortalType {
 +        NETHER, END;
 +    }
@@ -3071,25 +3421,13 @@
 +    public boolean endPortalLogicAsync(BlockPos portalPos) {
 +        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot portal entity async");
 +
-+        ServerLevel destination = this.level().getServer().getLevel(this.level().getTypeKey() == net.minecraft.world.level.dimension.LevelStem.END ? Level.OVERWORLD : Level.END);
-+        if (destination == null) {
-+            // wat
-+            return false;
-+        }
-+
-+        return this.portalToAsync(destination, portalPos, true, PortalType.END, null);
++        return this.portalToAsync(portalPos, true, PortalType.END, null); // Blast - portal events
 +    }
 +
 +    public boolean netherPortalLogicAsync(BlockPos portalPos) {
 +        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot portal entity async");
 +
-+        ServerLevel destination = this.level().getServer().getLevel(this.level().getTypeKey() == net.minecraft.world.level.dimension.LevelStem.NETHER ? Level.OVERWORLD : Level.NETHER);
-+        if (destination == null) {
-+            // wat
-+            return false;
-+        }
-+
-+        return this.portalToAsync(destination, portalPos, true, PortalType.NETHER, null);
++        return this.portalToAsync(portalPos, true, PortalType.NETHER, null); // Blast - portal events
 +    }
 +
 +    private static final java.util.concurrent.atomic.AtomicLong CREATE_PORTAL_DOUBLE_CHECK = new java.util.concurrent.atomic.AtomicLong();
@@ -3101,58 +3439,40 @@
 +    // remove the entity, find/create the portal, and place async.
 +    // If we have to worry about whether the entity may not teleport,
 +    // we need to first search, then report back, ...
-+    protected void findOrCreatePortalAsync(ServerLevel origin, BlockPos originPortal, ServerLevel destination, PortalType type,
++    private void findOrCreatePortalAsync(ServerLevel origin, BlockPos originPortal, PortalTarget target, PortalType type, // Blast - portal events
 +                                           ca.spottedleaf.concurrentutil.completable.CallbackCompletable<TeleportTransition> portalInfoCompletable) {
++        ServerLevel destination = target.level(); // Blast - portal events
 +        switch (type) {
 +            // end portal logic is quite simple, the spawn in the end is fixed and when returning to the overworld
 +            // we just select the spawn position
 +            case END: {
-+                if (destination.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.END) {
-+                    BlockPos targetPos = ServerLevel.END_SPAWN_POINT;
-+                    // need to load chunks so we can create the platform
-+                    destination.moonrise$loadChunksAsync(
-+                        targetPos, 16, // load 16 blocks to be safe from block physics
-+                        ca.spottedleaf.concurrentutil.util.Priority.HIGH,
-+                        (chunks) -> {
-+                            net.minecraft.world.level.levelgen.feature.EndPlatformFeature.createEndPlatform(destination, targetPos.below(), true, null);
-+
-+                            // the portal obsidian is placed at targetPos.y - 2, so if we want to place the entity
-+                            // on the obsidian, we need to spawn at targetPos.y - 1
-+                            portalInfoCompletable.complete(
-+                                new net.minecraft.world.level.portal.TeleportTransition(
-+                                    destination, Vec3.atBottomCenterOf(targetPos.below()), Vec3.ZERO, Direction.WEST.toYRot(), 0.0f,
-+                                    false, false,
-+                                    Relative.union(Relative.DELTA, Set.of(Relative.X_ROT)),
-+                                    TeleportTransition.PLAY_PORTAL_SOUND.then(TeleportTransition.PLACE_PORTAL_TICKET),
-+                                    org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.END_PORTAL,
-+                                    TeleportTransition.PassengerTeleportationMode.POSITION_RIDER
-+                                )
-+                            );
++                // Blast start - portal events
++                BlockPos targetPos = target.center();
++                destination.moonrise$loadChunksAsync(
++                    targetPos, 16, // load 16 blocks to be safe from block physics
++                    ca.spottedleaf.concurrentutil.util.Priority.HIGH,
++                    (chunks) -> {
++                        Vec3 position = org.bukkit.craftbukkit.util.CraftLocation.toVec3(target.to());
++                        if (!target.changed()) {
++                            if (destination.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.END) {
++                                net.minecraft.world.level.levelgen.feature.EndPlatformFeature.createEndPlatform(destination, targetPos, true, Entity.this);
++                            } else {
++                                position = Vec3.atBottomCenterOf(destination.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, targetPos));
++                            }
 +                        }
-+                    );
-+                } else {
-+                    BlockPos spawnPos = destination.getRespawnData().pos();
-+                    // need to load chunk for heightmap
-+                    destination.moonrise$loadChunksAsync(
-+                        spawnPos, 0,
-+                        ca.spottedleaf.concurrentutil.util.Priority.HIGH,
-+                        (chunks) -> {
-+                            BlockPos adjustedSpawn = destination.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spawnPos);
-+
-+                            // done
-+                            portalInfoCompletable.complete(
-+                                new net.minecraft.world.level.portal.TeleportTransition(
-+                                    destination, Vec3.atBottomCenterOf(adjustedSpawn), Vec3.ZERO, 0.0f, 0.0f,
-+                                    false, false,
-+                                    Relative.union(Relative.DELTA, Relative.ROTATION),
-+                                    TeleportTransition.PLAY_PORTAL_SOUND.then(TeleportTransition.PLACE_PORTAL_TICKET),
-+                                    org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.END_PORTAL,
-+                                    TeleportTransition.PassengerTeleportationMode.POSITION_RIDER
-+                                )
-+                            );
-+                        }
-+                    );
-+                }
++                        portalInfoCompletable.complete(
++                            new net.minecraft.world.level.portal.TeleportTransition(
++                                destination, position, Vec3.ZERO, target.to().getYaw(), target.to().getPitch(),
++                                false, false,
++                                Relative.DELTA,
++                                TeleportTransition.PLAY_PORTAL_SOUND.then(TeleportTransition.PLACE_PORTAL_TICKET),
++                                org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.END_PORTAL,
++                                TeleportTransition.PassengerTeleportationMode.POSITION_RIDER
++                            )
++                        );
++                    }
++                );
++                // Blast end - portal events
 +
 +                break;
 +            }
@@ -3175,16 +3495,14 @@
 +                            }
 +                        );
 +
-+                boolean destinationIsNether = destination.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.NETHER;
-+
-+                int portalSearchRadius = origin.paperConfig().environment.portalSearchVanillaDimensionScaling && destinationIsNether ?
-+                    (int)(destination.paperConfig().environment.portalSearchRadius / destination.dimensionType().coordinateScale()) :
-+                    destination.paperConfig().environment.portalSearchRadius;
-+                int portalCreateRadius = destination.paperConfig().environment.portalCreateRadius;
++                // Blast start - portal events
++                int portalSearchRadius = target.searchRadius();
++                int portalCreateRadius = target.createRadius();
++                // Blast end - portal events
 +
 +                WorldBorder destinationBorder = destination.getWorldBorder();
-+                double dimensionScale = net.minecraft.world.level.dimension.DimensionType.getTeleportationScale(origin.dimensionType(), destination.dimensionType());
-+                BlockPos targetPos = destination.getWorldBorder().clampToBounds(this.getX() * dimensionScale, this.getY(), this.getZ() * dimensionScale);
++                BlockPos targetPos = target.center(); // Blast - portal events
++                boolean detached = this.isRemoved() || this.level != origin; // Blast - portal events
 +
 +                ca.spottedleaf.concurrentutil.completable.CallbackCompletable<BlockUtil.FoundRectangle> portalFound
 +                    = new ca.spottedleaf.concurrentutil.completable.CallbackCompletable<>();
@@ -3194,6 +3512,12 @@
 +                    (BlockUtil.FoundRectangle portal, Throwable thr) -> {
 +                        // no portal could be created
 +                        if (portal == null) {
++                            // Blast start - portal events
++                            if (!detached) {
++                                portalInfoCompletable.complete(null); // stays where it is
++                                return;
++                            }
++                            // Blast end - portal events
 +                            portalInfoCompletable.complete(
 +                                new TeleportTransition(destination, Vec3.atCenterOf(targetPos), Vec3.ZERO,
 +                                    90.0f, 0.0f,
@@ -3205,6 +3529,7 @@
 +                        Vec3 relativePos = originalPortalRectangle == null ?
 +                            new Vec3(0.5, 0.0, 0.0) :
 +                            Entity.this.getRelativePortalPosition(originalPortalDirection, originalPortalRectangle);
++                        relativePos = new Vec3(relativePos.x, relativePos.y, Mth.clamp(relativePos.z, -1.0, 1.0)); // Blast - it may have moved while the target was loading
 +
 +                        portalInfoCompletable.complete(
 +                            net.minecraft.world.level.block.NetherPortalBlock.createDimensionTransition(
@@ -3266,9 +3591,8 @@
 +                                    return;
 +                                }
 +
-+                                // we do not have the correct entity reference here
 +                                BlockUtil.FoundRectangle createdPortal =
-+                                    destination.getPortalForcer().createPortal(targetPos, originalPortalDirection, null, portalCreateRadius).orElse(null);
++                                    destination.getPortalForcer().createPortal(targetPos, originalPortalDirection, Entity.this, portalCreateRadius).orElse(null);
 +                                // if it wasn't created, passing null is expected here
 +                                portalFound.complete(createdPortal);
 +                            }
@@ -3316,13 +3640,44 @@
 +
 +    }
 +
-+    protected boolean portalToAsync(ServerLevel destination, BlockPos portalPos, boolean takePassengers,
++    protected boolean portalToAsync(BlockPos portalPos, boolean takePassengers, // Blast - portal events
 +                                    PortalType type, java.util.function.Consumer<Entity> teleportComplete) {
 +        ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(this, "Cannot portal entity async");
-+        if (!((ServerLevel)this.level).isAllowedToEnterPortal(destination)
-+            || !this.canPortalAsync(destination, takePassengers)) {
++        // Blast start - portal events
++        ServerLevel originWorld = (ServerLevel)this.level;
++        if (this.waitingTeleport != null) {
++            return this.waitingTeleport.portal; // another teleport comes first
++        }
++        if (!this.canPortalAsync(null, takePassengers)) {
 +            return false;
 +        }
++        PortalTarget target = this.callPortalEvents(type);
++        if (target == null || this.level != originWorld || this.waitingTeleport != null || !this.canPortalAsync(target.level(), takePassengers)) {
++            return false;
++        }
++        ServerLevel destination = target.level();
++        // An item or a projectile would leave the portal while it waits, so it is removed at once.
++        // It has to wait if there may be no other side, because it could not come back then.
++        if (!target.canCreate() || this.getSelfAndPassengers().anyMatch(entity -> entity instanceof ServerPlayer)) {
++            this.portalWhenLoaded(target, portalPos, takePassengers, type, teleportComplete);
++            return true;
++        }
++        // the exact location is not known yet
++        org.bukkit.event.entity.EntityTeleportEvent teleportEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTeleportEvent(this, target.to().clone());
++        org.bukkit.Location teleportTo = teleportEvent.getTo();
++        if (teleportEvent.isCancelled() || teleportTo == null || this.level != originWorld || !this.canPortalAsync(destination, takePassengers)) {
++            return false;
++        }
++        if (!teleportTo.equals(target.to())) {
++            return this.teleportAsync(
++                ((org.bukkit.craftbukkit.CraftWorld)teleportTo.getWorld()).getHandle(), org.bukkit.craftbukkit.util.CraftLocation.toVec3(teleportTo),
++                Float.valueOf(teleportTo.getYaw()), Float.valueOf(teleportTo.getPitch()), Vec3.ZERO,
++                type == PortalType.NETHER ? org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.NETHER_PORTAL : org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.END_PORTAL,
++                TELEPORT_FLAG_WITHOUT_EVENTS | TELEPORT_FLAG_LOAD_CHUNK | (takePassengers ? TELEPORT_FLAG_TELEPORT_PASSENGERS : 0L), teleportComplete
++            );
++        }
++        org.bukkit.Location teleportFrom = this.getBukkitEntity().getLocation();
++        // Blast end - portal events
 +
 +        Vec3 initialPosition = this.position();
 +        ChunkPos initialPositionChunk = new ChunkPos(
@@ -3333,7 +3688,6 @@
 +        // first, remove entity/passengers from world
 +        EntityTreeNode passengerTree = this.detachPassengers();
 +        List<EntityTreeNode> fullPassengerTree = passengerTree.getFullTree();
-+        ServerLevel originWorld = (ServerLevel)this.level;
 +
 +        for (EntityTreeNode node : fullPassengerTree) {
 +            node.root.preChangeDimension();
@@ -3362,7 +3716,7 @@
 +        ca.spottedleaf.concurrentutil.completable.CallbackCompletable<TeleportTransition> portalInfoCompletable
 +            = new ca.spottedleaf.concurrentutil.completable.CallbackCompletable<>();
 +
-+        portalInfoCompletable.addWaiter((TeleportTransition info, Throwable throwable) -> {
++        portalInfoCompletable.addWaiter((TeleportTransition foundInfo, Throwable throwable) -> { // Blast - portal events
 +            if (!originWorld.removePendingTeleport(beforeFindDestination)) {
 +                // the shutdown thread has placed us back into the origin world at the original position
 +                // we just have to abandon this teleport to prevent duplication
@@ -3373,6 +3727,7 @@
 +                ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkHolderManager.MAX_TICKET_LEVEL,
 +                teleportHoldId
 +            );
++            TeleportTransition info = callPortalExitEvent(passengerTree.root, teleportFrom, foundInfo); // Blast - portal events
 +            // adjust passenger tree to final pos/rot/speed
 +            for (EntityTreeNode node : fullPassengerTree) {
 +                node.root.transform(info);
@@ -3382,20 +3737,12 @@
 +            passengerTree.root.placeInAsync(
 +                originWorld, destination, Entity.TELEPORT_FLAG_LOAD_CHUNK | (takePassengers ? Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS : 0L),
 +                passengerTree,
-+                (Entity teleported) -> {
-+                    if (info.postTeleportTransition() != null) {
-+                        info.postTeleportTransition().onTransition(teleported);
-+                    }
-+
-+                    if (teleportComplete != null) {
-+                        teleportComplete.accept(teleported);
-+                    }
-+                }
++                portalComplete(info, teleportComplete) // Blast - portal events
 +            );
 +        });
 +
 +
-+        passengerTree.root.findOrCreatePortalAsync(originWorld, portalPos, destination, type, portalInfoCompletable);
++        passengerTree.root.findOrCreatePortalAsync(originWorld, portalPos, target, type, portalInfoCompletable); // Blast - portal events
 +
 +        return true;
 +    }
@@ -3477,7 +3824,7 @@
  
              return otherDimension ? this.teleportCrossDimension(serverLevel, newLevel, transition) : this.teleportSameDimension(serverLevel, transition);
          } else {
-@@ -3159,6 +_,64 @@
+@@ -3159,6 +_,67 @@
          }
      }
  
@@ -3533,6 +3880,9 @@
 +        tree.adjustRiders(true);
 +        for (EntityTreeNode node : nodes) {
 +            node.root.postChangeDimension();
++        }
++        for (EntityTreeNode node : nodes) {
++            node.root.arrivedFrom(origin, 0L);
 +        }
 +        transition.postTeleportTransition().onTransition(tree.root);
 +        return tree.root;
@@ -3997,7 +4347,7 @@
 +
 +        this.teleportAsync(
 +            (ServerLevel)this.level(), this.position, null, null, null,
-+            org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.UNKNOWN, Entity.TELEPORT_FLAG_LOAD_CHUNK | Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS,
++            org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.UNKNOWN, Entity.TELEPORT_FLAG_LOAD_CHUNK | Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS | Entity.TELEPORT_FLAG_WITHOUT_EVENTS, // Blast - teleport events
 +            null
 +        );
 +    }

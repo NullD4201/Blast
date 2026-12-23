@@ -22,7 +22,7 @@
      public TheEndGatewayBlockEntity(BlockPos worldPosition, BlockState blockState) {
          super(BlockEntityTypes.END_GATEWAY, worldPosition, blockState);
      }
-@@ -126,8 +_,106 @@
+@@ -126,8 +_,130 @@
          }
      }
  
@@ -94,10 +94,34 @@
 +        );
 +
 +
++        // Blast start - portal events
++        org.bukkit.Location to = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(teleport.position(), portalWorld, toTeleport.getYRot(), toTeleport.getXRot());
++        org.bukkit.block.EndGateway gateway = new org.bukkit.craftbukkit.block.CraftEndGateway(portalWorld.getWorld(), portalTile, true);
++        org.bukkit.Location target;
++        if (toTeleport instanceof net.minecraft.server.level.ServerPlayer player) {
++            var event = new com.destroystokyo.paper.event.player.PlayerTeleportEndGatewayEvent(player.getBukkitEntity(), player.getBukkitEntity().getLocation(), to.clone(), gateway);
++            target = event.callEvent() ? event.getTo() : null;
++        } else {
++            var event = new com.destroystokyo.paper.event.entity.EntityTeleportEndGatewayEvent(toTeleport.getBukkitEntity(), toTeleport.getBukkitEntity().getLocation(), to.clone(), gateway);
++            target = event.callEvent() ? event.getTo() : null;
++        }
++        if (target == null || !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(toTeleport) || toTeleport.isRemoved()) {
++            return false;
++        }
++        if (!target.equals(to)) {
++            return toTeleport.teleportAsync(
++                ((org.bukkit.craftbukkit.CraftWorld) target.getWorld()).getHandle(), org.bukkit.craftbukkit.util.CraftLocation.toVec3(target),
++                target.getYaw(), target.getPitch(), Vec3.ZERO, teleport.cause(),
++                net.minecraft.world.entity.Entity.TELEPORT_FLAG_LOAD_CHUNK | net.minecraft.world.entity.Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS | net.minecraft.world.entity.Entity.TELEPORT_FLAG_WITHOUT_EVENTS, // Blast - teleport events
++                post == null ? null : post::onTransition
++            );
++        }
++        // Blast end - portal events
++
 +        if (isExactTeleport) {
 +            // blind teleport
 +            return toTeleport.teleportAsync(
-+                teleport, net.minecraft.world.entity.Entity.TELEPORT_FLAG_LOAD_CHUNK | net.minecraft.world.entity.Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS,
++                teleport, net.minecraft.world.entity.Entity.TELEPORT_FLAG_LOAD_CHUNK | net.minecraft.world.entity.Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS | net.minecraft.world.entity.Entity.TELEPORT_FLAG_WITHOUT_EVENTS, // Blast - teleport events
 +                post == null ? null : (net.minecraft.world.entity.Entity teleportedEntity) -> {
 +                    post.onTransition(teleportedEntity);
 +                }
@@ -108,7 +132,7 @@
 +            // however, we know the target location cannot differ by one region section: so we can
 +            // just teleport and adjust the position after
 +            return toTeleport.teleportAsync(
-+                teleport, net.minecraft.world.entity.Entity.TELEPORT_FLAG_LOAD_CHUNK | net.minecraft.world.entity.Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS,
++                teleport, net.minecraft.world.entity.Entity.TELEPORT_FLAG_LOAD_CHUNK | net.minecraft.world.entity.Entity.TELEPORT_FLAG_TELEPORT_PASSENGERS | net.minecraft.world.entity.Entity.TELEPORT_FLAG_WITHOUT_EVENTS, // Blast - teleport events
 +                (net.minecraft.world.entity.Entity teleportedEntity) -> {
 +                    // adjust to the final exit position
 +                    Vec3 adjusted = Vec3.atCenterOf(TheEndGatewayBlockEntity.findExitPosition(portalWorld, teleportPos));

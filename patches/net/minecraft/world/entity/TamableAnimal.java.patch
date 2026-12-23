@@ -92,7 +92,7 @@
 +                        (net.minecraft.server.level.ServerLevel)nmsEntity.level(),
 +                        new net.minecraft.world.phys.Vec3(finalTo.getX(), finalTo.getY(), finalTo.getZ()),
 +                        Float.valueOf(finalTo.getYaw()), Float.valueOf(finalTo.getPitch()),
-+                        net.minecraft.world.phys.Vec3.ZERO, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.UNKNOWN, Entity.TELEPORT_FLAG_LOAD_CHUNK,
++                        net.minecraft.world.phys.Vec3.ZERO, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.UNKNOWN, Entity.TELEPORT_FLAG_LOAD_CHUNK | Entity.TELEPORT_FLAG_WITHOUT_EVENTS, // Blast - teleport events
 +                        null
 +                );
 +            }

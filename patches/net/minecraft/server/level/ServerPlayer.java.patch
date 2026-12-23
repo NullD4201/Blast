@@ -618,7 +618,7 @@
          this.connection.tickClientLoadTimeout();
          this.gameMode.tick();
          this.wardenSpawnTracker.tick();
-@@ -592,20 +_,40 @@
+@@ -592,20 +_,41 @@
              this.damageCooldownTime--;
          }
  
@@ -644,7 +644,8 @@
          if (camera != this) {
 -            if (camera.isAlive()) {
 +            if (camera.canBeSpectated()) { // Folia - region threading - replace removed check
-+                if (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(camera) && !camera.isRemoved()) { // Folia - region threading
++                if (camera == this.startingCamera && !camera.isRemoved()) { // Blast - teleport events
++                } else if (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(camera) && !camera.isRemoved()) { // Folia - region threading
                  this.absSnapTo(camera.getX(), camera.getY(), camera.getZ(), camera.getYRot(), camera.getXRot());
                  this.level().getChunkSource().move(this);
                  if (this.wantsToStopRiding()) {
@@ -1292,7 +1293,7 @@
          }
      }
  
-@@ -1136,7 +_,368 @@
+@@ -1136,7 +_,391 @@
          }
      }
  
@@ -1514,6 +1515,24 @@
 +        return this;
 +    }
 +
++    // Blast start - portal events
++    @Override
++    protected void arrivedFrom(ServerLevel origin, long teleportFlags) {
++        boolean respawned = (teleportFlags & TELEPORT_FLAGS_PLAYER_RESPAWN) != 0L;
++        boolean changed = this.level() != origin;
++        if (changed || respawned) {
++            // the client has lost all attachments
++            net.neoforged.neoforge.attachment.AttachmentSync.syncInitialPlayerAttachments(this);
++        }
++        if (changed) {
++            new org.bukkit.event.player.PlayerChangedWorldEvent(this.getBukkitEntity(), origin.getWorld()).callEvent();
++            if (!respawned) {
++                net.neoforged.neoforge.event.EventHooks.firePlayerChangedDimensionEvent(this, origin.dimension(), this.level().dimension());
++            }
++        }
++    }
++    // Blast end - portal events
++
 +    @Override
 +    public void preChangeDimension() {
 +        super.preChangeDimension();
@@ -1629,6 +1648,11 @@
 +            if (!this.canPortalAsync(null, false)) {
 +                return false;
 +            }
++            // Blast start - portal events
++            if (!net.neoforged.neoforge.common.CommonHooks.onTravelToDimension(this, ServerPlayer.RespawnConfig.getDimensionOrDefault(this.getRespawnConfig()))) {
++                return false;
++            }
++            // Blast end - portal events
 +            this.wonGame = true;
 +            // TODO is there a better solution to this that DOESN'T skip the credits?
 +            this.seenCredits = true;
@@ -2610,21 +2634,48 @@
  
      public ServerStatsCounter getStats() {
          return this.stats;
-@@ -1954,20 +_,62 @@
+@@ -1954,20 +_,90 @@
          return this.camera == null ? this : this.camera;
      }
  
 +    // Folia start - region threading
++    // Blast start - teleport events
++    /** The entity that this player starts to spectate while the events for that are still to be called. */
++    private volatile @Nullable Entity startingCamera;
++
++    /** Following the camera later does not call the events. */
++    private boolean callSpectateEvents(final Entity target) {
++        final org.bukkit.event.player.PlayerTeleportEvent event = new org.bukkit.event.player.PlayerTeleportEvent(
++            this.getBukkitEntity(), this.getBukkitEntity().getLocation(), target.getBukkitEntity().getLocation(), org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.SPECTATE
++        );
++        if (net.neoforged.neoforge.common.CommonHooks.onTravelToDimension(this, target.level().dimension()) && event.callEvent()) {
++            return this.camera == target;
++        }
++        if (this.camera == target) {
++            this.setCamera(this);
++        }
++        return false;
++    }
++    // Blast end - teleport events
++
 +    private void teleportToCameraOffRegion() {
 +        Entity cameraFinal = this.camera;
++        boolean starting = this.startingCamera == cameraFinal; // Blast - teleport events
 +        // use the task scheduler, as we don't know where the caller is invoking from
 +        if (this != cameraFinal) {
 +            this.getBukkitEntity().taskScheduler.schedule((final ServerPlayer newPlayer) -> {
 +                io.papermc.paper.threadedregions.TeleportUtils.teleport(
-+                        newPlayer, false, cameraFinal, null, null, 0L,
-+                        org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.SPECTATE, null,
++                        newPlayer, false, cameraFinal, null, null, Entity.TELEPORT_FLAG_WITHOUT_EVENTS, // Blast - teleport events
++                        org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.SPECTATE,
++                        // Blast start - teleport events
++                        ignored -> {
++                            if (starting && newPlayer.startingCamera == cameraFinal) {
++                                newPlayer.startingCamera = null;
++                            }
++                        },
++                        // Blast end - teleport events
 +                        (final ServerPlayer newerPlayer) -> {
-+                            return newerPlayer.camera == cameraFinal;
++                            return newerPlayer.camera == cameraFinal && (!starting || newerPlayer.callSpectateEvents(cameraFinal)); // Blast - teleport events
 +                        }
 +                );
 +            }, null, 1L);
@@ -2678,6 +2729,7 @@
 -            this.connection.resetPosition();
 +            } // Folia - region threading - handle camera setting better
 +            //this.connection.resetPosition(); // Folia - region threading - not needed
++            this.startingCamera = this.camera == this ? null : this.camera; // Blast - teleport events
 +            this.teleportToCameraOffRegion(); // Folia - region threading - moved down
          }
      }

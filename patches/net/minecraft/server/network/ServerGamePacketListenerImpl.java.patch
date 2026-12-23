@@ -511,7 +511,7 @@
 +
 +                    // If the event is cancelled we move the player back to their old location.
 +                    if (event.isCancelled()) {
-+                        this.player.getBukkitEntity().teleportAsync(from, PlayerTeleportEvent.TeleportCause.PLUGIN); // Folia - region threading
++                        this.player.correctMovement(from); // Folia - region threading // Blast - keep a waiting teleport
 +                        return;
 +                    }
 +
@@ -519,7 +519,7 @@
 +                    // there to avoid any 'Moved wrongly' or 'Moved too quickly' errors.
 +                    // We only do this if the Event was not cancelled.
 +                    if (!oldTo.equals(event.getTo()) && !event.isCancelled()) {
-+                        this.player.getBukkitEntity().teleportAsync(event.getTo(), PlayerTeleportEvent.TeleportCause.PLUGIN); // Folia - region threading
++                        this.player.correctMovement(event.getTo()); // Folia - region threading // Blast - keep a waiting teleport
 +                        return;
 +                    }
 +
@@ -1242,7 +1242,7 @@
 +
 +                        // If the event is cancelled we move the player back to their old location.
 +                        if (event.isCancelled()) {
-+                            this.player.getBukkitEntity().teleportAsync(from, PlayerTeleportEvent.TeleportCause.PLUGIN); // Folia - region threading
++                            this.player.correctMovement(from); // Folia - region threading // Blast - keep a waiting teleport
 +                            return;
 +                        }
 +
@@ -1250,7 +1250,7 @@
 +                        // there to avoid any 'Moved wrongly' or 'Moved too quickly' errors.
 +                        // We only do this if the Event was not cancelled.
 +                        if (!oldTo.equals(event.getTo()) && !event.isCancelled()) {
-+                            this.player.getBukkitEntity().teleportAsync(event.getTo(), PlayerTeleportEvent.TeleportCause.PLUGIN); // Folia - region threading
++                            this.player.correctMovement(event.getTo()); // Folia - region threading // Blast - keep a waiting teleport
 +                            return;
 +                        }
 +
