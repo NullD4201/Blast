@@ -39,13 +39,14 @@
      private final StaticCache2D<@Nullable ChunkAccess> cache;
      private final ChunkAccess center;
      private final ServerLevel level;
-@@ -80,12 +_,48 @@
+@@ -80,12 +_,49 @@
      private final ChunkStep generatingStep;
      private @Nullable Supplier<String> currentlyGenerating;
      private final AtomicLong subTickCount = new AtomicLong();
 -    private final EnvironmentAttributeSystem environmentAttributes;
 -    private final BiomeResolver uncachedBiomeResolver;
 +    private static final Identifier WORLDGEN_REGION_RANDOM = Identifier.withDefaultNamespace("worldgen_region_random");
++    private net.minecraft.world.attribute.@Nullable EnvironmentAttributeSystem environmentAttributes; // Blast
      private final int centerChunkX;
      private final int centerChunkZ;
      private final int writeRadius;
@@ -191,33 +192,29 @@
      @Override
      public Holder<Biome> getUncachedNoiseBiome(int quartX, int quartY, int quartZ) {
 -        return this.uncachedBiomeResolver.getNoiseBiome(quartX, quartY, quartZ);
-+        return this.level.getUncachedNoiseBiome(quartX, quartY, quartZ);
++        return this.level.uncachedBiomeResolver().getNoiseBiome(quartX, quartY, quartZ); // Blast - same as vanilla
      }
  
      @Override
-@@ -269,22 +_,6 @@
+@@ -269,8 +_,9 @@
          }
      }
  
--    @Override
++    // Blast start - same as vanilla
+     @Override
 -    public BlockMatcher findBlocksIn(BlockPos from, BlockPos to) {
--        int fromChunkX = SectionPos.blockToSectionCoord(from.getX());
--        int fromChunkZ = SectionPos.blockToSectionCoord(from.getZ());
--        int toChunkX = SectionPos.blockToSectionCoord(to.getX());
--        int toChunkZ = SectionPos.blockToSectionCoord(to.getZ());
--
--        for (int chunkZ = fromChunkZ; chunkZ <= toChunkZ; chunkZ++) {
--            for (int chunkX = fromChunkX; chunkX <= toChunkX; chunkX++) {
--                this.warnIfReadOutsideWriteZone(chunkX, chunkZ);
--            }
--        }
--
--        return WorldGenLevel.super.findBlocksIn(from, to);
--    }
--
++    public net.minecraft.world.level.blockscan.BlockMatcher findBlocksIn(BlockPos from, BlockPos to) {
+         int fromChunkX = SectionPos.blockToSectionCoord(from.getX());
+         int fromChunkZ = SectionPos.blockToSectionCoord(from.getZ());
+         int toChunkX = SectionPos.blockToSectionCoord(to.getX());
+@@ -284,6 +_,7 @@
+ 
+         return WorldGenLevel.super.findBlocksIn(from, to);
+     }
++    // Blast end
+ 
      public boolean isWithinWriteZone(BlockPos pos) {
          int chunkX = SectionPos.blockToSectionCoord(pos.getX());
-         int chunkZ = SectionPos.blockToSectionCoord(pos.getZ());
 @@ -295,22 +_,32 @@
          return Math.abs(this.centerChunkX - chunkX) <= this.writeRadius && Math.abs(this.centerChunkZ - chunkZ) <= this.writeRadius;
      }
@@ -309,7 +306,7 @@
      @Override
      public boolean removeBlock(BlockPos pos, boolean movedByPiston) {
 -        return this.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
-+        return this.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
++        return this.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState()); // Blast - same as vanilla
      }
  
      @Override
@@ -322,11 +319,15 @@
      }
  
      @Override
-@@ -525,6 +_,6 @@
+@@ -525,6 +_,11 @@
  
      @Override
      public EnvironmentAttributeReader environmentAttributes() {
--        return this.environmentAttributes;
-+        return EnvironmentAttributeReader.EMPTY;
++        // Blast start - built on demand, most generation steps do not read attributes
++        if (this.environmentAttributes == null) {
++            this.environmentAttributes = net.minecraft.world.attribute.EnvironmentAttributeSystem.builder().addStaticLayers(this).build();
++        }
+         return this.environmentAttributes;
++        // Blast end
      }
  }
