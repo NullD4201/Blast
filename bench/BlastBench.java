@@ -657,6 +657,7 @@ public final class BlastBench {
         int lost = 0;
         List<Double> tps = new ArrayList<>();
         double worst = Double.POSITIVE_INFINITY, gap = 0;
+        double[] windows = new double[(int) (seconds / 10)]; // 10초 구간별 TPS
         for (Bot b : bots) {
             chunks += b.chunks.get() - chunks0[b.index];
             corrections += Math.max(0, b.corrections.get() - corrections0[b.index] - expectedTeleports);
@@ -669,6 +670,10 @@ public final class BlastBench {
                 for (long[] t : b.timePackets) if (t[0] >= t0 && t[0] <= t1) times.add(t[0]);
             }
             tps.add(Math.min(20.0, times.size() * 20.0 / seconds));
+            for (long t : times) {
+                int window = (int) ((t - t0) / 10_000_000_000L);
+                if (window < windows.length) windows[window] += 2.0 / o.bots;
+            }
             for (int i = 1; i < times.size(); i++) gap = Math.max(gap, (times.get(i) - times.get(i - 1)) / 1e6);
             if (times.isEmpty()) gap = Math.max(gap, seconds * 1000);
             else gap = Math.max(gap, Math.max((times.getFirst() - t0) / 1e6, (t1 - times.getLast()) / 1e6));
@@ -676,12 +681,13 @@ public final class BlastBench {
         }
         if (Double.isInfinite(worst)) worst = 0;
         double meanTps = tps.stream().mapToDouble(Double::doubleValue).average().orElse(0);
+        String byWindow = java.util.Arrays.stream(windows).mapToObj(w -> String.format(Locale.ROOT, "%.1f", w)).collect(java.util.stream.Collectors.joining(","));
         String json = String.format(Locale.ROOT,
             "{\"time\":\"%s\",\"label\":\"%s\",\"scenario\":\"%s\",\"cpu\":\"%s\",\"bots\":%d,\"joined\":%d,\"seconds\":%.1f,\"start_s\":%.1f,\"tps\":%.2f,\"tps_min_100t\":%.2f,\"max_time_gap_ms\":%.0f,"
-                + "\"chunks_per_s\":%.1f,\"view_fill\":%.3f,\"foot_fill\":%.3f,\"corrections\":%d,\"lost\":%d,\"cpu_pct\":%s,\"peak_mem_gb\":%.2f,\"log_errors\":%d,\"alive\":%b}",
+                + "\"chunks_per_s\":%.1f,\"view_fill\":%.3f,\"foot_fill\":%.3f,\"corrections\":%d,\"lost\":%d,\"cpu_pct\":%s,\"peak_mem_gb\":%.2f,\"log_errors\":%d,\"alive\":%b,\"tps_by_10s\":[%s]}",
             Instant.now(), o.label, o.scenario, o.cpu, o.bots, o.bots - joined.getCount(), seconds, startSeconds, meanTps, Math.min(20, worst), gap,
             chunks / seconds, fill / o.bots, foot / o.bots, corrections, lost, alive ? String.format(Locale.ROOT, "%.0f", cpu) : "null",
-            memory / 1073741824.0, errors.get(), alive);
+            memory / 1073741824.0, errors.get(), alive, byWindow);
         System.out.println(json);
         System.out.printf("  사망 %d회%n", bots.stream().mapToLong(b -> b.deaths.get()).sum());
         for (Bot b : bots) if (b.closed) System.out.println("  " + b.name + ": " + b.closeReason);

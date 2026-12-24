@@ -34,6 +34,7 @@ I와 R은 접속 후 15초를 기다린 뒤 측정하고, L은 순간이동 시�
 | 항목 | 의미 |
 |---|---|
 | `tps` | 봇이 받은 시간 패킷(20틱마다 1개)으로 계산한 평균 TPS. 멈춘 시간과 끊긴 봇도 포함 |
+| `tps_by_10s` | 10초 구간별 TPS |
 | `tps_min_100t` | 연속된 100틱 중 가장 느린 구간의 TPS |
 | `max_time_gap_ms` | 시간 패킷 사이의 최대 간격. 정상값은 약 1000 |
 | `chunks_per_s` | 모든 봇이 받은 청크 수의 합 / 초 |
@@ -130,3 +131,8 @@ java -cp <클래스패스> bench/WorldGenTest.java compare run/gen/vanilla run/g
 
 `32`는 청크 반지름이며 오버월드 4,096청크를 생성합니다. 바닐라도 장식(나무, 광물 등)은 생성 순서에 따라 결과가 달라지므로,
 지형을 정확히 비교하려면 `gen` 명령 끝에 `-DMC_DEBUG_ENABLED=true -DMC_DEBUG_DISABLE_FEATURES=true`를 추가합니다.
+
+`worldgen/`은 월드 생성 시험을 돕는 플러그인입니다. Paper API로 컴파일하고 `plugin.yml`을 포함한 jar를 `plugins/`에 복사합니다.
+
+- 청크를 불러온 시각을 서버 로그에 `GENTIME <청크 수> <밀리초>`로 기록합니다. `gen`이 출력하는 속도는 콘솔 명령어의 처리 시간을 포함하므로, 서버끼리 비교할 때는 이 값을 사용합니다. 반지름이 32가 아니면 `-Dgentime.radius=<반지름>`을 추가합니다.
+- Blast의 지형을 비교할 때는 `-Dgentime.freeze=true`도 추가합니다. 추가하지 않으면 생성이 끝난 뒤에 흐른 물이 차이로 나타납니다.

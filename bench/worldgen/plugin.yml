@@ -1,0 +1,5 @@
+name: GenTime
+version: 1.0
+main: gentime.GenTime
+api-version: '1.21'
+folia-supported: true
