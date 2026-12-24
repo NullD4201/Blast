@@ -408,7 +408,7 @@
          }
  
          if (this.jsonRpcServer != null) {
-@@ -417,21 +_,60 @@
+@@ -417,22 +_,61 @@
                  LOGGER.error("Interrupted while stopping the management server", e);
              }
          }
@@ -460,6 +460,7 @@
      public void handleConsoleInputs() {
 -        while (!this.consoleInput.isEmpty()) {
 -            ConsoleInput input = this.consoleInput.remove(0);
+-            this.getCommands().performPrefixedCommand(input.source, input.msg);
 +        // Paper start - Perf: use proper queue
 +        ConsoleInput input;
 +        while ((input = this.serverCommandQueue.poll()) != null) {
@@ -470,9 +471,10 @@
 +            if (event.isCancelled()) continue;
 +            input = new ConsoleInput(event.getCommand(), input.source);
 +            // CraftBukkit end
-             this.getCommands().performPrefixedCommand(input.source, input.msg);
++            this.getCommands().performPrefixedCommand(input.source.getLevel() == null ? this.createCommandSourceStack() : input.source, input.msg); // Blast - commands entered before the worlds were loaded
          }
      }
+ 
 @@ -591,12 +_,15 @@
  
      @Override
