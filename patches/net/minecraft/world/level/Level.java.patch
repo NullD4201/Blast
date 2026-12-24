@@ -1146,6 +1146,15 @@
          BlockState newState = this.getBlockState(pos);
          if (newState == blockState) {
              if (oldState != newState) {
+@@ -239,7 +_,7 @@
+ 
+             if ((updateFlags & 2) != 0
+                 && (!this.isClientSide() || (updateFlags & 4) == 0)
+-                && (this.isClientSide() || chunk.getFullStatus() != null && chunk.getFullStatus().isOrAfter(FullChunkStatus.BLOCK_TICKING))) {
++                && (this.isClientSide() || chunk == null || chunk.getFullStatus() != null && chunk.getFullStatus().isOrAfter(FullChunkStatus.FULL))) { // Blast - players receive chunks before they tick, as in notifyAndUpdatePhysics
+                 this.sendBlockUpdated(pos, oldState, blockState, updateFlags);
+             }
+ 
 @@ -253,15 +_,67 @@
              if ((updateFlags & 16) == 0 && updateLimit > 0) {
                  int neighbourUpdateFlags = updateFlags & -34;

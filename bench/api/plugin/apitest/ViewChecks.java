@@ -58,6 +58,26 @@ final class ViewChecks extends Checks {
             this.sees(0, block(at.clone().add(0, 1, 0)), "glass");
             this.keepsSeeing(0, block(at), "diamond_block");
         });
+        this.test("view: block outside of the simulation distance", () -> {
+            final org.bukkit.World world = home.getWorld();
+            final Location alone = home.clone().add(0, 0, 7000);
+            final Location edge = alone.clone().add(5 * 16, 3, 0).toBlockLocation();
+            final int distance = world.getSimulationDistance();
+            Bukkit.getGlobalRegionScheduler().execute(this.plugin, () -> world.setSimulationDistance(2));
+            try {
+                this.teleport(bot(0), alone);
+                this.until("BORDER", () -> this.at(edge, () -> edge.getChunk().getLoadLevel()).name());
+                this.until("received", () -> this.ask(0, "chunks " + (edge.getBlockX() >> 4) + " " + (edge.getBlockZ() >> 4)).equals("0") ? "missing" : "received");
+                this.at(edge, () -> {
+                    edge.getBlock().setType(Material.STONE);
+                    return null;
+                });
+                this.sees(0, block(edge), "stone");
+            } finally {
+                Bukkit.getGlobalRegionScheduler().execute(this.plugin, () -> world.setSimulationDistance(distance));
+                this.teleport(bot(0), home);
+            }
+        });
         this.test("view: chunk is sent again", () -> {
             final String chunk = "chunks " + (at.getBlockX() >> 4) + " " + (at.getBlockZ() >> 4);
             final int before = Integer.parseInt(this.ask(0, chunk));
