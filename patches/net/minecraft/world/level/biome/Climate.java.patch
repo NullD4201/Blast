@@ -24,7 +24,7 @@
          }
  
          @VisibleForTesting
-@@ -235,11 +_,66 @@
+@@ -235,11 +_,77 @@
          }
      }
  
@@ -40,11 +40,22 @@
 +        });
 +
 +        private void findNearest0(final long[] params, final ca.spottedleaf.moonrise.patches.chunk_gen.climate_rtree.RTreeLeafDistance<T> suggested, final Climate.RTree.SubTree<T> node) {
-+            for (final Climate.RTree.Node<T> child : node.children) {
-+                final long childDist = child.distance(params);
-+                if (childDist >= suggested.distance) {
-+                    continue;
++            // Blast start - keep the bounds of all children in one array
++            final long[] bounds = node.childBounds;
++            final Climate.RTree.Node<T>[] children = node.children;
++            nextChild:
++            for (int i = 0; i < children.length; i++) {
++                long childDist = 0L;
++                for (int d = 0, at = i * 14; d < 7; d++, at += 2) {
++                    final long target = params[d];
++                    final long outside = Math.max(Math.max(bounds[at] - target, target - bounds[at + 1]), 0L);
++                    childDist += outside * outside;
++                    if (childDist >= suggested.distance) {
++                        continue nextChild; // the distance never gets smaller
++                    }
 +                }
++                final Climate.RTree.Node<T> child = children[i];
++                // Blast end
 +                if (child instanceof Climate.RTree.Leaf<T> leaf) {
 +                    suggested.leaf = leaf;
 +                    suggested.distance = childDist;
@@ -122,6 +133,30 @@
  
                  return distance;
 +                // Paper end - optimise chunk generation
+             }
+ 
+             @Override
+@@ -433,6 +_,7 @@
+ 
+         private static final class SubTree<T> extends Climate.RTree.Node<T> {
+             private final Climate.RTree.Node<T>[] children;
++            private final long[] childBounds; // Blast - min and max of the 7 parameters of every child
+ 
+             public SubTree(List<? extends Climate.RTree.Node<T>> children) {
+                 this(Climate.RTree.buildParameterSpace(children), children);
+@@ -441,6 +_,15 @@
+             public SubTree(List<Climate.Parameter> parameterSpace, List<? extends Climate.RTree.Node<T>> children) {
+                 super(parameterSpace);
+                 this.children = children.toArray(new Climate.RTree.Node[0]);
++                // Blast start - keep the bounds of all children in one array
++                this.childBounds = new long[this.children.length * 14];
++                for (int i = 0; i < this.children.length; i++) {
++                    for (int d = 0; d < 7; d++) {
++                        this.childBounds[i * 14 + d * 2] = this.children[i].parameterSpace[d].min();
++                        this.childBounds[i * 14 + d * 2 + 1] = this.children[i].parameterSpace[d].max();
++                    }
++                }
++                // Blast end
              }
  
              @Override

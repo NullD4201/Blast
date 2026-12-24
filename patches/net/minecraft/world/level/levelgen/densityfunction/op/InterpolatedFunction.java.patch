@@ -1,0 +1,19 @@
+--- a/net/minecraft/world/level/levelgen/densityfunction/op/InterpolatedFunction.java
++++ b/net/minecraft/world/level/levelgen/densityfunction/op/InterpolatedFunction.java
+@@ -173,6 +_,7 @@
+             int y1 = Math.min(this.cellSizeY, outputVolume.sizeY() - cellOutputY) - 1;
+             int z1 = Math.min(this.cellSizeXz, outputVolume.sizeZ() - cellOutputZ) - 1;
+ 
++            final float[] values = outputBuffer.values; // Blast - write to the array directly
+             for (int z = z0; z <= z1; z++) {
+                 int outputZ = cellOutputZ + z;
+                 float alphaZ = z * this.cellSizeXzInv;
+@@ -191,7 +_,7 @@
+                     int outputIndex = outputVolume.indexUnchecked(outputX, cellOutputY + y0, outputZ);
+ 
+                     for (int y = y0; y <= y1; y++) {
+-                        outputBuffer.set(outputIndex++, value);
++                        values[outputIndex++] = value; // Blast - write to the array directly
+                         value += valueStep;
+                     }
+                 }

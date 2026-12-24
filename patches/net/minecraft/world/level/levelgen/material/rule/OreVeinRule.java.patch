@@ -1,0 +1,48 @@
+--- a/net/minecraft/world/level/levelgen/material/rule/OreVeinRule.java
++++ b/net/minecraft/world/level/levelgen/material/rule/OreVeinRule.java
+@@ -52,11 +_,24 @@
+ 
+         BlockState defaultState = SharedConstants.DEBUG_ORE_VEINS ? Blocks.AIR.defaultBlockState() : null;
+         MaterialRules.DensityGetter densitySampler = context.getDensitiesInChunk(this.density, true);
+-        MaterialRules.DensityGetter richnessSampler = context.getDensitiesInChunk(this.richness, true);
++        // Blast start - most chunks do not have a vein, so do not compute its richness until it is needed
++        MaterialRules.DensityGetter richnessSampler = new MaterialRules.DensityGetter() {
++            private MaterialRules.DensityGetter sampler;
++
++            @Override
++            public float get() {
++                if (this.sampler == null) {
++                    this.sampler = context.getDensitiesInChunk(OreVeinRule.this.richness, true);
++                }
++                return this.sampler.get();
++            }
++        };
++        // Blast end
+         MaterialRules.DensityGetter fillerGapSampler = context.getDensitiesInChunk(this.fillerGap, false);
+         PositionalRandomFactory randomFactory = context.getOrCreateRandomFactory(Identifier.withDefaultNamespace("ore"));
+         BlockState fillerBlock = SharedConstants.DEBUG_ORE_VEINS ? Blocks.OAK_BUTTON.defaultBlockState() : this.fillerBlock;
+-        return (blockX, blockY, blockZ) -> {
++        // Blast start - drop the parts of the rules that can not apply
++        final RuleEvaluator evaluator = (blockX, blockY, blockZ) -> {
+             float density = densitySampler.get();
+             if (density <= 0.0F) {
+                 return defaultState;
+@@ -74,6 +_,18 @@
+                 }
+             }
+         };
++        return new RuleEvaluator() {
++            @Override
++            public BlockState tryApply(final int blockX, final int blockY, final int blockZ) {
++                return evaluator.tryApply(blockX, blockY, blockZ);
++            }
++
++            @Override
++            public RuleEvaluator blast$between(final int minY, final int maxY) {
++                return defaultState == null && !densitySampler.blast$anyPositive(minY, maxY) ? BLAST_NOTHING : this;
++            }
++        };
++        // Blast end
+     }
+ 
+     @Override

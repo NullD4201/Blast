@@ -1,0 +1,15 @@
+--- a/net/minecraft/world/level/levelgen/material/MaterialRules.java
++++ b/net/minecraft/world/level/levelgen/material/MaterialRules.java
+@@ -174,5 +_,12 @@
+     @FunctionalInterface
+     public interface DensityGetter {
+         float get();
++
++        // Blast start - drop the parts of the rules that can not apply
++        /** False only if the value is known to be zero or less for every block of the chunk between the two heights (inclusive). */
++        default boolean blast$anyPositive(final int minY, final int maxY) {
++            return true;
++        }
++        // Blast end
+     }
+ }

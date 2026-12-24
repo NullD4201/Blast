@@ -72,7 +72,7 @@
          this.biomes = containerFactory.createForBiomes();
      }
  
-@@ -57,6 +_,45 @@
+@@ -57,6 +_,53 @@
          return this.setBlockState(sectionX, sectionY, sectionZ, state, true);
      }
  
@@ -114,6 +114,14 @@
 +        }
 +    }
 +    // Paper end - block counting
++
++    // Blast start - write whole sections during generation
++    /** Fills a section that only contains air, see {@link PalettedContainer#blast$setAll}. */
++    public void blast$fill(final byte[] indices, final int offset, final BlockState[] states, final int count) {
++        this.states.blast$setAll(indices, offset, states, count);
++        this.recalcBlockCounts();
++    }
++    // Blast end
 +
      public BlockState setBlockState(int sectionX, int sectionY, int sectionZ, BlockState state, boolean checkThreading) {
          BlockState previous;

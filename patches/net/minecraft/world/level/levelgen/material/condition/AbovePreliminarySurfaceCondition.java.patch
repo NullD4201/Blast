@@ -1,0 +1,22 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/AbovePreliminarySurfaceCondition.java
++++ b/net/minecraft/world/level/levelgen/material/condition/AbovePreliminarySurfaceCondition.java
+@@ -15,6 +_,18 @@
+ 
+     @Override
+     public ConditionEvaluator compile(MaterialRuleContext context) {
+-        return () -> context.blockY() >= context.getMinSurfaceLevel();
++        // Blast start - drop the parts of the rules that can not apply
++        return new ConditionEvaluator() {
++            @Override
++            public boolean test() {
++                return context.blockY() >= context.getMinSurfaceLevel();
++            }
++
++            @Override
++            public int blast$between(final int minY, final int maxY) {
++                return maxY < context.blast$lowestMinSurfaceLevel() ? BLAST_FALSE : minY >= context.blast$highestMinSurfaceLevel() ? BLAST_TRUE : BLAST_UNKNOWN;
++            }
++        };
++        // Blast end
+     }
+ }

@@ -1,5 +1,28 @@
 --- a/net/minecraft/world/level/biome/BiomeManager.java
 +++ b/net/minecraft/world/level/biome/BiomeManager.java
+@@ -55,6 +_,12 @@
+             double distanceX = xEven ? fractX : fractX - 1.0;
+             double distanceY = yEven ? fractY : fractY - 1.0;
+             double distanceZ = zEven ? fractZ : fractZ - 1.0;
++            // Blast start - skip the corners that are too far away for any random offset
++            if (BLAST_CLOSEST[xEven ? absX & 3 : 4 - (absX & 3)] + BLAST_CLOSEST[yEven ? absY & 3 : 4 - (absY & 3)]
++                + BLAST_CLOSEST[zEven ? absZ & 3 : 4 - (absZ & 3)] > minFiddledDistance) {
++                continue;
++            }
++            // Blast end
+             double next = getFiddledDistance(this.biomeZoomSeed, cornerX, cornerY, cornerZ, distanceX, distanceY, distanceZ);
+             if (minFiddledDistance > next) {
+                 minI = i;
+@@ -86,6 +_,9 @@
+         return this.noiseBiomeSource.getNoiseBiome(quartX, quartY, quartZ);
+     }
+ 
++    /** Blast - lowest possible square of (quarters / 4 + random offset); the offset is within 0.45, rounded up here. */
++    private static final double[] BLAST_CLOSEST = {0.0, 0.0, 0.049 * 0.049, 0.299 * 0.299, 0.549 * 0.549};
++
+     private static double getFiddledDistance(long seed, int xRandom, int yRandom, int zRandom, double distanceX, double distanceY, double distanceZ) {
+         long rval = seed;
+         rval = LinearCongruentialGenerator.next(rval, xRandom);
 @@ -103,7 +_,6 @@
      }
  

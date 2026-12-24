@@ -1,0 +1,17 @@
+--- a/net/minecraft/world/level/levelgen/material/rule/RuleEvaluator.java
++++ b/net/minecraft/world/level/levelgen/material/rule/RuleEvaluator.java
+@@ -6,4 +_,14 @@
+ @FunctionalInterface
+ public interface RuleEvaluator {
+     @Nullable BlockState tryApply(int blockX, int blockY, int blockZ);
++
++    // Blast start - drop the parts of the rules that can not apply
++    /** Never sets a block. Compare with ==. */
++    RuleEvaluator BLAST_NOTHING = (blockX, blockY, blockZ) -> null;
++
++    /** A rule with the same result for every block of the chunk between the two heights (inclusive). It is only valid for that range. */
++    default RuleEvaluator blast$between(final int minY, final int maxY) {
++        return this;
++    }
++    // Blast end
+ }

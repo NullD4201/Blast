@@ -1,0 +1,40 @@
+--- a/net/minecraft/world/level/chunk/BulkSectionAccess.java
++++ b/net/minecraft/world/level/chunk/BulkSectionAccess.java
+@@ -14,6 +_,10 @@
+     private final Long2ObjectMap<LevelChunkSection> acquiredSections = new Long2ObjectOpenHashMap<>();
+     private @Nullable LevelChunkSection lastSection;
+     private long lastSectionKey;
++    // Blast start - blocks at the edge of a section switch between two sections
++    private @Nullable LevelChunkSection previousSection;
++    private long previousSectionKey;
++    // Blast end
+ 
+     public BulkSectionAccess(LevelAccessor level) {
+         this.level = level;
+@@ -24,13 +_,21 @@
+         if (sectionIndex >= 0 && sectionIndex < this.level.getSectionsCount()) {
+             long sectionKey = SectionPos.asLong(pos);
+             if (this.lastSection == null || this.lastSectionKey != sectionKey) {
+-                this.lastSection = this.acquiredSections.computeIfAbsent(sectionKey, key -> {
++                // Blast start - blocks at the edge of a section switch between two sections
++                LevelChunkSection section = this.previousSection != null && this.previousSectionKey == sectionKey
++                    ? this.previousSection
++                    : this.acquiredSections.get(sectionKey);
++                if (section == null) {
+                     ChunkAccess chunk = this.level.getChunk(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()));
+-                    LevelChunkSection result = chunk.getSection(sectionIndex);
+-                    result.acquire();
+-                    return result;
+-                });
++                    section = chunk.getSection(sectionIndex);
++                    section.acquire();
++                    this.acquiredSections.put(sectionKey, section);
++                }
++                this.previousSection = this.lastSection;
++                this.previousSectionKey = this.lastSectionKey;
++                this.lastSection = section;
+                 this.lastSectionKey = sectionKey;
++                // Blast end
+             }
+ 
+             return this.lastSection;

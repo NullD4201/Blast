@@ -49,6 +49,40 @@
          this.affectedBox = affectedBox;
      }
  
+@@ -124,8 +_,33 @@
+ 
+                 for (int x = minX; x <= maxX; x++) {
+                     int blockX = volume.blockX(x);
++                    // Blast start - skip the blocks that no piece can affect, their value is zero
++                    int lowestY = Integer.MAX_VALUE;
++                    int highestY = Integer.MIN_VALUE;
++                    for (final Beardifier.Rigid rigid : this.piecesArray) {
++                        final BoundingBox box = rigid.box();
++                        // every kind of contribution is zero from a distance of 12 blocks
++                        if (blockX > box.minX() - 12 && blockX < box.maxX() + 12 && blockZ > box.minZ() - 12 && blockZ < box.maxZ() + 12) {
++                            final int groundY = box.minY() + rigid.groundLevelDelta();
++                            lowestY = Math.min(lowestY, Math.min(box.minY(), groundY) - 12);
++                            highestY = Math.max(highestY, Math.max(box.maxY(), groundY) + 12);
++                        }
++                    }
++                    for (final JigsawJunction junction : this.junctionsArray) {
++                        if (Math.abs(blockX - junction.getSourceX()) <= 12 && Math.abs(blockZ - junction.getSourceZ()) <= 12) {
++                            lowestY = Math.min(lowestY, junction.getSourceGroundY() - 12);
++                            highestY = Math.max(highestY, junction.getSourceGroundY() + 12);
++                        }
++                    }
+ 
+                     for (int y = minY; y <= maxY; y++) {
++                        if (volume.blockY(y) < lowestY) {
++                            continue;
++                        }
++                        if (volume.blockY(y) > highestY) {
++                            break;
++                        }
++                        // Blast end
+                         int index = volume.indexUnchecked(x, y, z);
+                         int blockY = volume.blockY(y);
+                         outputBuffer.set(index, this.sampleValueUnchecked(blockX, blockY, blockZ));
 @@ -140,41 +_,58 @@
          return this.affectedBox != null && this.affectedBox.isInside(blockX, blockY, blockZ) ? this.sampleValueUnchecked(blockX, blockY, blockZ) : 0.0F;
      }

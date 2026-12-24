@@ -1,0 +1,52 @@
+--- a/net/minecraft/world/level/levelgen/material/rule/SequenceRule.java
++++ b/net/minecraft/world/level/levelgen/material/rule/SequenceRule.java
+@@ -28,15 +_,45 @@
+             sequence[i] = this.sequence.get(i).compile(context);
+         }
+ 
+-        return (blockX, blockY, blockZ) -> {
+-            for (RuleEvaluator rule : sequence) {
+-                BlockState state = rule.tryApply(blockX, blockY, blockZ);
++        return new Evaluator(sequence); // Blast - drop the parts of the rules that can not apply
++    }
++
++    // Blast start - drop the parts of the rules that can not apply
++    private static final class Evaluator implements RuleEvaluator {
++        private final RuleEvaluator[] sequence;
++
++        private Evaluator(final RuleEvaluator[] sequence) {
++            this.sequence = sequence;
++        }
++
++        @Override
++        public BlockState tryApply(final int blockX, final int blockY, final int blockZ) {
++            for (final RuleEvaluator rule : this.sequence) {
++                final BlockState state = rule.tryApply(blockX, blockY, blockZ);
+                 if (state != null) {
+                     return state;
+                 }
+             }
+ 
+             return null;
+-        };
++        }
++
++        @Override
++        public RuleEvaluator blast$between(final int minY, final int maxY) {
++            final RuleEvaluator[] kept = new RuleEvaluator[this.sequence.length];
++            int count = 0;
++            for (final RuleEvaluator rule : this.sequence) {
++                final RuleEvaluator between = rule.blast$between(minY, maxY);
++                if (between == BLAST_NOTHING) {
++                    continue;
++                }
++                kept[count++] = between;
++                if (between instanceof BlockRule) {
++                    break; // always sets a block, the rest is never reached
++                }
++            }
++            return count == 0 ? BLAST_NOTHING : count == 1 ? kept[0] : new Evaluator(java.util.Arrays.copyOf(kept, count));
++        }
+     }
++    // Blast end
+ }

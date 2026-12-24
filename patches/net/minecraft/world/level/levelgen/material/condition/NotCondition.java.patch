@@ -1,0 +1,22 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/NotCondition.java
++++ b/net/minecraft/world/level/levelgen/material/condition/NotCondition.java
+@@ -17,6 +_,18 @@
+     @Override
+     public ConditionEvaluator compile(MaterialRuleContext context) {
+         ConditionEvaluator target = this.target.compile(context);
+-        return () -> !target.test();
++        // Blast start - drop the parts of the rules that can not apply
++        return new ConditionEvaluator() {
++            @Override
++            public boolean test() {
++                return !target.test();
++            }
++
++            @Override
++            public int blast$between(final int minY, final int maxY) {
++                return -target.blast$between(minY, maxY);
++            }
++        };
++        // Blast end
+     }
+ }

@@ -1,0 +1,23 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/YCondition.java
++++ b/net/minecraft/world/level/levelgen/material/condition/YCondition.java
+@@ -29,6 +_,20 @@
+                 return this.context.blockY() + (YCondition.this.addStoneDepth ? this.context.stoneDepthAbove() : 0)
+                     >= this.context.resolveAnchorY(YCondition.this.anchor) + this.context.surfaceDepth() * YCondition.this.surfaceDepthMultiplier;
+             }
++
++            // Blast start - drop the parts of the rules that can not apply
++            @Override
++            public int blast$between(final int minY, final int maxY) {
++                final int multiplier = YCondition.this.surfaceDepthMultiplier;
++                final int limit = this.context.resolveAnchorY(YCondition.this.anchor);
++                final int low = multiplier * (multiplier >= 0 ? this.context.blast$lowestSurfaceDepth() : this.context.blast$highestSurfaceDepth());
++                final int high = multiplier * (multiplier >= 0 ? this.context.blast$highestSurfaceDepth() : this.context.blast$lowestSurfaceDepth());
++                if (minY >= limit + high) { // the stone depth is never negative
++                    return BLAST_TRUE;
++                }
++                return !YCondition.this.addStoneDepth && maxY < limit + low ? BLAST_FALSE : BLAST_UNKNOWN;
++            }
++            // Blast end
+         };
+     }
+ }

@@ -51,3 +51,16 @@
      }
  
      private void doFill(NoiseChunk noiseChunk, ChunkAccess chunk) {
+@@ -409,6 +_,12 @@
+         DensitySampler.Bound finalDensity = noiseChunk.cachingSamplers().get(this.settings.value().noiseRouter().finalDensity());
+ 
+         try (ScopedDensityBuffer densityBuffer = finalDensity.sampleVolume(volume)) {
++            // Blast start - write whole sections during generation
++            if (!SharedConstants.DEBUG_AQUIFERS && blast.worldgen.TerrainWriter.canFill(chunk, volume)) {
++                blast.worldgen.TerrainWriter.fill(chunk, volume, densityBuffer, aquifer, this.settings.value().defaultBlock(), oceanFloor, worldSurface);
++                return;
++            }
++            // Blast end
+             for (int z = 0; z < volume.sizeZ(); z++) {
+                 int blockZ = volume.blockZ(z);
+ 

@@ -1,5 +1,48 @@
 --- a/net/minecraft/world/level/block/MultifaceSpreader.java
 +++ b/net/minecraft/world/level/block/MultifaceSpreader.java
+@@ -45,10 +_,15 @@
+     }
+ 
+     public long spreadAll(BlockState state, LevelAccessor level, BlockPos pos, boolean postProcess) {
+-        return Direction.stream()
+-            .filter(faceDirection -> this.config.canSpreadFrom(state, faceDirection))
+-            .map(faceDirection -> this.spreadFromFaceTowardAllDirections(state, level, pos, faceDirection, postProcess))
+-            .reduce(0L, Long::sum);
++        // Blast start - avoid streams, this is most of the time of sculk generation
++        long count = 0L;
++        for (final Direction faceDirection : DIRECTIONS) {
++            if (this.config.canSpreadFrom(state, faceDirection)) {
++                count += this.spreadFromFaceTowardAllDirections(state, level, pos, faceDirection, postProcess);
++            }
++        }
++        return count;
++        // Blast end
+     }
+ 
+     public Optional<MultifaceSpreader.SpreadPos> spreadFromFaceTowardRandomDirection(
+@@ -63,11 +_,18 @@
+     }
+ 
+     private long spreadFromFaceTowardAllDirections(BlockState state, LevelAccessor level, BlockPos pos, Direction startingFace, boolean postProcess) {
+-        return Direction.stream()
+-            .map(spreadDirection -> this.spreadFromFaceTowardDirection(state, level, pos, startingFace, spreadDirection, postProcess))
+-            .filter(Optional::isPresent)
+-            .count();
++        // Blast start - avoid streams, this is most of the time of sculk generation
++        long count = 0L;
++        for (final Direction spreadDirection : DIRECTIONS) {
++            if (this.spreadFromFaceTowardDirection(state, level, pos, startingFace, spreadDirection, postProcess).isPresent()) {
++                count++;
++            }
++        }
++        return count;
+     }
++
++    private static final Direction[] DIRECTIONS = Direction.values();
++    // Blast end
+ 
+     @VisibleForTesting
+     public Optional<MultifaceSpreader.SpreadPos> spreadFromFaceTowardDirection(
 @@ -159,14 +_,18 @@
                      level.getChunk(spreadPos.pos()).markPosForPostProcessing(spreadPos.pos());
                  }

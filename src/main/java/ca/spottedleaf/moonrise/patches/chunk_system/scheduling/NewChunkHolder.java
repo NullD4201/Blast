@@ -578,7 +578,14 @@ public final class NewChunkHolder {
     }
 
     public void recalculateNeighbourPriorities() {
+        final Priority priority = this.getEffectivePriority(null); // Blast - skip neighbours which already have our priority
         for (final NewChunkHolder holder : this.neighboursBlockingGenTask) {
+            // Blast start - skip neighbours which already have our priority
+            // the neighbour uses the highest priority of the chunks waiting for it, and we are one of them
+            if (priority != null && holder.neighbourRequestedPriority == priority) {
+                continue;
+            }
+            // Blast end
             holder.recalculateNeighbourRequestedPriority();
         }
     }

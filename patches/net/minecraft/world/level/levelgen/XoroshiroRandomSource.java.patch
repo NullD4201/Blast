@@ -18,3 +18,22 @@
      }
  
      @Override
+@@ -124,6 +_,18 @@
+             long randomSeed = positionalSeed ^ this.seedLo;
+             return new XoroshiroRandomSource(randomSeed, this.seedHi);
+         }
++
++        // Blast start - one random number without creating the generator
++        @Override
++        public float blast$nextFloatAt(int x, int y, int z) {
++            long lo = Mth.getSeed(x, y, z) ^ this.seedLo;
++            long hi = this.seedHi;
++            if ((lo | hi) == 0L) {
++                return this.at(x, y, z).nextFloat();
++            }
++            return (float)(Long.rotateLeft(lo + hi, 17) + lo >>> 40) * FLOAT_UNIT;
++        }
++        // Blast end
+ 
+         @Override
+         public RandomSource fromHashOf(String name) {

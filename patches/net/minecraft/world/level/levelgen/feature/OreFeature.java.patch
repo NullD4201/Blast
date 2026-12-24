@@ -1,0 +1,55 @@
+--- a/net/minecraft/world/level/levelgen/feature/OreFeature.java
++++ b/net/minecraft/world/level/levelgen/feature/OreFeature.java
+@@ -1,7 +_,6 @@
+ package net.minecraft.world.level.levelgen.feature;
+ 
+ import com.mojang.serialization.MapCodec;
+-import java.util.BitSet;
+ import java.util.List;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.SectionPos;
+@@ -80,7 +_,7 @@
+         int sizeY
+     ) {
+         int placed = 0;
+-        BitSet tested = new BitSet(sizeXZ * sizeY * sizeXZ);
++        final blast.worldgen.OreScratch tested = blast.worldgen.OreScratch.acquire(sizeXZ * sizeY * sizeXZ); // Blast - reuse the array
+         BlockPos.MutableBlockPos orePos = new BlockPos.MutableBlockPos();
+         double[] data = new double[this.size * 4];
+ 
+@@ -118,6 +_,7 @@
+         }
+ 
+         try (BulkSectionAccess sectionGetter = new BulkSectionAccess(level)) {
++            final java.util.function.Function<BlockPos, BlockState> blockGetter = sectionGetter::getBlockState; // Blast - do not create it for every block
+             for (int i = 0; i < this.size; i++) {
+                 double r = data[i * 4 + 3];
+                 if (!(r < 0.0)) {
+@@ -141,8 +_,7 @@
+                                         double zd = (z + 0.5 - zz) / r;
+                                         if (xd * xd + yd * yd + zd * zd < 1.0 && !level.isOutsideBuildHeight(y)) {
+                                             int bitSetIndex = x - xStart + (y - yStart) * sizeXZ + (z - zStart) * sizeXZ * sizeY;
+-                                            if (!tested.get(bitSetIndex)) {
+-                                                tested.set(bitSetIndex);
++                                            if (tested.test(bitSetIndex)) { // Blast - reuse the array
+                                                 orePos.set(x, y, z);
+                                                 if (level.ensureCanWrite(orePos)) {
+                                                     LevelChunkSection section = sectionGetter.getSection(orePos);
+@@ -153,7 +_,7 @@
+                                                         BlockState blockState = section.getBlockState(sectionRelativeX, sectionRelativeY, sectionRelativeZ);
+ 
+                                                         for (BlockReplacement targetState : this.targetStates) {
+-                                                            if (this.canPlaceOre(blockState, sectionGetter::getBlockState, random, targetState, orePos)) {
++                                                            if (this.canPlaceOre(blockState, blockGetter, random, targetState, orePos)) {
+                                                                 section.setBlockState(
+                                                                     sectionRelativeX, sectionRelativeY, sectionRelativeZ, targetState.state(), false
+                                                                 );
+@@ -172,6 +_,8 @@
+                     }
+                 }
+             }
++        } finally { // Blast - reuse the array
++            tested.release(); // Blast - reuse the array
+         }
+ 
+         return placed > 0;

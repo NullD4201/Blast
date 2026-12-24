@@ -1,0 +1,156 @@
+--- a/net/minecraft/world/level/levelgen/Aquifer.java
++++ b/net/minecraft/world/level/levelgen/Aquifer.java
+@@ -192,6 +_,50 @@
+             }
+         }
+ 
++        // Blast start - keep the candidates of the last grid cell
++        private boolean candidatesKnown;
++        private int candidatesGridX;
++        private int candidatesGridY;
++        private int candidatesGridZ;
++        private final int[] candidateIndex = new int[12];
++        private final int[] candidateX = new int[12];
++        private final int[] candidateY = new int[12];
++        private final int[] candidateZ = new int[12];
++
++        private void findCandidates(final int xAnchor, final int yAnchor, final int zAnchor) {
++            int i = 0;
++            for (int x1 = 0; x1 <= 1; x1++) {
++                for (int y1 = -1; y1 <= 1; y1++) {
++                    for (int z1 = 0; z1 <= 1; z1++) {
++                        final int spacedGridX = xAnchor + x1;
++                        final int spacedGridY = yAnchor + y1;
++                        final int spacedGridZ = zAnchor + z1;
++                        final int index = this.getIndex(spacedGridX, spacedGridY, spacedGridZ);
++                        long location = this.aquiferLocationCache[index];
++                        if (location == Long.MAX_VALUE) {
++                            final RandomSource random = this.positionalRandomFactory.at(spacedGridX, spacedGridY, spacedGridZ);
++                            location = BlockPos.asLong(
++                                fromGridX(spacedGridX, random.nextInt(10)),
++                                fromGridY(spacedGridY, random.nextInt(9)),
++                                fromGridZ(spacedGridZ, random.nextInt(10))
++                            );
++                            this.aquiferLocationCache[index] = location;
++                        }
++                        this.candidateIndex[i] = index;
++                        this.candidateX[i] = BlockPos.getX(location);
++                        this.candidateY[i] = BlockPos.getY(location);
++                        this.candidateZ[i] = BlockPos.getZ(location);
++                        i++;
++                    }
++                }
++            }
++            this.candidatesGridX = xAnchor;
++            this.candidatesGridY = yAnchor;
++            this.candidatesGridZ = zAnchor;
++            this.candidatesKnown = true;
++        }
++        // Blast end
++
+         protected int getIndex(int gridX, int gridY, int gridZ) {
+             int x = gridX - this.minGridX;
+             int y = gridY - this.minGridY;
+@@ -220,68 +_,40 @@
+             int xAnchor = gridX(blockX + -5);
+             int yAnchor = gridY(blockY + 1);
+             int zAnchor = gridZ(blockZ + -5);
+-            int distanceSqr1 = Integer.MAX_VALUE;
+-            int distanceSqr2 = Integer.MAX_VALUE;
+-            int distanceSqr3 = Integer.MAX_VALUE;
+-            int distanceSqr4 = Integer.MAX_VALUE;
+-            int closestIndex1 = 0;
+-            int closestIndex2 = 0;
+-            int closestIndex3 = 0;
+-            int closestIndex4 = 0;
+-
+-            for (int x1 = 0; x1 <= 1; x1++) {
+-                for (int y1 = -1; y1 <= 1; y1++) {
+-                    for (int z1 = 0; z1 <= 1; z1++) {
+-                        int spacedGridX = xAnchor + x1;
+-                        int spacedGridY = yAnchor + y1;
+-                        int spacedGridZ = zAnchor + z1;
+-                        int index = this.getIndex(spacedGridX, spacedGridY, spacedGridZ);
+-                        long existingLocation = this.aquiferLocationCache[index];
+-                        long location;
+-                        if (existingLocation != Long.MAX_VALUE) {
+-                            location = existingLocation;
+-                        } else {
+-                            RandomSource random = this.positionalRandomFactory.at(spacedGridX, spacedGridY, spacedGridZ);
+-                            location = BlockPos.asLong(
+-                                fromGridX(spacedGridX, random.nextInt(10)),
+-                                fromGridY(spacedGridY, random.nextInt(9)),
+-                                fromGridZ(spacedGridZ, random.nextInt(10))
+-                            );
+-                            this.aquiferLocationCache[index] = location;
+-                        }
+-
+-                        int dx = BlockPos.getX(location) - blockX;
+-                        int dy = BlockPos.getY(location) - blockY;
+-                        int dz = BlockPos.getZ(location) - blockZ;
+-                        int newDistance = dx * dx + dy * dy + dz * dz;
+-                        if (distanceSqr1 >= newDistance) {
+-                            closestIndex4 = closestIndex3;
+-                            closestIndex3 = closestIndex2;
+-                            closestIndex2 = closestIndex1;
+-                            closestIndex1 = index;
+-                            distanceSqr4 = distanceSqr3;
+-                            distanceSqr3 = distanceSqr2;
+-                            distanceSqr2 = distanceSqr1;
+-                            distanceSqr1 = newDistance;
+-                        } else if (distanceSqr2 >= newDistance) {
+-                            closestIndex4 = closestIndex3;
+-                            closestIndex3 = closestIndex2;
+-                            closestIndex2 = index;
+-                            distanceSqr4 = distanceSqr3;
+-                            distanceSqr3 = distanceSqr2;
+-                            distanceSqr2 = newDistance;
+-                        } else if (distanceSqr3 >= newDistance) {
+-                            closestIndex4 = closestIndex3;
+-                            closestIndex3 = index;
+-                            distanceSqr4 = distanceSqr3;
+-                            distanceSqr3 = newDistance;
+-                        } else if (distanceSqr4 >= newDistance) {
+-                            closestIndex4 = index;
+-                            distanceSqr4 = newDistance;
+-                        }
+-                    }
+-                }
+-            }
++            // Blast start - keep the candidates of the last grid cell and find the four closest ones without branches
++            if (!this.candidatesKnown || this.candidatesGridY != yAnchor || this.candidatesGridX != xAnchor || this.candidatesGridZ != zAnchor) {
++                this.findCandidates(xAnchor, yAnchor, zAnchor);
++            }
++            // distance << 4 | 15 - candidate: the later candidate wins if the distance is the same
++            int closest1 = Integer.MAX_VALUE;
++            int closest2 = Integer.MAX_VALUE;
++            int closest3 = Integer.MAX_VALUE;
++            int closest4 = Integer.MAX_VALUE;
++            for (int i = 0; i < 12; i++) {
++                final int dx = this.candidateX[i] - blockX;
++                final int dy = this.candidateY[i] - blockY;
++                final int dz = this.candidateZ[i] - blockZ;
++                int candidate = dx * dx + dy * dy + dz * dz << 4 | 15 - i;
++                int closer = Math.min(closest1, candidate);
++                candidate = Math.max(closest1, candidate);
++                closest1 = closer;
++                closer = Math.min(closest2, candidate);
++                candidate = Math.max(closest2, candidate);
++                closest2 = closer;
++                closer = Math.min(closest3, candidate);
++                candidate = Math.max(closest3, candidate);
++                closest3 = closer;
++                closest4 = Math.min(closest4, candidate);
++            }
++            final int distanceSqr1 = closest1 >> 4;
++            final int distanceSqr2 = closest2 >> 4;
++            final int distanceSqr3 = closest3 >> 4;
++            final int distanceSqr4 = closest4 >> 4;
++            final int closestIndex1 = this.candidateIndex[15 - (closest1 & 15)];
++            final int closestIndex2 = this.candidateIndex[15 - (closest2 & 15)];
++            final int closestIndex3 = this.candidateIndex[15 - (closest3 & 15)];
++            final int closestIndex4 = this.candidateIndex[15 - (closest4 & 15)];
++            // Blast end
+ 
+             Aquifer.FluidStatus closestStatus1 = this.getAquiferStatus(closestIndex1);
+             double similarity12 = similarity(distanceSqr1, distanceSqr2);

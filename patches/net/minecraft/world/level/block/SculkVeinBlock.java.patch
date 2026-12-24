@@ -30,3 +30,45 @@
                      Block.pushEntitiesUp(supportState, defaultSculk, level, supportPos);
                      level.playSound(null, supportPos, SoundEvents.SCULK_BLOCK_SPREAD, SoundSource.BLOCKS, 1.0F, 1.0F);
                      this.veinSpreader.spreadAll(defaultSculk, level, supportPos, spreader.isWorldGeneration());
+@@ -148,6 +_,11 @@
+ 
+         @Override
+         public boolean stateCanBeReplaced(BlockGetter level, BlockPos sourcePos, BlockPos placementPos, Direction placementDirection, BlockState existingState) {
++            // Blast start - most blocks can not be replaced, so check that before reading the blocks around it
++            if (!this.blast$canReplace(level, sourcePos, placementPos, placementDirection, existingState)) {
++                return false;
++            }
++            // Blast end
+             BlockState againstState = level.getBlockState(placementPos.relative(placementDirection));
+             if (!againstState.is(Blocks.SCULK) && !againstState.is(Blocks.SCULK_CATALYST) && !againstState.is(Blocks.MOVING_PISTON)) {
+                 if (sourcePos.distManhattan(placementPos) == 2) {
+@@ -157,18 +_,21 @@
+                     }
+                 }
+ 
+-                FluidState fluidState = existingState.getFluidState();
+-                if (!fluidState.isEmpty() && !fluidState.is(Fluids.WATER)) {
+-                    return false;
+-                } else {
+-                    return existingState.is(BlockTags.FIRE)
+-                        ? false
+-                        : existingState.canBeReplaced() || super.stateCanBeReplaced(level, sourcePos, placementPos, placementDirection, existingState);
+-                }
++                return true; // Blast - checked above
+             } else {
+                 return false;
+             }
+         }
++
++        // Blast start - most blocks can not be replaced, so check that before reading the blocks around it
++        private boolean blast$canReplace(BlockGetter level, BlockPos sourcePos, BlockPos placementPos, Direction placementDirection, BlockState existingState) {
++            if (!existingState.canBeReplaced() && !super.stateCanBeReplaced(level, sourcePos, placementPos, placementDirection, existingState)) {
++                return false;
++            }
++            FluidState fluidState = existingState.getFluidState();
++            return (fluidState.isEmpty() || fluidState.is(Fluids.WATER)) && !existingState.is(BlockTags.FIRE);
++        }
++        // Blast end
+ 
+         @Override
+         public MultifaceSpreader.SpreadType[] getSpreadTypes() {

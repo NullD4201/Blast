@@ -17,14 +17,95 @@
      public void buildSurface(
          RandomState randomState,
          BiomeManager biomeManager,
-@@ -129,6 +_,7 @@
+@@ -129,7 +_,17 @@
          MaterialRuleContext context = new MaterialRuleContext(
              this, randomState, narrowedVolume, noiseChunk.cachingSamplers(), biomeManager::getBiome, generationContext, possibleBiomes
          );
 +        context.moonrise$setDensityBufferAllocator(BUFFERS_FOR_BUILD_SURFACE.get().acquire()); // Paper - optimise chunk generation - provide a buffer allocator to significantly reduce memory allocations
          RuleEvaluator rule = ruleSource.compile(context);
++        // Blast start - drop the parts of the rules that can not apply, classify the blocks of the whole chunk at once
++        context.blast$prepareChunk(minBlockX, minBlockZ);
++        final blast.worldgen.SurfaceColumns columns = blast.worldgen.SurfaceColumns.of(protoChunk);
++        final RuleEvaluator[] rules = new RuleEvaluator[columns.sections()];
++        for (int section = 0; section < rules.length; section++) {
++            final int sectionMinY = protoChunk.getMinY() + (section << 4);
++            rules[section] = rule.blast$between(sectionMinY, sectionMinY + 15);
++        }
++        // Blast end
          BlockPos.MutableBlockPos blockPos = new BlockPos.MutableBlockPos();
  
+         for (int x = 0; x < 16; x++) {
+@@ -141,6 +_,7 @@
+                 Holder<Biome> surfaceBiome = biomeManager.getBiome(blockPos.set(blockX, startingHeight, blockZ));
+                 if (surfaceBiome.is(Biomes.ERODED_BADLANDS)) {
+                     this.erodedBadlandsExtension(column, blockX, blockZ, startingHeight, protoChunk);
++                    columns.readColumn(x, z); // Blast
+                 }
+ 
+                 int height = protoChunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z) + 1;
+@@ -151,37 +_,53 @@
+                 int waterHeight = Integer.MIN_VALUE;
+                 int nextCeilingStoneY = Integer.MAX_VALUE;
+                 int endY = protoChunk.getMinY();
++                // Blast start - drop the parts of the rules that can not apply, classify the blocks of the whole chunk at once
++                int lastUsefulY = endY;
++                while (lastUsefulY <= height && columns.rule(rules, lastUsefulY) == RuleEvaluator.BLAST_NOTHING) {
++                    lastUsefulY = ((lastUsefulY - endY) & ~15) + endY + 16;
++                }
++                columns.startColumn(x, z);
+ 
+-                for (int y = height; y >= endY; y--) {
+-                    BlockState old = column.getBlock(y);
+-                    if (old.isAir()) {
++                for (int y = height; y >= lastUsefulY; y--) {
++                    final byte kind = columns.kind(y);
++                    if (kind == blast.worldgen.SurfaceColumns.AIR) {
+                         stoneAboveDepth = 0;
+                         waterHeight = Integer.MIN_VALUE;
+-                    } else if (!old.getFluidState().isEmpty()) {
++                    } else if (kind == blast.worldgen.SurfaceColumns.FLUID) {
+                         if (waterHeight == Integer.MIN_VALUE) {
+                             waterHeight = y + 1;
+                         }
+                     } else {
++                        stoneAboveDepth++;
++                        final RuleEvaluator sectionRule = columns.rule(rules, y);
++                        if (sectionRule == RuleEvaluator.BLAST_NOTHING) {
++                            continue;
++                        }
++                        if (sectionRule instanceof net.minecraft.world.level.levelgen.material.rule.BlockRule blockRule) {
++                            if (y >= minY && y <= maxY) {
++                                columns.set(column, y, blockRule.resultState());
++                            }
++                            continue;
++                        }
+                         if (nextCeilingStoneY >= y) {
+                             nextCeilingStoneY = DimensionType.WAY_BELOW_MIN_Y;
+ 
+                             for (int lookaheadY = y - 1; lookaheadY >= endY - 1; lookaheadY--) {
+-                                BlockState nextState = column.getBlock(lookaheadY);
+-                                if (!this.isStone(nextState)) {
++                                if (columns.kind(lookaheadY) != blast.worldgen.SurfaceColumns.STONE) {
+                                     nextCeilingStoneY = lookaheadY + 1;
+                                     break;
+                                 }
+                             }
+                         }
+ 
+-                        stoneAboveDepth++;
+                         int stoneBelowDepth = y - nextCeilingStoneY + 1;
+                         context.updateY(stoneAboveDepth, stoneBelowDepth, waterHeight, y);
+                         if (y >= minY && y <= maxY) {
+-                            BlockState state = rule.tryApply(blockX, y, blockZ);
++                            BlockState state = sectionRule.tryApply(blockX, y, blockZ);
+                             if (state != null) {
+-                                column.setBlock(y, state);
++                                columns.set(column, y, state);
+                             }
++                            // Blast end
+                         }
+                     }
+                 }
 @@ -191,6 +_,7 @@
                  }
              }

@@ -9,3 +9,17 @@
          this.size = size;
          this.discardChanceOnAirExposure = discardChanceOnAirExposure;
      }
+@@ -64,10 +_,12 @@
+         return checkNeighbors(blockGetter, pos, BlockBehaviour.BlockStateBase::isAir);
+     }
+ 
++    private static final Direction[] BLAST_DIRECTIONS = Direction.values(); // Blast - do not copy the array for every block
++
+     public static boolean checkNeighbors(Function<BlockPos, BlockState> blockGetter, BlockPos pos, Predicate<BlockState> predicate) {
+         BlockPos.MutableBlockPos neighborPos = new BlockPos.MutableBlockPos();
+ 
+-        for (Direction direction : Direction.values()) {
++        for (Direction direction : BLAST_DIRECTIONS) { // Blast - do not copy the array for every block
+             neighborPos.setWithOffset(pos, direction);
+             if (predicate.test(blockGetter.apply(neighborPos))) {
+                 return true;

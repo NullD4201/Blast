@@ -1,0 +1,15 @@
+--- a/net/minecraft/world/level/levelgen/PositionalRandomFactory.java
++++ b/net/minecraft/world/level/levelgen/PositionalRandomFactory.java
+@@ -20,6 +_,12 @@
+ 
+     RandomSource at(final int x, final int y, final int z);
+ 
++    // Blast start - one random number without creating the generator
++    default float blast$nextFloatAt(int x, int y, int z) {
++        return this.at(x, y, z).nextFloat();
++    }
++    // Blast end
++
+     @VisibleForTesting
+     void parityConfigString(StringBuilder sb);
+ }

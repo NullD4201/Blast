@@ -1,0 +1,33 @@
+--- a/net/minecraft/world/level/levelgen/material/rule/ConditionRule.java
++++ b/net/minecraft/world/level/levelgen/material/rule/ConditionRule.java
+@@ -24,6 +_,28 @@
+     public RuleEvaluator compile(MaterialRuleContext context) {
+         ConditionEvaluator ifTrue = this.ifTrue.compile(context);
+         RuleEvaluator thenRun = this.thenRun.compile(context);
+-        return (blockX, blockY, blockZ) -> !ifTrue.test() ? null : thenRun.tryApply(blockX, blockY, blockZ);
+-    }
++        return new Evaluator(ifTrue, thenRun); // Blast - drop the parts of the rules that can not apply
++    }
++
++    // Blast start - drop the parts of the rules that can not apply
++    private record Evaluator(ConditionEvaluator ifTrue, RuleEvaluator thenRun) implements RuleEvaluator {
++        @Override
++        public net.minecraft.world.level.block.state.BlockState tryApply(final int blockX, final int blockY, final int blockZ) {
++            return !this.ifTrue.test() ? null : this.thenRun.tryApply(blockX, blockY, blockZ);
++        }
++
++        @Override
++        public RuleEvaluator blast$between(final int minY, final int maxY) {
++            final int result = this.ifTrue.blast$between(minY, maxY);
++            if (result == ConditionEvaluator.BLAST_FALSE) {
++                return BLAST_NOTHING;
++            }
++            final RuleEvaluator between = this.thenRun.blast$between(minY, maxY);
++            if (between == BLAST_NOTHING || result == ConditionEvaluator.BLAST_TRUE) {
++                return between;
++            }
++            return between == this.thenRun ? this : new Evaluator(this.ifTrue, between);
++        }
++    }
++    // Blast end
+ }

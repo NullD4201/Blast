@@ -31,7 +31,86 @@
  
      MaterialRuleContext(
          MaterialSystem system,
-@@ -199,7 +_,10 @@
+@@ -85,8 +_,76 @@
+         this.blockZ = blockZ;
+         this.surfaceGradientX = surfaceGradientX;
+         this.surfaceGradientZ = surfaceGradientZ;
+-        this.surfaceDepth = this.system.getSurfaceDepth(blockX, blockZ);
+-    }
++        // Blast start - drop the parts of the rules that can not apply
++        this.surfaceDepth = this.surfaceDepths == null
++            ? this.system.getSurfaceDepth(blockX, blockZ)
++            : this.surfaceDepths[(blockX & 15) | ((blockZ & 15) << 4)];
++        // Blast end
++    }
++
++    // Blast start - drop the parts of the rules that can not apply
++    private int @Nullable [] surfaceDepths;
++    private int lowestSurfaceDepth;
++    private int highestSurfaceDepth;
++    private int lowestMinSurfaceLevel;
++    private int highestMinSurfaceLevel;
++    private boolean minSurfaceLevelKnown;
++
++    /** Computes the values of all columns of the chunk. After this the context may only be used for blocks of that chunk. */
++    void blast$prepareChunk(final int minBlockX, final int minBlockZ) {
++        final int[] depths = new int[256];
++        int lowest = Integer.MAX_VALUE;
++        int highest = Integer.MIN_VALUE;
++        for (int i = 0; i < 256; i++) {
++            final int depth = this.system.getSurfaceDepth(minBlockX + (i & 15), minBlockZ + (i >> 4));
++            depths[i] = depth;
++            lowest = Math.min(lowest, depth);
++            highest = Math.max(highest, depth);
++        }
++        this.surfaceDepths = depths;
++        this.lowestSurfaceDepth = lowest;
++        this.highestSurfaceDepth = highest;
++        this.blockX = minBlockX;
++        this.blockZ = minBlockZ;
++    }
++
++    public int blast$lowestSurfaceDepth() {
++        return this.lowestSurfaceDepth;
++    }
++
++    public int blast$highestSurfaceDepth() {
++        return this.highestSurfaceDepth;
++    }
++
++    public int blast$lowestMinSurfaceLevel() {
++        this.findMinSurfaceLevels();
++        return this.lowestMinSurfaceLevel;
++    }
++
++    public int blast$highestMinSurfaceLevel() {
++        this.findMinSurfaceLevels();
++        return this.highestMinSurfaceLevel;
++    }
++
++    private void findMinSurfaceLevels() {
++        if (this.minSurfaceLevelKnown) {
++            return;
++        }
++        this.minSurfaceLevelKnown = true;
++        final int minBlockX = this.blockX & ~15;
++        final int minBlockZ = this.blockZ & ~15;
++        int lowest = Integer.MAX_VALUE;
++        int highest = Integer.MIN_VALUE;
++        for (int i = 0; i < 256; i++) {
++            this.updateXZ(minBlockX + (i & 15), minBlockZ + (i >> 4), 0, 0);
++            final int level = this.getMinSurfaceLevel();
++            lowest = Math.min(lowest, level);
++            highest = Math.max(highest, level);
++        }
++        this.lowestMinSurfaceLevel = lowest;
++        this.highestMinSurfaceLevel = highest;
++    }
++    // Blast end
+ 
+     void updateY(int stoneDepthAbove, int stoneDepthBelow, int waterHeight, int blockY) {
+         this.lastUpdateY++;
+@@ -199,12 +_,52 @@
      public MaterialRules.DensityGetter getDensitiesInChunk(DensityFunction function, boolean prefill) {
          DensitySampler.Bound sampler = this.densitySamplers.get(function);
          if (prefill) {
@@ -41,5 +120,50 @@
 +            DensityBuffer buffer = this.allocator == null ? DensityBuffer.createUnpooled(this.expectedVolume.size()) : this.allocator.allocate(this.expectedVolume.size());
 +            // Paper end - optimise chunk generation
              sampler.sampleVolume(buffer, this.expectedVolume);
-             return () -> {
-                 int index = this.expectedVolume.indexOfBlock(this.blockX, this.blockY, this.blockZ);
+-            return () -> {
+-                int index = this.expectedVolume.indexOfBlock(this.blockX, this.blockY, this.blockZ);
+-                return index == -1 ? sampler.sampleValue(this.blockX, this.blockY, this.blockZ) : buffer.get(index);
++            // Blast start - drop the parts of the rules that can not apply
++            return new MaterialRules.DensityGetter() {
++                private long column = MaterialRuleContext.this.lastUpdateXZ - 1L;
++                private int columnIndex;
++
++                @Override
++                public float get() {
++                    final MaterialRuleContext context = MaterialRuleContext.this;
++                    final DensityVolume volume = context.expectedVolume;
++                    if (this.column != context.lastUpdateXZ) {
++                        this.column = context.lastUpdateXZ;
++                        this.columnIndex = volume.stepBlockY() == 1 ? volume.indexOfBlock(context.blockX, volume.minBlockY(), context.blockZ) : -1;
++                    }
++                    final int y = context.blockY - volume.minBlockY();
++                    if (this.columnIndex != -1 && y >= 0 && y < volume.sizeY()) {
++                        return buffer.get(this.columnIndex + y); // the blocks of a column are next to each other
++                    }
++                    final int index = volume.indexOfBlock(context.blockX, context.blockY, context.blockZ);
++                    return index == -1 ? sampler.sampleValue(context.blockX, context.blockY, context.blockZ) : buffer.get(index);
++                }
++
++                @Override
++                public boolean blast$anyPositive(final int minY, final int maxY) {
++                    final DensityVolume volume = MaterialRuleContext.this.expectedVolume;
++                    final int from = minY - volume.minBlockY();
++                    final int to = maxY - volume.minBlockY();
++                    if (volume.stepBlockY() != 1 || from < 0 || to >= volume.sizeY()) {
++                        return true;
++                    }
++                    final float[] values = buffer.values;
++                    for (int column = 0, end = volume.size(); column < end; column += volume.sizeY()) {
++                        for (int i = column + from; i <= column + to; i++) {
++                            if (!(values[i] <= 0.0F)) {
++                                return true;
++                            }
++                        }
++                    }
++                    return false;
++                }
+             };
++            // Blast end
+         } else {
+             return () -> sampler.sampleValue(this.blockX, this.blockY, this.blockZ);
+         }

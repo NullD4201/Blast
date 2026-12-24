@@ -183,7 +183,7 @@
          this.acquire();
  
          try {
-@@ -112,17 +_,21 @@
+@@ -112,17 +_,53 @@
          }
      }
  
@@ -196,6 +196,9 @@
 -        int id = this.data.palette.idFor(value, this);
 -        int oldId = this.data.storage.getAndSet(index, id);
 -        return this.data.palette.valueFor(oldId);
+-    }
+-
+-    public void set(int x, int y, int z, T value) {
 +    private T getAndSet(final int index, final T value) {
 +        this.blast$version++; // Blast - share chunk packets
 +        // Paper start - optimise palette reads
@@ -204,9 +207,40 @@
 +        final int prev = data.storage.getAndSet(index, paletteIdx);
 +        return readPalette(data, prev);
 +        // Paper end - optimise palette reads
-     }
- 
--    public void set(int x, int y, int z, T value) {
++    }
++
++    // Blast start - write whole sections during generation
++    /** Replaces every entry with {@code values[indices[offset + index]]}. The indices are in the order of {@link Strategy#getIndex}. */
++    public synchronized void blast$setAll(final byte[] indices, final int offset, final T[] values, final int count) {
++        this.blast$version++;
++        for (int i = 0; i < count; i++) {
++            this.data.palette.idFor(values[i], this); // may resize
++        }
++        final PalettedContainer.Data<T> data = this.data;
++        final long[] ids = new long[count];
++        for (int i = 0; i < count; i++) {
++            ids[i] = data.palette.idFor(values[i], this);
++        }
++        final int size = this.strategy.entryCount();
++        if (this.data != data || !(data.storage instanceof SimpleBitStorage)) {
++            for (int i = 0; i < size; i++) {
++                this.set(i, values[indices[offset + i]]);
++            }
++            return;
++        }
++        final long[] raw = data.storage.getRaw();
++        final int bits = data.storage.getBits();
++        final int perLong = 64 / bits;
++        for (int i = 0, index = 0; index < size; i++) {
++            long packed = 0L;
++            for (int shift = 0, n = Math.min(perLong, size - index); n > 0; n--, shift += bits) {
++                packed |= ids[indices[offset + index++]] << shift;
++            }
++            raw[i] = packed;
++        }
++    }
++    // Blast end
++
 +    public synchronized void set(final int x, final int y, final int z, final T value) { // Paper - synchronize
          this.acquire();
  

@@ -1,0 +1,29 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/VerticalGradientCondition.java
++++ b/net/minecraft/world/level/levelgen/material/condition/VerticalGradientCondition.java
+@@ -4,7 +_,6 @@
+ import com.mojang.serialization.codecs.RecordCodecBuilder;
+ import net.minecraft.resources.Identifier;
+ import net.minecraft.util.Mth;
+-import net.minecraft.util.RandomSource;
+ import net.minecraft.world.level.levelgen.PositionalRandomFactory;
+ import net.minecraft.world.level.levelgen.VerticalAnchor;
+ import net.minecraft.world.level.levelgen.material.MaterialRuleContext;
+@@ -42,9 +_,15 @@
+                 }
+ 
+                 double probability = Mth.map(blockY, trueAtAndBelow, falseAtAndAbove, 1.0, 0.0);
+-                RandomSource random = randomFactory.at(this.context.blockX(), blockY, this.context.blockZ());
+-                return random.nextFloat() < probability;
+-            }
++                return randomFactory.blast$nextFloatAt(this.context.blockX(), blockY, this.context.blockZ()) < probability; // Blast - do not create the generator
++            }
++
++            // Blast start - drop the parts of the rules that can not apply
++            @Override
++            public int blast$between(final int minY, final int maxY) {
++                return maxY <= trueAtAndBelow ? BLAST_TRUE : minY > trueAtAndBelow && minY >= falseAtAndAbove ? BLAST_FALSE : BLAST_UNKNOWN;
++            }
++            // Blast end
+         };
+     }
+ }

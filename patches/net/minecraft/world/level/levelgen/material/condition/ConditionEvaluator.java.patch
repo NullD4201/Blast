@@ -1,0 +1,32 @@
+--- a/net/minecraft/world/level/levelgen/material/condition/ConditionEvaluator.java
++++ b/net/minecraft/world/level/levelgen/material/condition/ConditionEvaluator.java
+@@ -3,4 +_,29 @@
+ @FunctionalInterface
+ public interface ConditionEvaluator {
+     boolean test();
++
++    // Blast start - drop the parts of the rules that can not apply
++    int BLAST_UNKNOWN = 0;
++    int BLAST_TRUE = 1;
++    int BLAST_FALSE = -1;
++
++    /** The result if it is the same for every block of the chunk between the two heights (inclusive), otherwise {@link #BLAST_UNKNOWN}. */
++    default int blast$between(final int minY, final int maxY) {
++        return BLAST_UNKNOWN;
++    }
++
++    static ConditionEvaluator blast$constant(final boolean value) {
++        return new ConditionEvaluator() {
++            @Override
++            public boolean test() {
++                return value;
++            }
++
++            @Override
++            public int blast$between(final int minY, final int maxY) {
++                return value ? BLAST_TRUE : BLAST_FALSE;
++            }
++        };
++    }
++    // Blast end
+ }
