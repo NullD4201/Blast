@@ -1679,6 +1679,12 @@ public final class ChunkHolderManager {
     // only call on tick thread
     private boolean processPendingFullUpdate() {
         // Folia start - region threading
+        // Blast start - compatibility gate - a region can create another world and load chunks of it. The updates belong to the regions of that world
+        final var currentRegion = TickRegionScheduler.getCurrentRegion();
+        if (currentRegion != null && currentRegion.getData().world != this.world) {
+            return false;
+        }
+        // Blast end - compatibility gate
         final HolderManagerRegionData data = this.getCurrentRegionData();
         if (data == null) {
             return false;

@@ -121,6 +121,17 @@ final class EventChecks extends Checks {
             })));
         });
 
+        this.test("worlds: created by a region", () -> { // 플레이어의 명령어로 월드를 만드는 플러그인
+            if (mode.contains("parallel")) return; // parallel 플러그인은 전역 스레드에서만 만들 수 있다
+            final World created = this.at(place, () -> Bukkit.createWorld(new WorldCreator("apiregion").generateStructures(false)));
+            final Location spawn = created.getSpawnLocation();
+            check(this.at(spawn, () -> spawn.getBlock().getRelative(org.bukkit.block.BlockFace.DOWN).isSolid()), "no ground at " + spawn);
+            this.teleport(bot(0), spawn);
+            same(created, bot(0).getWorld());
+            this.teleport(bot(0), place);
+            check(this.at(place, () -> Bukkit.unloadWorld(created, false)), "not unloaded");
+        });
+
         this.test("neoforge: respawn position and respawn", () -> {
             final Player player = bot(1);
             final Location target = place.clone().add(2, 0, 2);
