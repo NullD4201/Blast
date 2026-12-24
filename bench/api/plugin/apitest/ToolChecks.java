@@ -304,7 +304,8 @@ final class ToolChecks extends Checks {
             final Menus.PagedMenu menu = api.menus().paged(Component.text("Pages"), 2).content(buttons);
             same(3, menu.pages());
             menu.open(joined);
-            this.untilTrue(() -> menu.page(joined).isPresent());
+            this.untilTrue(() -> this.ask(0, "menu").contains("Pages")); // 봇이 메뉴 번호를 받기 전에 보낸 클릭은 서버가 무시한다
+            same(Optional.of(0), menu.page(joined));
             this.ask(0, "click 9 0 0"); // 첫 페이지에는 이전 단추가 없다
             this.ask(0, "click 17 0 0");
             this.until(Optional.of(1), () -> menu.page(joined));
