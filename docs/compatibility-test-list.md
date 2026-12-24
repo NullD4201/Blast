@@ -149,7 +149,7 @@ NeoForge 원본과 Blast의 Minecraft 클래스를 [`MissingMembers.java`](../be
 | 원래 형태의 메서드와 생성자가 없어 호출하면 오류가 발생함 | 원래 형태를 다시 추가 |
 | `Level`의 블록 스냅샷 필드가 region 데이터로 옮겨짐 | 모드가 필드에 접근하는 코드를 현재 region의 데이터로 연결 |
 
-순정 NeoForge로 컴파일한 시험 모드 [`bench/compat/mod`](../bench/compat/mod)로 17개 항목을 확인했습니다. 수정하기 전에는 처음 작성한 15개 중 10개가 실패했습니다.
+순정 NeoForge로 컴파일한 시험 모드 [`bench/compat/mod`](../bench/compat/mod)로 18개 항목을 확인했습니다. 수정하기 전에는 처음 작성한 15개 중 10개가 실패했습니다.
 
 보완한 뒤 포털 모드 6개와 다른 모드 10개를 다시 시험했고, API 시험은 세 설정에서 127개씩 모두 통과했습니다. 봇 60명 게이트 시험에서는 접속 유실이 없었으며 평균 15.86 TPS를 기록했습니다.
 
@@ -159,12 +159,23 @@ NeoForge 원본과 Blast의 Minecraft 클래스를 [`MissingMembers.java`](../be
 - `Level`의 8인자 생성자(서버에서 가짜 월드를 만드는 모드가 사용)
 - `Level.neighborUpdater`, `Level.blockEntityTickers`, `ChunkAccess.skyLightSources`, `StackedContents.amounts`, `BanListEntry.DATE_FORMAT` 필드
 
+### 실제 클라이언트 시험
+
+플러그인 15개와 모드 16개를 함께 설치한 서버에 실제 클라이언트로 접속해 기능을 확인했습니다. 확인한 동작과 직접 확인할 항목은 [실제 클라이언트 확인 목록](client-checklist.md)에 있습니다. 시험에서 발견해 수정한 문제는 다음과 같습니다.
+
+| 문제 | 원인 | 영향 |
+|---|---|---|
+| 플러그인의 `switch` 문이 배열 범위 오류로 실패함 | 모드의 아이템을 `Material`에 추가해도 JIT 컴파일러가 이전 상수 목록을 계속 사용했고, 플러그인에 제공하는 목록에 모드 상수가 빠져 있었음 | WorldGuard의 보호 기능 전체 |
+| 플레이어의 명령으로 월드를 만들면 오류가 발생함 | 명령을 실행한 region이 다른 월드의 청크 상태를 처리하려고 함 | Multiverse-Core의 월드 생성 |
+| 순간이동 직후 바뀐 블록과 시뮬레이션 거리 밖에서 바뀐 블록이 클라이언트에 보이지 않음 | 청크를 틱하기 전에 플레이어에게 보내면서, 블록 변경은 틱하는 청크만 알림 | 모든 플레이어 |
+| 서버를 시작하는 동안 입력한 콘솔 명령이 실패함 | 명령의 실행 위치를 아직 없는 월드로 정함 | `stop` 등 콘솔 명령 |
+
 ### 남은 제한
 
-- 리스폰할 때 같은 플레이어 엔티티를 계속 사용하므로 `PlayerEvent.Clone`이 발생하지 않습니다. 이 이벤트로 데이터를 옮기는 모드는 플레이어 시험에서 확인해야 합니다.
+- 리스폰할 때 같은 플레이어 엔티티를 계속 사용하므로 `PlayerEvent.Clone`이 발생하지 않습니다. Waystones의 목록과 Sophisticated Backpacks의 내용물은 사망 후에도 유지되었습니다. 이 이벤트로 데이터를 옮기는 다른 모드는 확인이 필요합니다.
 - `Level`의 블록 스냅샷 필드에 리플렉션이나 Mixin으로 접근하는 코드는 연결되지 않습니다.
 - `ServerLevel.entityManager`는 조회와 추가만 지원합니다. 저장과 언로드는 청크 시스템이 담당합니다.
-- Curios와 Waystones의 Mixin에는 여러 region이 공유하는 정적 상태가 있고, AE2의 Mixin은 Blast에서 다르게 동작하는 `ChunkMap`을 수정합니다. 실제 영향은 기능 시험에서 확인해야 합니다.
+- Curios와 Waystones의 Mixin에는 여러 region이 공유하는 정적 상태가 있고, AE2의 Mixin은 Blast에서 다르게 동작하는 `ChunkMap`을 수정합니다. 한 명이 접속한 기능 시험에서는 문제가 없었습니다. 여러 region에서 동시에 사용하는 경우는 확인하지 않았습니다.
 
 ### 기존 기능 확인
 
