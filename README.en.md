@@ -51,7 +51,7 @@ flowchart TB
 | 2 | Region threading port ([results](docs/benchmarks/2026-12-22-stage2.md), Korean) | Done |
 | 3 | Compatibility gate, Mixin control, off-thread events ([results](docs/benchmarks/2026-12-22-stage3.md), Korean) | Done |
 | 4 | NMS custom mobs and GUIs, Blast API ([results](docs/benchmarks/2026-12-23-stage4.md), Korean) | Done |
-| 5 | Real-world testing, optimization, release | Planned |
+| 5 | Real-world testing, optimization ([results and recommended JVM options](docs/benchmarks/2026-12-24-stage5-performance.md), Korean), release | In progress |
 
 ## Blast API
 

@@ -51,7 +51,7 @@ flowchart TB
 | 2 | region 스레딩 이식 ([측정 결과](docs/benchmarks/2026-12-22-stage2.md)) | 완료 |
 | 3 | 호환 게이트, Mixin 제어, 비동기 이벤트 ([시험 결과](docs/benchmarks/2026-12-22-stage3.md)) | 완료 |
 | 4 | NMS 커스텀 몹·GUI 검증, Blast API ([시험 결과](docs/benchmarks/2026-12-23-stage4.md)) | 완료 |
-| 5 | 실사용 검증, 최적화, 배포 | 예정 |
+| 5 | 실사용 검증, 최적화([측정 결과와 권장 JVM 옵션](docs/benchmarks/2026-12-24-stage5-performance.md)), 배포 | 진행 중 |
 
 ## Blast API
 
