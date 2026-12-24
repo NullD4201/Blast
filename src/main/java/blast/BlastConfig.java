@@ -28,6 +28,8 @@ public final class BlastConfig {
     public static volatile PacketSharing packetSharing = PacketSharing.AUTO;
     public static volatile long packetCacheBytes = 256L << 20;
     public static volatile boolean nearestPlayerFirst = true;
+    /** region 의 틱이 50ms 를 넘는 동안 플레이어에게서 먼 새 청크를 천천히 생성한다. */
+    public static volatile boolean slowGenerationWhenBehind = true;
 
     /** false 이면 월드마다 region 을 하나만 만들고 스레드 하나로 모두 틱한다. 월드를 만들 때 정해진다. */
     public static volatile boolean regionThreading = true;
@@ -54,6 +56,9 @@ public final class BlastConfig {
         packetCacheBytes = Math.max(0L, config.getLong("chunk-packets.cache-megabytes", 256L)) << 20;
         config.addDefault("chunk-generation.nearest-player-first", true);
         nearestPlayerFirst = config.getBoolean("chunk-generation.nearest-player-first", true);
+        config.addDefault("chunk-generation.slow-down-when-behind", true);
+        slowGenerationWhenBehind = config.getBoolean("chunk-generation.slow-down-when-behind", true);
+        config.setComments("chunk-generation.slow-down-when-behind", List.of("true: 틱이 50ms 를 넘는 동안 먼 곳의 새 청크를 천천히 생성해 TPS 를 유지, false: 항상 최대 속도로 생성"));
         config.setComments("region-threading.enabled", List.of("false: 월드를 나누지 않고 스레드 하나로 틱하는 안전 모드 (재시작 필요)"));
         config.setComments("region-threading.threads", List.of("0: 프로세서 수의 1/4 (최소 1)"));
         config.setComments("light.mode", List.of("vanilla: 별도의 빛 스레드에서 계산, region: 월드를 틱하는 스레드에서 바로 계산. region 은 틱 시간을 더 사용한다 (재시작 필요)"));

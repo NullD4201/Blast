@@ -659,6 +659,20 @@ public final class RegionizedPlayerChunkLoader {
             return true;
         }
 
+        // Blast start - generate distant chunks slowly while the region is falling behind
+        /** Chunks up to this far from the player are always generated without this limit, so that moving players do not run out of chunks. */
+        private static final int UNLIMITED_GENERATION_DISTANCE = 3;
+        /** New chunks per second and player beyond that distance. It is not zero, so a region that is always slow still completes the view. */
+        private static final double DISTANT_GENERATION_RATE = 2.0;
+        private double distantGenerations;
+        private long lastGenerationUpdate;
+
+        private static boolean isRegionBehind() {
+            final var region = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion();
+            return region != null && region.getData().getRegionSchedulingHandle().isFallingBehind();
+        }
+        // Blast end
+
         void updateQueues(final long time) {
             TickThread.ensureTickThread(this.player, "Cannot tick player chunk loader async");
             if (this.removed) {
@@ -776,6 +790,11 @@ public final class RegionizedPlayerChunkLoader {
             final long maxGens = Math.max(0L, Math.min(MAX_RATE, Math.min(this.genQueue.size(), this.getMaxChunkGenerates())));
             final long maxGensThisTick = this.chunkGenerateTicketLimiter.takeAllocation(maxGens);
             long ratedGensThisTick = 0L;
+            // Blast start - generate distant chunks slowly while the region is falling behind
+            final boolean behind = blast.BlastConfig.slowGenerationWhenBehind && isRegionBehind();
+            this.distantGenerations = Math.min(1.0, this.distantGenerations + Math.max(0L, time - this.lastGenerationUpdate) * (DISTANT_GENERATION_RATE / 1.0e9));
+            this.lastGenerationUpdate = time;
+            // Blast end
             while (!this.genQueue.isEmpty()) {
                 final long chunkKey = this.genQueue.firstLong();
                 final int chunkX = CoordinateUtils.getChunkX(chunkKey);
@@ -786,6 +805,14 @@ public final class RegionizedPlayerChunkLoader {
                     if ((ratedGensThisTick + 1L) > maxGensThisTick) {
                         break;
                     }
+                    // Blast start - generate distant chunks slowly while the region is falling behind
+                    if (behind && Math.max(Math.abs(chunkX - this.lastChunkX), Math.abs(chunkZ - this.lastChunkZ)) > UNLIMITED_GENERATION_DISTANCE) {
+                        if (this.distantGenerations < 1.0) {
+                            break; // the queue is sorted by distance
+                        }
+                        this.distantGenerations -= 1.0;
+                    }
+                    // Blast end
                     ++ratedGensThisTick;
                 }
 

@@ -337,6 +337,7 @@ public final class TickRegionScheduler {
         protected long lastTickStart;
 
         protected final TickData tickTimes5s;
+        private double recentTickNanos; // Blast - average that follows the last ~20 ticks, only used by the ticking thread
         protected final TickData tickTimes15s;
         protected final TickData tickTimes1m;
         protected final TickData tickTimes5m;
@@ -463,6 +464,13 @@ public final class TickRegionScheduler {
             return this.markNotTicking() && !this.cancelled.get();
         }
 
+        // Blast start
+        /** Whether recent ticks took longer than the time between ticks. Only call this from the thread that ticks the region. */
+        public final boolean isFallingBehind() {
+            return this.recentTickNanos > TIME_BETWEEN_TICKS;
+        }
+        // Blast end
+
         @Override
         public final boolean runTick() {
             // Remember, we are supposed use setScheduledStart if we return true here, otherwise
@@ -547,6 +555,7 @@ public final class TickRegionScheduler {
                 );
 
                 this.addTickTime(time);
+                this.recentTickNanos += (tickEnd - tickStart - this.recentTickNanos) * 0.1; // Blast
                 TickRegionScheduler.setTickTask(null);
                 if (this.region != null) {
                     TickRegionScheduler.setTickingRegion(null);
