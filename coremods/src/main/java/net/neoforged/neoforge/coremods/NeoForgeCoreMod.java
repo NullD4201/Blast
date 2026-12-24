@@ -28,5 +28,6 @@ public class NeoForgeCoreMod implements ClassProcessorProvider {
         collector.add(new blast.mixin.MixinControl()); // Blast - compatibility gate
         collector.add(new blast.compat.VanillaBridges()); // Blast - methods of vanilla for mods
         collector.add(new blast.compat.VanillaOverrides()); // Blast - methods of vanilla for mods
+        collector.add(new blast.compat.GrowingEnums()); // Blast - enum constants for the content of mods
     }
 }

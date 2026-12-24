@@ -4,6 +4,7 @@ import com.mojang.serialization.MapCodec;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -53,7 +54,10 @@ public final class OverrideTest {
     private static final List<String> CALLS = new ArrayList<>();
     private static int passed, failed;
 
-    public OverrideTest() {
+    public OverrideTest(final net.neoforged.bus.api.IEventBus modBus) {
+        final var items = net.neoforged.neoforge.registries.DeferredRegister.createItems("overridetest");
+        items.registerSimpleItem("thing");
+        items.register(modBus);
         NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> event.getDispatcher().register(
             Commands.literal("apitest").then(Commands.argument("server", com.mojang.brigadier.arguments.StringArgumentType.greedyString()).executes(context -> {
                 run(context.getSource().getServer().overworld());
@@ -413,6 +417,30 @@ public final class OverrideTest {
             final var stand = new net.minecraft.world.entity.decoration.ArmorStand(level, 4.0, 90.0, 4.0);
             stand.kill(level);
             same(true, stand.isRemoved());
+        });
+        test("enums of Bukkit with content of mods", () -> {
+            // JIT 가 static final 배열을 상수로 바꾸면 values() 에 나중에 추가한 상수가 빠진다
+            for (final Class<?> type : List.of(org.bukkit.Material.class, org.bukkit.Particle.class, org.bukkit.Statistic.class, org.bukkit.World.Environment.class,
+                org.bukkit.entity.EntityType.class, org.bukkit.entity.Pose.class, org.bukkit.entity.SpawnCategory.class, org.bukkit.event.inventory.InventoryType.class, org.bukkit.potion.PotionType.class)) {
+                same(type + " false", type + " " + java.lang.reflect.Modifier.isFinal(type.getDeclaredField("$VALUES").getModifiers()));
+            }
+            final var material = org.bukkit.Material.getMaterial("OVERRIDETEST_THING");
+            same(material, org.bukkit.Material.values()[material.ordinal()]);
+            // 플러그인이 호출하는 Material.values() 와 ordinal(). switch 문이 이 둘로 배열을 만든다
+            final var values = org.bukkit.craftbukkit.util.CraftLegacy.modern_values();
+            same(true, Arrays.asList(values).contains(material));
+            for (int i = 0; i < values.length; ++i) {
+                same(i, org.bukkit.craftbukkit.util.CraftLegacy.modern_ordinal(values[i]));
+            }
+            for (final Method method : org.bukkit.Material.class.getMethods()) {
+                if (method.getParameterCount() == 0 && !Modifier.isStatic(method.getModifiers()) && (method.getName().startsWith("is") || method.getName().startsWith("get"))) {
+                    try {
+                        method.invoke(material);
+                    } catch (final InvocationTargetException ex) {
+                        same(method + " no index error", method + (ex.getCause() instanceof IndexOutOfBoundsException ? " " + ex.getCause() : " no index error"));
+                    }
+                }
+            }
         });
         System.out.println("APITEST DONE passed " + passed + ", failed " + failed);
         passed = failed = 0;

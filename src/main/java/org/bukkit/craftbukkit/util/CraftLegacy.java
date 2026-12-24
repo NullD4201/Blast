@@ -26,8 +26,24 @@ public final class CraftLegacy {
     }
 
     public static Material[] modern_values() {
-        Material[] values = Material.values();
-        return Arrays.copyOfRange(values, 0, Material.LEGACY_AIR.ordinal());
+        // Blast start - the materials of mods follow the legacy ones
+        final Material[] values = Material.values();
+        final int legacy = Material.LEGACY_AIR.ordinal();
+        final Material[] modern = Arrays.copyOf(values, legacy + values.length - LEGACY_END);
+        System.arraycopy(values, LEGACY_END, modern, legacy, values.length - LEGACY_END);
+        return modern;
+    }
+
+    private static final int LEGACY_END = legacyEnd();
+
+    private static int legacyEnd() {
+        final Material[] values = Material.values();
+        int end = Material.LEGACY_AIR.ordinal();
+        while (end < values.length && values[end].isLegacy()) {
+            ++end;
+        }
+        return end;
+        // Blast end - the materials of mods follow the legacy ones
     }
 
     public static int modern_ordinal(Material material) {
@@ -36,6 +52,9 @@ public final class CraftLegacy {
             throw new NoSuchFieldError("Legacy field ordinal: " + material);
         }
 
-        return material.ordinal();
+        // Blast start - the index in modern_values
+        final int ordinal = material.ordinal();
+        return ordinal < LEGACY_END ? ordinal : ordinal - LEGACY_END + Material.LEGACY_AIR.ordinal();
+        // Blast end - the index in modern_values
     }
 }
