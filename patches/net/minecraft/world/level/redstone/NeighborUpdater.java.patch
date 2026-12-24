@@ -17,13 +17,19 @@
  import org.jspecify.annotations.Nullable;
  
  public interface NeighborUpdater {
-@@ -56,9 +_,36 @@
+@@ -56,9 +_,44 @@
          }
      }
  
 +    // Paper start - Add source block to BlockPhysicsEvent
 +    ThreadLocal<@Nullable BlockPos> sourcePos = new ThreadLocal<>(); // Blast - region threading
++    // Blast start - this runs for every updated block, only prepare the event if it is used
++    static boolean hasPhysicsListeners() {
++        return org.bukkit.event.block.BlockPhysicsEvent.getHandlerList().getRegisteredListeners().length != 0;
++    }
++    // Blast end
 +    static void setSourcePos(@Nullable BlockPos sourcePos1) {
++        if (!hasPhysicsListeners()) return; // Blast
 +        sourcePos.set(sourcePos1);
 +    }
 +
@@ -31,6 +37,7 @@
 +        // Paper start - Add source block to BlockPhysicsEvent
          try {
 +            // CraftBukkit start
++            if (hasPhysicsListeners()) { // Blast
 +            // Blast start - region threading
 +            BlockPos sourcePos1 = sourcePos.get();
 +            if (sourcePos1 == null) {
@@ -45,6 +52,7 @@
 +            if (event.isCancelled()) {
 +                return;
 +            }
++            } // Blast
 +            // CraftBukkit end
              state.handleNeighborChanged(level, pos, changedBlock, orientation, movedByPiston);
 +            // Spigot start

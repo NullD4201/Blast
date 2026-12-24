@@ -204,7 +204,7 @@
                      double xx = x + 0.5;
                      double zz = z + 0.5;
 -                    Player nearestPlayer = level.getNearestPlayer(xx, yStart, zz, -1.0, false);
-+                    Player nearestPlayer = level.getNearestPlayer(xx, yStart, zz, -1.0, level.purpurConfig.mobSpawningIgnoreCreativePlayers); // Purpur - mob spawning option to ignore creative players
++                    Player nearestPlayer = nearestPlayer(level, xx, yStart, zz, level.purpurConfig.mobSpawningIgnoreCreativePlayers); // Blast - look at the nearby players first // Purpur - mob spawning option to ignore creative players
                      if (nearestPlayer != null) {
                          double nearestPlayerDistanceSqr = nearestPlayer.distanceToSqr(xx, yStart, zz);
                          if (isRightDistanceToPlayerAndSpawnPoint(level, chunk, pos, nearestPlayerDistanceSqr)) {
@@ -255,6 +255,41 @@
                                          return;
                                      }
  
+@@ -215,6 +_,34 @@
+         }
+     }
+ 
++    // Blast start - look at the nearby players first
++    /** Same result as {@link ServerLevel#getNearestPlayer(double, double, double, double, boolean)} without a maximum distance. */
++    private static @Nullable Player nearestPlayer(ServerLevel level, double x, double y, double z, boolean ignoreCreative) {
++        java.util.function.Predicate<Entity> filter = ignoreCreative ? net.minecraft.world.entity.EntitySelector.NO_CREATIVE_OR_SPECTATOR : net.minecraft.world.entity.EntitySelector.NO_SPECTATORS;
++        ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.server.level.ServerPlayer> nearby = level.moonrise$getNearbyPlayers().getPlayersByChunk(
++            Mth.floor(x) >> 4, Mth.floor(z) >> 4, ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.GENERAL
++        );
++        if (nearby != null) {
++            net.minecraft.server.level.ServerPlayer[] players = nearby.getRawDataUnchecked();
++            Player nearest = null;
++            double best = Double.MAX_VALUE;
++            for (int i = 0, len = nearby.size(); i < len; i++) {
++                double distance = players[i].distanceToSqr(x, y, z);
++                if (distance < best && filter.test(players[i])) {
++                    best = distance;
++                    nearest = players[i];
++                }
++            }
++            // a player that is missing from the list is more than this far away; one chunk of margin for players that moved since the list was updated
++            double covered = ca.spottedleaf.moonrise.common.misc.NearbyPlayers.GENERAL_AREA_VIEW_DISTANCE_BLOCKS - 16;
++            if (best < covered * covered) {
++                return nearest;
++            }
++        }
++        return level.getNearestPlayer(x, y, z, -1.0, ignoreCreative);
++    }
++    // Blast end
++
+     private static boolean isRightDistanceToPlayerAndSpawnPoint(
+         ServerLevel level, ChunkAccess chunk, BlockPos.MutableBlockPos pos, double nearestPlayerDistanceSqr
+     ) {
 @@ -232,7 +_,15 @@
          return Objects.equals(chunkPos, chunk.getPos()) || level.canSpawnEntitiesInChunk(chunkPos);
      }
@@ -272,7 +307,7 @@
          ServerLevel level,
          MobCategory mobCategory,
          StructureManager structureManager,
-@@ -241,21 +_,27 @@
+@@ -241,21 +_,29 @@
          BlockPos.MutableBlockPos pos,
          double nearestPlayerDistanceSqr
      ) {
@@ -291,6 +326,7 @@
 -            return !SpawnPlacements.checkSpawnRules(type, level, EntitySpawnReason.NATURAL, pos, level.random)
 -                ? false
 -                : level.noCollision(type.getSpawnAABB(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5));
++        if (com.destroystokyo.paper.event.entity.PreCreatureSpawnEvent.getHandlerList().getRegisteredListeners().length != 0) { // Blast - this runs for every attempt
 +        com.destroystokyo.paper.event.entity.PreCreatureSpawnEvent event = new com.destroystokyo.paper.event.entity.PreCreatureSpawnEvent(
 +                org.bukkit.craftbukkit.util.CraftLocation.toBukkit(pos, level),
 +                org.bukkit.craftbukkit.entity.CraftEntityType.minecraftToBukkit(type), org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.NATURAL
@@ -301,6 +337,7 @@
 +            }
 +            return PreSpawnStatus.CANCELLED;
          }
++        } // Blast
 +        final boolean success = type.getCategory() != MobCategory.MISC
 +                // Paper end - PreCreatureSpawnEvent
 +                && (type.canSpawnFarFromPlayer() || !(nearestPlayerDistanceSqr > type.getCategory().getDespawnDistance() * type.getCategory().getDespawnDistance()))
@@ -321,7 +358,7 @@
          }
  
          return null;
-@@ -276,7 +_,7 @@
+@@ -276,14 +_,14 @@
          return nearestPlayerDistanceSqr > mob.getType().getCategory().getDespawnDistance() * mob.getType().getCategory().getDespawnDistance()
                  && mob.removeWhenFarAway(nearestPlayerDistanceSqr)
              ? false
@@ -330,6 +367,15 @@
      }
  
      private static Optional<MobSpawnSettings.SpawnerData> getRandomSpawnMobAt(
+         ServerLevel level, StructureManager structureManager, ChunkGenerator generator, MobCategory mobCategory, RandomSource random, BlockPos pos
+     ) {
+-        Holder<Biome> biome = level.getBiome(pos);
+-        return mobCategory == MobCategory.WATER_AMBIENT && biome.is(BiomeTags.REDUCED_WATER_AMBIENT_SPAWNS) && random.nextFloat() < 0.98F
++        return mobCategory == MobCategory.WATER_AMBIENT && level.getBiome(pos).is( // Blast - only look up the biome if it is used
++                BiomeTags.REDUCED_WATER_AMBIENT_SPAWNS) && random.nextFloat() < 0.98F
+             ? Optional.empty()
+             : mobsAt(level, structureManager, generator, mobCategory, pos).getRandom(random);
+     }
 @@ -302,9 +_,14 @@
      private static WeightedList<MobSpawnSettings.SpawnerData> mobsAt(
          ServerLevel level, StructureManager structureManager, ChunkGenerator generator, MobCategory mobCategory, BlockPos pos
