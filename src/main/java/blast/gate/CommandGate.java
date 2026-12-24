@@ -53,7 +53,7 @@ public final class CommandGate {
         }
     }
 
-    /** Runs the functions of data packs that are tagged with {@code minecraft:tick} or {@code minecraft:load}. */
+    /** Runs the functions of data packs that are tagged with {@code minecraft:tick} or {@code minecraft:load}. Called once per global tick. */
     public static void tickFunctions(final MinecraftServer server) {
         if (server.getFunctions().hasWork()) {
             CompatGate.run(COMMANDS, () -> server.getFunctions().tick());

@@ -256,6 +256,8 @@ public final class RegionizedServer {
 
         ((org.bukkit.craftbukkit.scheduler.CraftScheduler)Bukkit.getScheduler()).mainThreadHeartbeat(); // Blast - the Bukkit scheduler runs on the global tick
 
+        blast.gate.CommandGate.tickFunctions(MinecraftServer.getServer()); // Blast - functions of data packs run on the global tick
+
         // clock tick
         this.tickClocks();
 

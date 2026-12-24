@@ -1640,7 +1640,7 @@
          ObjectArrayList<NameAndId> sample = new ObjectArrayList<>(sampleSize);
          int offset = Mth.nextInt(this.random, 0, players.size() - sampleSize);
  
-@@ -1070,33 +_,73 @@
+@@ -1070,33 +_,71 @@
          return new ServerStatus.Players(maxPlayers, players.size(), sample);
      }
  
@@ -1651,6 +1651,10 @@
 +        final io.papermc.paper.threadedregions.RegionizedWorldData regionizedWorldData = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData(); // Folia - regionised ticking
          ProfilerFiller profiler = Profiler.get();
 -        this.getPlayerList().getPlayers().forEach(playerx -> playerx.connection.suspendFlushing());
+-        profiler.push("commandFunctions");
+-        this.getFunctions().tick();
+-        profiler.pop();
+-        if (this.tickRateManager.runsNormally()) {
 +        //this.getPlayerList().getPlayers().forEach(playerx -> playerx.connection.suspendFlushing()); // Folia - region threading
 +        // Folia start - region threading - implement flush consolidation
 +        final List<ServerPlayer> suspendedFlushes = new java.util.ArrayList<>(regionizedWorldData.getLocalPlayers());
@@ -1674,11 +1678,7 @@
 +        // Paper end - Folia scheduler API
 +        //io.papermc.paper.adventure.providers.ClickCallbackProviderImpl.ADVENTURE_CLICK_MANAGER.handleQueue(this.tickCount); // Paper // Folia - region threading - moved to global tick
 +        //io.papermc.paper.adventure.providers.ClickCallbackProviderImpl.DIALOG_CLICK_MANAGER.handleQueue(this.tickCount); // Paper // Folia - region threading - moved to global tick
-         profiler.push("commandFunctions");
--        this.getFunctions().tick();
-+        blast.gate.CommandGate.tickFunctions(this); // Blast - compatibility gate
-         profiler.pop();
--        if (this.tickRateManager.runsNormally()) {
++        // Blast - region threading - functions of data packs run once per tick on the global tick
 +        if (false && this.tickRateManager.runsNormally()) { // Folia - region threading - move to global tick
              profiler.push("clocks");
 -            this.clockManager.tick();
