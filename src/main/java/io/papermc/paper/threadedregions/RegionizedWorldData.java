@@ -79,6 +79,7 @@ public final class RegionizedWorldData {
             for (final Connection conn : from.connections) {
                 into.connections.add(conn);
             }
+            into.steppedTicks = Math.min(from.steppedTicks, into.steppedTicks); // Blast - tick freeze - a new region has no ticks left to step
             // time
             final long fromRedstoneTimeOffset = into.redstoneTime - from.redstoneTime;
             // entities
@@ -268,6 +269,10 @@ public final class RegionizedWorldData {
             // time
             for (final RegionizedWorldData regionizedWorldData : dataSet) {
                 regionizedWorldData.redstoneTime = from.redstoneTime;
+                // Blast start - tick freeze
+                regionizedWorldData.steppedTicks = from.steppedTicks;
+                regionizedWorldData.runsGameElements = from.runsGameElements;
+                // Blast end - tick freeze
             }
             // ticking chunks
             for (final Iterator<LevelChunk> iterator = from.entityTickingChunks.iterator(); iterator.hasNext();) {
@@ -386,6 +391,34 @@ public final class RegionizedWorldData {
     public void setRedstoneGameTime(final long to) {
         this.redstoneTime = to;
     }
+
+    // Blast start - tick freeze
+    /** How many of the ticks counted by {@link net.minecraft.server.ServerTickRateManager#steppedTicks()} this region has run. */
+    private long steppedTicks;
+    private boolean runsGameElements;
+
+    public boolean runsGameElements() {
+        return this.runsGameElements;
+    }
+
+    /**
+     * Decides once per tick whether this region is frozen, so that the state cannot change in the middle of a tick.
+     * Regions tick at other times than the global tick. Counting makes each of them run the exact number of steps.
+     */
+    public void updateGameElements() {
+        final net.minecraft.server.ServerTickRateManager manager = this.world.getServer().tickRateManager();
+        final long stepped = manager.steppedTicks();
+        if (!manager.isFrozen()) {
+            this.steppedTicks = stepped;
+            this.runsGameElements = true;
+        } else if (this.steppedTicks < stepped) {
+            this.steppedTicks++;
+            this.runsGameElements = true;
+        } else {
+            this.runsGameElements = false;
+        }
+    }
+    // Blast end - tick freeze
 
     // ticking chunks
     private static final LevelChunk[] EMPTY_CHUNK_ARRAY = new LevelChunk[0];
@@ -512,6 +545,10 @@ public final class RegionizedWorldData {
 
         // tasks may be drained before the region ticks, so we must set up the tick data early just in case
         this.updateTickData();
+        // Blast start - tick freeze
+        this.steppedTicks = world.getServer().tickRateManager().steppedTicks();
+        this.updateGameElements();
+        // Blast end - tick freeze
     }
 
     public void checkWorld(final Level against) {

@@ -58,17 +58,15 @@
          DefaultGameModeCommands.register(this.dispatcher);
          DialogCommand.register(this.dispatcher, context);
          DifficultyCommand.register(this.dispatcher);
-@@ -253,8 +_,8 @@
+@@ -253,7 +_,7 @@
          TeamMsgCommand.register(this.dispatcher);
          TeleportCommand.register(this.dispatcher);
          TellRawCommand.register(this.dispatcher, context);
 -        TestCommand.register(this.dispatcher, context);
--        TickCommand.register(this.dispatcher);
 +        //TestCommand.register(this.dispatcher, context); // Folia - region threading
-+        //TickCommand.register(this.dispatcher); // Folia - region threading - TODO later
+         TickCommand.register(this.dispatcher);
          TimeCommand.register(this.dispatcher, context);
          TitleCommand.register(this.dispatcher, context);
-         TriggerCommand.register(this.dispatcher);
 @@ -265,11 +_,11 @@
              JfrCommand.register(this.dispatcher);
          }

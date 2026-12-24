@@ -1,0 +1,17 @@
+--- a/net/minecraft/world/TickRateManager.java
++++ b/net/minecraft/world/TickRateManager.java
+@@ -8,9 +_,11 @@
+     public static final float MIN_TICKRATE = 1.0F;
+     protected float tickrate = 20.0F;
+     protected long nanosecondsPerTick = TimeUtil.NANOSECONDS_PER_SECOND / 20L;
+-    protected int frozenTicksToRun = 0;
+-    protected boolean runGameElements = true;
+-    protected boolean isFrozen = false;
++    // Blast start - region threading - read by every region
++    protected volatile int frozenTicksToRun = 0;
++    protected volatile boolean runGameElements = true;
++    protected volatile boolean isFrozen = false;
++    // Blast end - region threading
+ 
+     public void setTickRate(float rate) {
+         this.tickrate = Math.max(rate, 1.0F);

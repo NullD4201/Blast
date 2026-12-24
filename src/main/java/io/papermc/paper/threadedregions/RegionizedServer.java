@@ -247,6 +247,11 @@ public final class RegionizedServer {
 
     private void globalTick(final long tickCount) {
         ++this.tickCount;
+        // Blast start - tick freeze
+        final net.minecraft.server.ServerTickRateManager tickRateManager = MinecraftServer.getServer().tickRateManager();
+        tickRateManager.tick();
+        final boolean runs = tickRateManager.runsNormally();
+        // Blast end - tick freeze
         // expire invalid click command callbacks
         io.papermc.paper.adventure.providers.ClickCallbackProviderImpl.ADVENTURE_CLICK_MANAGER.handleQueue((int)this.tickCount); // Paper // Folia - region threading - moved to global tick
         io.papermc.paper.adventure.providers.ClickCallbackProviderImpl.DIALOG_CLICK_MANAGER.handleQueue((int)this.tickCount); // Paper // Folia - region threading - moved to global tick
@@ -259,7 +264,7 @@ public final class RegionizedServer {
         blast.gate.CommandGate.tickFunctions(MinecraftServer.getServer()); // Blast - functions of data packs run on the global tick
 
         // clock tick
-        this.tickClocks();
+        if (runs) this.tickClocks(); // Blast - tick freeze
 
         // commands
         ((DedicatedServer)MinecraftServer.getServer()).handleConsoleInputs();
@@ -287,7 +292,7 @@ public final class RegionizedServer {
         for (final ServerLevel world : this.worlds) {
             if (!this.worlds.contains(world)) continue; // Blast - unload worlds
             net.neoforged.neoforge.event.EventHooks.fireLevelTickPre(world, haveTime); // Blast - NeoForge tick events
-            this.globalTick(world, tickCount);
+            this.globalTick(world, tickRateManager.isFrozen() ? 1L : tickCount, runs); // Blast - tick freeze - a step is always one tick
             net.neoforged.neoforge.event.EventHooks.fireLevelTickPost(world, haveTime); // Blast - NeoForge tick events
         }
         net.neoforged.neoforge.event.EventHooks.fireServerTickPost(haveTime, server); // Blast - NeoForge tick events
@@ -371,7 +376,7 @@ public final class RegionizedServer {
 
     // A global tick only updates things like weather / worldborder, basically anything in the world that is
     // NOT tied to a specific region, but rather shared amongst all of them.
-    private void globalTick(final ServerLevel world, final long tickCount) {
+    private void globalTick(final ServerLevel world, final long tickCount, final boolean runs) { // Blast - tick freeze
         // needs
         // worldborder tick
         // advancing the weather cycle
@@ -388,22 +393,22 @@ public final class RegionizedServer {
         world.taskQueueRegionData.drainGlobalChunkTasks();
 
         // worldborder tick
-        this.tickWorldBorder(world);
+        if (runs) this.tickWorldBorder(world); // Blast - tick freeze
 
         // weather cycle
-        this.advanceWeatherCycle(world);
+        if (runs) this.advanceWeatherCycle(world); // Blast - tick freeze
 
         // sleep status
         this.checkNightSkip(world);
 
         // update raids
-        this.updateRaids(world);
+        if (runs) this.updateRaids(world); // Blast - tick freeze
 
         // sky brightness
         this.updateSkyBrightness(world);
 
         // time ticking (TODO API synchronisation?)
-        this.tickTime(world, tickCount);
+        if (runs) this.tickTime(world, tickCount); // Blast - tick freeze
 
         world.updateTickData();
 

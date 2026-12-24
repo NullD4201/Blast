@@ -1429,7 +1429,7 @@
                  this.emptyTicks++;
              } else {
                  this.emptyTicks = 0;
-@@ -957,50 +_,125 @@
+@@ -957,50 +_,126 @@
                      this.autoSave();
                  }
  
@@ -1455,6 +1455,7 @@
 -        if (nano - this.lastServerStatus >= STATUS_EXPIRE_TIME_NANOS) {
 +        // Folia start - region threading
 +        region.world.getCurrentWorldData().updateTickData();
++        region.world.getCurrentWorldData().updateGameElements(); // Blast - region threading
 +        BooleanSupplier haveTime = () -> {
 +            return scheduledEnd - System.nanoTime() > targetBuffer;
 +        };

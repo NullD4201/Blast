@@ -8,7 +8,65 @@
  
      public ServerTickRateManager(MinecraftServer server) {
          this.server = server;
-@@ -68,6 +_,13 @@
+@@ -24,8 +_,37 @@
+         return this.scheduledCurrentSprintTicks > 0L;
+     }
+ 
+-    @Override
+-    public void setFrozen(boolean frozen) {
++    // Blast start - region threading
++    /** Number of ticks that were stepped while frozen. Every region runs each of them once, see RegionizedWorldData#updateGameElements. */
++    private volatile long steppedTicks;
++
++    public long steppedTicks() {
++        return this.steppedTicks;
++    }
++
++    /** Called once per global tick. */
++    @Override
++    public synchronized void tick() {
++        super.tick();
++        if (this.runGameElements && this.isFrozen) {
++            this.steppedTicks++;
++        }
++    }
++
++    /** On a region thread, whether the current tick of that region runs. Everywhere else, whether the current global tick runs. */
++    @Override
++    public boolean runsNormally() {
++        final io.papermc.paper.threadedregions.RegionizedWorldData data = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegionizedWorldData();
++        return data == null ? super.runsNormally() : data.runsGameElements();
++    }
++
++    private static UnsupportedOperationException fixedTickRate() {
++        return new UnsupportedOperationException("Blast ticks every region at a fixed rate of 20 TPS");
++    }
++    // Blast end - region threading
++
++    @Override
++    public synchronized void setFrozen(boolean frozen) { // Blast - region threading - synchronized
+         super.setFrozen(frozen);
+         this.updateStateToClients();
+     }
+@@ -38,7 +_,7 @@
+         this.server.getPlayerList().broadcastAll(ClientboundTickingStepPacket.from(this));
+     }
+ 
+-    public boolean stepGameIfPaused(int ticks) {
++    public synchronized boolean stepGameIfPaused(int ticks) { // Blast - region threading - synchronized
+         if (!this.isFrozen()) {
+             return false;
+         }
+@@ -48,7 +_,7 @@
+         return true;
+     }
+ 
+-    public boolean stopStepping() {
++    public synchronized boolean stopStepping() { // Blast - region threading - synchronized
+         if (this.frozenTicksToRun > 0) {
+             this.frozenTicksToRun = 0;
+             this.updateStepTicks();
+@@ -68,6 +_,14 @@
      }
  
      public boolean requestGameToSprint(int time) {
@@ -17,6 +75,7 @@
 +    }
 +
 +    public boolean requestGameToSprint(final int time, final boolean silent) {
++        if (true) throw fixedTickRate(); // Blast - region threading
 +        if (!isSprinting()) this.silent = silent;
 +        // Paper end - silence feedback when API requests sprint
          boolean interrupted = this.remainingSprintTicks > 0L;
@@ -38,3 +97,11 @@
          this.remainingSprintTicks = 0L;
          this.setFrozen(this.previousIsFrozen);
          this.server.onTickRateChanged();
+@@ -113,6 +_,7 @@
+ 
+     @Override
+     public void setTickRate(float rate) {
++        if (rate != io.papermc.paper.threadedregions.TickRegionScheduler.TICK_RATE) throw fixedTickRate(); // Blast - region threading
+         super.setTickRate(rate);
+         this.server.onTickRateChanged();
+         this.updateStateToClients();

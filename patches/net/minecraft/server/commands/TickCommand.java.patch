@@ -1,0 +1,49 @@
+--- a/net/minecraft/server/commands/TickCommand.java
++++ b/net/minecraft/server/commands/TickCommand.java
+@@ -28,6 +_,12 @@
+         Component.translatable("commands.tick.sprint.stop.fail")
+     );
+ 
++    // Blast start - region threading
++    private static final SimpleCommandExceptionType ERROR_FIXED_TICK_RATE = new SimpleCommandExceptionType(
++        Component.literal("Blast는 모든 region을 20 TPS로 고정하여 실행하므로 틱 속도 변경(rate)과 가속(sprint)을 지원하지 않습니다.")
++    );
++    // Blast end - region threading
++
+     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+         dispatcher.register(
+             Commands.literal("tick")
+@@ -69,7 +_,8 @@
+         return String.format(Locale.ROOT, "%.1f", (float)nanos / (float)TimeUtil.NANOSECONDS_PER_MILLISECOND);
+     }
+ 
+-    private static int setTickingRate(CommandSourceStack source, float rate) {
++    private static int setTickingRate(CommandSourceStack source, float rate) throws CommandSyntaxException { // Blast - region threading
++        if (rate != io.papermc.paper.threadedregions.TickRegionScheduler.TICK_RATE) throw ERROR_FIXED_TICK_RATE.create(); // Blast - region threading
+         ServerTickRateManager manager = source.getServer().tickRateManager();
+         manager.setTickRate(rate);
+         String tickRateString = String.format(Locale.ROOT, "%.1f", rate);
+@@ -98,7 +_,12 @@
+             source.sendSuccess(() -> Component.translatable("commands.tick.query.rate.running", tickRateString, busyTime, milliSecondsPerTickTarget), false);
+         }
+ 
+-        long[] samples = Arrays.copyOf(source.getServer().getTickTimesNanos(), source.getServer().getTickTimesNanos().length);
++        // Blast start - region threading - ticks of the same region as the average above
++        long[] samples = source.getServer().server.getTickTimes();
++        if (samples.length == 0) {
++            return (int)tickRate;
++        }
++        // Blast end - region threading
+         Arrays.sort(samples);
+         String p50 = nanosToMilisString(samples[samples.length / 2]);
+         String p95 = nanosToMilisString(samples[(int)(samples.length * 0.95)]);
+@@ -107,7 +_,8 @@
+         return (int)tickRate;
+     }
+ 
+-    private static int sprint(CommandSourceStack source, int time) {
++    private static int sprint(CommandSourceStack source, int time) throws CommandSyntaxException { // Blast - region threading
++        if (true) throw ERROR_FIXED_TICK_RATE.create(); // Blast - region threading
+         boolean interrupted = source.getServer().tickRateManager().requestGameToSprint(time);
+         if (interrupted) {
+             source.sendSuccess(() -> Component.translatable("commands.tick.sprint.stop.success"), true);
