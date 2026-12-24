@@ -134,5 +134,7 @@ java -cp <클래스패스> bench/WorldGenTest.java compare run/gen/vanilla run/g
 
 `worldgen/`은 월드 생성 시험을 돕는 플러그인입니다. Paper API로 컴파일하고 `plugin.yml`을 포함한 jar를 `plugins/`에 복사합니다.
 
-- 청크를 불러온 시각을 서버 로그에 `GENTIME <청크 수> <밀리초>`로 기록합니다. `gen`이 출력하는 속도는 콘솔 명령어의 처리 시간을 포함하므로, 서버끼리 비교할 때는 이 값을 사용합니다. 반지름이 32가 아니면 `-Dgentime.radius=<반지름>`을 추가합니다.
-- Blast의 지형을 비교할 때는 `-Dgentime.freeze=true`도 추가합니다. 추가하지 않으면 생성이 끝난 뒤에 흐른 물이 차이로 나타납니다.
+- 청크를 불러온 시각을 서버 로그에 `GENTIME <청크 수> <밀리초> <스레드 종류별 CPU 시간(밀리초)>`로 기록합니다. CPU 시간은 다른 프로그램이 실행 중일 때도 경과 시간보다 편차가 작습니다. `gen`이 출력하는 속도와 이 기록은 콘솔 명령어의 처리 시간을 포함하므로, 서버끼리 속도를 비교할 때는 아래의 `-Dgentime.run`을 사용합니다. 반지름이 32가 아니면 `-Dgentime.radius=<반지름>`을 추가합니다.
+- `-Dgentime.run=<반지름>`을 추가하면 플러그인이 청크를 직접 요청해 속도를 재고 서버를 종료합니다. 새 월드에서 `WorldGenTest` 없이 서버만 실행합니다. `GENRUN cold`는 서버 시작 직후의 1,024청크, `GENRUN warm`은 그 뒤에 생성한 `4 × 반지름²`청크의 결과입니다.
+- `-Dgentime.order=<반지름>`을 추가하면 차원마다 청크를 하나씩 차례로 생성하고 서버를 종료합니다. `paper-global.yml`의 `worker-threads`를 1로 설정하면 생성 순서가 고정되어 장식까지 비교할 수 있습니다.
+- `-Dgentime.freeze=true`를 추가하면 서버가 시작될 때 `ServerTickManager#setFrozen`으로 틱을 정지합니다. `gen`은 `tick freeze`를 직접 실행하므로 필요하지 않습니다. 다른 방법으로 생성한 월드를 비교할 때 추가하지 않으면, 생성이 끝난 뒤에 흐른 물이 차이로 나타납니다.
