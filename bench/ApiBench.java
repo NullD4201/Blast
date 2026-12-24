@@ -47,7 +47,7 @@ public final class ApiBench {
         /** 엔티티마다 마지막으로 받은 이름표·장비·발광 패킷의 원본 */
         final Map<String, String> raw = new ConcurrentHashMap<>();
         volatile int menu, menuType = -1, menuState;
-        volatile String menuTitle = "";
+        volatile String menuTitle = "", ticking = "none";
         final Map<Integer, String> texts = new ConcurrentHashMap<>();
         volatile BlockPos sign;
 
@@ -122,6 +122,8 @@ public final class ApiBench {
                 this.menuTitle = "";
             } else if (id == id("open_sign_editor")) {
                 this.sign = p.readBlockPos();
+            } else if (id == id("ticking_state")) {
+                this.ticking = p.readFloat() + " " + p.readBoolean();
             }
         }
 
@@ -156,6 +158,14 @@ public final class ApiBench {
                 }
                 case "menu" -> {
                     return this.menu == 0 ? "none" : this.menuType + " " + this.menuTitle;
+                }
+                case "ticking" -> { // 틱 속도와 정지 여부
+                    return this.ticking;
+                }
+                case "walk" -> { // x 방향으로 이동
+                    this.x += Double.parseDouble(q[1]);
+                    this.tick();
+                    return "ok";
                 }
                 case "sign" -> {
                     return this.sign == null ? "none" : this.sign.toShortString();
