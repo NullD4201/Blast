@@ -101,6 +101,7 @@ On Windows, use `.\gradlew.bat` instead of `./gradlew`.
 The documents below are in Korean.
 
 - [Design and implementation plan](docs/superpowers/specs/2026-12-22-blast-design.md)
+- [Configuration guide](docs/configuration.md)
 - [Blast API guide](docs/api/blast-api.md)
 - [Mixin compatibility guide](docs/mixin-compatibility-guide.md)
 

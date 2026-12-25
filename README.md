@@ -99,6 +99,7 @@ Windows에서는 `./gradlew` 대신 `.\gradlew.bat`을 사용합니다.
 ## 문서
 
 - [설계 및 구현 계획](docs/superpowers/specs/2026-12-22-blast-design.md)
+- [설정 설명서](docs/configuration.md)
 - [Blast API 안내서](docs/api/blast-api.md)
 - [Mixin 호환 작업 안내서](docs/mixin-compatibility-guide.md)
 
