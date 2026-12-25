@@ -109,7 +109,9 @@ abstract class Checks {
 
     <T> T on(final Entity entity, final Callable<T> code) throws Exception {
         final CompletableFuture<T> result = new CompletableFuture<>();
-        entity.getScheduler().execute(this.plugin, () -> complete(result, code), () -> result.completeExceptionally(new IllegalStateException("retired")), 1L);
+        if (!entity.getScheduler().execute(this.plugin, () -> complete(result, code), () -> result.completeExceptionally(new IllegalStateException("retired")), 1L)) {
+            throw new IllegalStateException("removed: " + entity.getType());
+        }
         return result.get(15, TimeUnit.SECONDS);
     }
 
@@ -119,6 +121,17 @@ abstract class Checks {
         } catch (final Throwable thr) {
             result.completeExceptionally(thr);
         }
+    }
+
+    /** 게임 규칙을 바꾸기 전에 청크와 함께 생성된 몹을 없앤다. */
+    static void removeMobs(final JavaPlugin plugin) throws Exception {
+        final Location center = bot(0).getLocation();
+        final CompletableFuture<Void> result = new CompletableFuture<>();
+        Bukkit.getRegionScheduler().execute(plugin, center, () -> complete(result, () -> {
+            center.getWorld().getNearbyLivingEntities(center, 64, entity -> !(entity instanceof Player)).forEach(Entity::remove);
+            return null;
+        }));
+        result.get(15, TimeUnit.SECONDS);
     }
 
     /** 플러그인이 플레이어의 이동을 취소하는 동안 실행한다. */

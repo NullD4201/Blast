@@ -145,10 +145,15 @@ final class AiChecks extends Checks {
             });
             check(!lengths.isEmpty() && lengths.getFirst() > 3, lengths);
             final double[] closest = {100};
-            this.untilTrue(() -> this.on(zombie, () -> {
-                closest[0] = Math.min(closest[0], zombie.getLocation().distance(detour));
-                return zombie.getLocation().distance(target) < 1.8;
-            }));
+            try {
+                this.untilTrue(() -> this.on(zombie, () -> {
+                    closest[0] = Math.min(closest[0], zombie.getLocation().distance(detour));
+                    return zombie.getLocation().distance(target) < 1.8;
+                }));
+            } catch (final AssertionError error) {
+                throw new AssertionError(this.on(zombie, () -> "stopped at " + zombie.getLocation().subtract(start).toVector() + ", path " + (zombie.getPathfinder().getCurrentPath() != null)
+                    + ", nearby " + zombie.getNearbyEntities(3, 3, 3)), error);
+            }
             check(closest[0] < 1.5, "the detour was not used, distance " + closest[0]);
             change.cancel();
             this.on(zombie, () -> {

@@ -255,7 +255,7 @@ public final class ApiBench {
         Files.writeString(dir.resolve("server.properties"), String.join("\n",
             "online-mode=false", "server-ip=127.0.0.1", "server-port=" + port, "level-seed=1", "level-type=minecraft\\:flat", "generate-structures=false",
             "view-distance=6", "simulation-distance=6", "gamemode=creative", "force-gamemode=true", "max-players=10", "spawn-protection=0",
-            "allow-flight=true", "enforce-secure-profile=false", "difficulty=easy", "pause-when-empty-seconds=-1", "spawn-monsters=false", ""));
+            "allow-flight=true", "enforce-secure-profile=false", "difficulty=easy", "pause-when-empty-seconds=-1", ""));
         if (!Files.exists(dir.resolve("bukkit.yml"))) Files.writeString(dir.resolve("bukkit.yml"), "settings:\n  connection-throttle: -1\n");
 
         if (args.length > 3) {
