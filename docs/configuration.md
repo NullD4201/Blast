@@ -8,7 +8,6 @@ Blast 서버의 설정 파일과 상태 확인 명령어를 설명합니다. 202
 - [threading.yml: 플러그인과 모드의 실행 방식](#threadingyml-플러그인과-모드의-실행-방식)
 - [mixins.yml: 모드의 Mixin 제어](#mixinsyml-모드의-mixin-제어)
 - [blast.yml: 부가 기능](#blastyml-부가-기능)
-- [현재 동작하지 않는 설정](#현재-동작하지-않는-설정)
 - [commands.yml과 database.yml](#commandsyml과-databaseyml)
 - [상태 확인 명령어](#상태-확인-명령어)
 - [권장 JVM 옵션](#권장-jvm-옵션)
@@ -106,11 +105,11 @@ rules:
 
 ## blast.yml: 부가 기능
 
-기반 프로젝트인 Youer에서 가져온 기능입니다. 아래 항목은 서버 코드에서 사용되는 것을 확인했지만, 월드 백업을 제외하면 게임 안에서 따로 시험하지는 않았습니다.
+기반 프로젝트인 Youer에서 가져온 기능입니다. 금지 목록과 게임 관련 설정은 자동 시험으로 동작을 확인합니다. 따로 표시한 항목을 제외하면 `/blast reload`로 적용할 수 있습니다.
 
 ### 실행과 모드 검사
 
-이 표의 설정은 서버를 시작할 때 읽습니다.
+이 표의 설정은 재시작해야 적용됩니다.
 
 | 설정 | 기본값 | 설명 |
 |---|---|---|
@@ -118,6 +117,8 @@ rules:
 | `blast.show_logo` | `true` | 시작할 때 로고를 표시합니다. |
 | `blast.libraries.check` | `true` | 시작할 때 라이브러리 파일을 검사합니다. |
 | `blast.auto_delete_mods` | `true` | 클라이언트 전용 모드와, Blast의 기능과 중복되거나 충돌하는 모드를 `mods` 폴더에서 빼고 `delete/mods` 폴더에 보관합니다. |
+| `message.require_neoforge` | 영어 안내문 | 모드가 필요한 서버에 일반 클라이언트가 접속했을 때 표시할 문구입니다. `%s`는 필요한 NeoForge 버전으로 바뀝니다. |
+| `neoforge.bukkitpermissionshandler` | `true` | LuckPerms 같은 플러그인에서 지정한 권한을 모드에도 적용합니다. 지정하지 않은 권한은 모드의 기본값을 따릅니다. |
 | `networkmanager.debug` | `false` | 서버가 접속하는 외부 주소를 로그에 표시합니다. |
 | `networkmanager.intercept` | `[]` | 접속을 막을 외부 주소의 목록입니다. 주소에 적은 문자열이 포함되면 막습니다. |
 
@@ -136,40 +137,65 @@ rules:
 | `bans.entity.enable` | `false` | 금지한 생물이 월드에 추가되지 않게 합니다. 플레이어, 갑옷 거치대, NPC는 제외합니다. |
 | `bans.entity.vanilla_entity.enable` | `false` | 바닐라 생물을 `whitelist`에 적은 것만 허용합니다. `bans.entity.enable`도 `true`여야 하며, `whitelist`가 비어 있으면 아무것도 막지 않습니다. |
 
+| `bans.recipe` | `false` | 금지한 제작법으로 만들 수 없게 합니다. `/bans add recipe <제작법 id>`로 추가합니다. 조합법을 직접 검색하는 일부 모드 기계에는 적용되지 않을 수 있습니다. |
+| `bans.world` | `false` | 플레이어가 금지한 월드로 이동하지 못하게 합니다. `/bans add world <월드 id>`로 추가합니다. 이미 그 월드에 있는 플레이어는 내보내지 않습니다. |
+
+### 자동 청소
+
+| 설정 | 기본값 | 설명 |
+|---|---|---|
+| `entity.clear.item.enable` | `false` | 떨어진 아이템을 정해진 시간마다 제거합니다(재시작 필요). |
+| `entity.clear.monster.enable` | `false` | 이름이 없는 몬스터를 정해진 시간마다 제거합니다(재시작 필요). |
+| `entity.clear.*.time` | `1800` | 실행 간격(초)입니다. 첫 실행은 서버를 시작하고 60초 뒤입니다(재시작 필요). |
+| `entity.clear.*.whitelist` | `[]` | 제거하지 않을 종류입니다. `DIAMOND`나 `ZOMBIE`처럼 Bukkit 이름으로 적습니다. |
+| `entity.clear.*.msg` | 영어 안내문 | 실행한 뒤 모두에게 표시할 문구입니다. `%size%`는 제거한 수로 바뀌며, 비워 두면 표시하지 않습니다. |
+
+### 죽었을 때 아이템과 경험치 유지
+
+게임 규칙 `keep_inventory`를 켜면 항상 유지합니다. 끈 상태에서는 다음 설정을 사용합니다.
+
+| 설정 | 기본값 | 설명 |
+|---|---|---|
+| `keepinventory.global.enable` | `false` | 모든 월드에 `global.inventory`와 `global.exp`를 적용합니다. |
+| `keepinventory.global.inventory`, `keepinventory.global.exp` | `true` | 아이템과 경험치를 유지할지 각각 정합니다. |
+| `keepinventory.<월드 이름>.inventory`, `keepinventory.<월드 이름>.exp` | `false` | `global.enable`이 `false`일 때 월드별로 정합니다. |
+| `keepinventory.permission.enable` | `false` | 권한이 있는 플레이어의 아이템과 경험치를 유지합니다. OP도 기본으로 권한이 있습니다. |
+| `keepinventory.permission.inventory`, `keepinventory.permission.exp` | `blast.keepinventory.*` | 검사할 권한의 이름입니다. |
+
+모드가 추가한 장비 칸은 게임 규칙만 확인하는 경우가 있어 이 설정이 적용되지 않을 수 있습니다.
+
 ### 게임 규칙과 백업
 
 | 설정 | 기본값 | 설명 |
 |---|---|---|
 | `anvilfix.enchantment_fix` | `false` | 모루에서 같은 레벨의 마법부여를 합치면 일반 최대 레벨을 넘어도 1레벨 올립니다. |
 | `anvilfix.max_enchantment_level` | `32767` | 위 기능을 사용할 때의 최대 레벨입니다. |
+| `events.explosion` | `false` | `true`이면 폭발이 블록을 부수거나 불을 붙이지 않습니다. 생물이 받는 피해는 그대로입니다. |
+| `events.join_message`, `events.quit_message` | `true` | `false`이면 기본 접속·퇴장 메시지를 표시하지 않습니다. 플러그인이 지정한 메시지는 표시합니다. |
 | `custom.no_villager` | `false` | 주민이 월드에 추가되지 않게 합니다. |
 | `custom.disabled_spawner` | `false` | 스포너를 설치하면 공기로 바꿉니다. |
 | `fakeplayer.callbukkitevent` | `false` | 모드가 만든 가짜 플레이어의 플레이어 이벤트를 플러그인에 전달합니다. |
 | `backup_world.enable` | `false` | 월드 폴더를 정해진 시간마다 `YouerBackups` 폴더에 압축해 저장합니다(재시작 필요). |
 | `backup_world.interval` | `3600` | 백업 간격(초)입니다(재시작 필요). |
 | `backup_world.max_backups` | `5` | 보관할 개수입니다. 넘으면 오래된 백업부터 삭제하고, `0`이면 삭제하지 않습니다. |
-| `backup_world.use_zstd` | `false` | `.zip` 대신 `.tar.zst`로 저장합니다. 경로가 100바이트를 넘는 파일은 백업에서 빠집니다. |
+| `backup_world.use_zstd` | `false` | `.zip` 대신 `.tar.zst`로 저장합니다. |
 
-> [!WARNING]
-> 월드 백업은 실행 중인 서버의 파일을 그대로 복사하며, 먼저 월드를 저장하지 않습니다. 최근 변경 사항이 빠지거나 복사 중에 바뀐 파일의 내용이 어긋날 수 있습니다. 중요한 백업은 서버를 끈 상태에서 하세요.
+백업을 시작할 때 월드를 먼저 저장하고, 복사하는 동안에는 월드를 저장하지 않습니다. 기본 월드 폴더만 백업하며, 플러그인과 설정 파일은 포함하지 않습니다.
 
-## 현재 동작하지 않는 설정
+### 삭제된 설정
 
-다음 항목은 `blast.yml`에 표시되지만 **값을 바꿔도 효과가 없습니다.** Youer의 설정 파일에서 가져왔으나 Blast의 서버 코드와 연결되어 있지 않습니다.
+Youer의 설정 가운데 동작하지 않거나 다른 설정과 중복되던 항목은 삭제했습니다. 이전 `blast.yml`에 남아 있으면 서버를 시작할 때 자동으로 지웁니다.
 
-| 설정 | 대신 사용할 방법 |
+| 삭제된 설정 | 대신 사용할 방법 |
 |---|---|
-| `entity.clear.item`, `entity.clear.monster` | `enable`을 `true`로 바꾸지 마세요. 첫 실행에서 오류가 나고 이후에는 실행되지 않습니다. 플러그인을 사용하세요. |
-| `keepinventory.*` | `/gamerule keep_inventory true` |
-| `events.explosion`, `events.fire_tick`, `events.farmlandTrample` | 게임 규칙이나 WorldGuard 같은 플러그인 |
-| `events.join_message`, `events.quit_message` | 접속·퇴장 메시지를 관리하는 플러그인 |
+| `events.fire_tick` | `/gamerule fire_spread_radius_around_player 0` |
+| `events.farmlandTrample` | `purpur.yml`의 `blocks.farmland.disable-trampling` |
+| `max-bees-in-hive` | `purpur.yml`의 `settings.blocks.beehive.max-bees-inside` |
+| `custom.lava_speed.*` | `purpur.yml`의 `blocks.lava.speed.*` |
+| `custom.entity_tp_end`, `custom.entity_tp_nether` | `purpur.yml`의 `gameplay-mechanics.entities-can-use-portals` |
 | `settings.messages.ping-command-output` | `purpur.yml`의 같은 설정 |
-| `bans.recipe`, `bans.world` | 없음. `/bans`로 목록에 추가할 수는 있지만 막지 않습니다. |
-| `anvilfix.maximumrepaircost`, `max-bees-in-hive`, `enchantment-table-book-animation-tick` | 없음 |
-| `custom.entity_tp_end`, `custom.entity_tp_nether`, `custom.raid_no_emerald`, `custom.lava_speed.*`, `custom.fix_flat`, `custom.fix_cmi_tempban`, `custom.disabled_signblock_commands`, `custom.no_damage_particle` | 없음 |
-| `player_modlist_blacklist.*`, `message.require_neoforge` | 없음 |
-| `threadpriority.server_thread` | 없음. 틱 스레드 수는 `region-threading.threads`로 조절합니다. |
-| `neoforge.bukkitpermissionshandler`, `recipe.warn`, `permissions.debug.*`, `pluginchannel.debug` | 없음 |
+| `threadpriority.server_thread` | `region-threading.threads`로 틱 스레드 수 조절 |
+| `anvilfix.maximumrepaircost`, `enchantment-table-book-animation-tick`, `recipe.warn`, `permissions.debug.*`, `pluginchannel.debug`, `player_modlist_blacklist.*`, 나머지 `custom.*` | 없음 |
 
 ## commands.yml과 database.yml
 
@@ -187,8 +213,10 @@ rules:
 | `openinv` | `/openinv` | 다른 플레이어의 인벤토리와 엔더 상자 열기 |
 | `entitylimits` | `/entitylimits` | 엔티티 수 제한 |
 
-> [!NOTE]
-> 모든 항목을 켠 상태에서 서버가 정상적으로 시작되는 것은 확인했습니다. 각 명령어를 플레이어가 실행했을 때의 동작은 아직 시험하지 않았습니다.
+- 이동 명령어는 다른 region이나 월드로도 이동할 수 있습니다.
+- `/hide`는 다른 플레이어를 자신에게만 숨기고, `/hideall`은 서로 보이지 않게 하며, `/vanish`는 자신을 모두에게서 숨깁니다. 나중에 접속한 플레이어에게는 적용되지 않습니다.
+- `/entitylimits add <수>`는 손에 든 생성 알의 생물을 현재 월드에서 지정한 수까지만 생성하게 합니다. 이미 있는 생물은 제거하지 않습니다.
+- `/worlds`로 만든 월드는 `blast-config/worlds.yml`에 기록되며, 서버를 시작할 때 자동으로 불러옵니다.
 
 내장 기능의 데이터는 기본적으로 `blast-config/database/blast.db`(SQLite)에 저장합니다. MySQL을 사용하려면 `database.yml`에 접속 정보를 적고 `features` 아래의 기능별 값을 `mysql`로 바꿉니다. 기능별 값이 `default`보다 우선하므로 `default`만 바꾸면 적용되지 않습니다. 기존 데이터는 `/blast migratedb <기능|all> <sqlite|mysql>`로 옮깁니다. MySQL 저장과 데이터 이전은 아직 시험하지 않았습니다.
 
@@ -206,7 +234,6 @@ rules:
 | `/blast chunks` | 만든 청크 패킷과 공유한 패킷의 수, 사용 중인 메모리 |
 | `/blast reload` | 설정 다시 읽기 |
 | `/blast mods` | 서버의 모드 목록 |
-| `/blast playermods <플레이어>` | 플레이어의 모드 목록 |
 | `/blast packetstats <start\|stop\|status>` | 패킷 종류별 전송량 측정 |
 | `/blast printthreadcost` | 스레드별 CPU 사용 시간을 파일로 저장 |
 
