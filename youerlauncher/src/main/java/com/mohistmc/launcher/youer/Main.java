@@ -17,6 +17,7 @@
 
 package com.mohistmc.launcher.youer;
 
+import blast.launcher.LogTranslator;
 import com.mohistmc.i18n.i18n;
 import com.mohistmc.launcher.youer.action.Action;
 import com.mohistmc.launcher.youer.config.YouerConfigUtil;
@@ -24,6 +25,7 @@ import com.mohistmc.launcher.youer.feature.DefaultLibraries;
 import com.mohistmc.launcher.youer.util.DataParser;
 import com.mohistmc.launcher.youer.util.I18n;
 import java.lang.management.ManagementFactory;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.SneakyThrows;
@@ -46,6 +48,9 @@ public class Main {
         DataParser.parseLaunchArgs();
         YouerConfigUtil.init();
         YouerConfigUtil.i18n();
+        if (YouerConfigUtil.CONSOLE_TRANSLATE()) {
+            LogTranslator.enable(YouerConfigUtil.YOUERLANG(), Path.of("blast-config", "console-translations.txt")); // Blast
+        }
         if (YouerConfigUtil.aBoolean("blast.show_logo", true)) {
             System.out.printf("%n%s%n%s - %s, Java(%s) %s PID: %s%n",
                 "Blast",

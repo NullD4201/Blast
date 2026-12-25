@@ -65,6 +65,16 @@ public class YouerConfigUtil {
         return yml.getBoolean(key, true);
     }
 
+    // Blast - off by default, because panels and scripts look for the English messages
+    public static boolean CONSOLE_TRANSLATE() {
+        String key = "console.translate";
+        if (yml.get(key) == null) {
+            yml.set(key, false);
+            save();
+        }
+        return yml.getBoolean(key, false);
+    }
+
     public static boolean aBoolean(String key, boolean defaultReturn) {
         return yml.getBoolean(key, defaultReturn);
     }

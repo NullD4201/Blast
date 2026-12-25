@@ -22,7 +22,7 @@
         <TerminalConsole name="TerminalConsole">
             <PatternLayout>
                 <LoggerNamePatternSelector
-                        defaultPattern="[%highlightTime{%d{HH:mm:ss}} %highlightLevel{%level}]: %highlightError{%msg%n%xEx{full}}">
+                        defaultPattern="[%highlightTime{%d{HH:mm:ss}} %highlightLevel{%level}]: %highlightError{%translatedMsg%n%xEx{full}}">
                 </LoggerNamePatternSelector>
             </PatternLayout>
         </TerminalConsole>
