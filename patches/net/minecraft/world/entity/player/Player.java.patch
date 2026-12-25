@@ -1001,7 +1001,7 @@
      protected int getBaseExperienceReward(ServerLevel level) {
 -        return !level.getGameRules().get(GameRules.KEEP_INVENTORY) && !this.isSpectator() ? Math.min(this.experienceLevel * 7, 100) : 0;
 +        // Purpur start - Add player death exp control options
-+        if (!level.getGameRules().get(GameRules.KEEP_INVENTORY) && !this.isSpectator()) {
++        if (!level.getGameRules().get(GameRules.KEEP_INVENTORY) && !this.isSpectator() && !(this instanceof net.minecraft.server.level.ServerPlayer player && com.mohistmc.youer.feature.KeepInventory.exp(player))) { // Blast - keepinventory in blast.yml
 +            int toDrop;
 +            try {
 +                toDrop = Math.round(((Number) scriptEngine.eval("let expLevel = " + experienceLevel + "; " +

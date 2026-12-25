@@ -7,6 +7,7 @@ import com.mohistmc.youer.commands.HideCommand;
 import com.mohistmc.youer.commands.OpenInvCommand;
 import com.mohistmc.youer.commands.VanishCommand;
 import com.mohistmc.youer.feature.back.BackCommands;
+import com.mohistmc.youer.feature.ban.bans.BanWorld;
 import com.mohistmc.youer.feature.back.BackConfig;
 import com.mohistmc.youer.feature.ban.BanListener;
 import com.mohistmc.youer.feature.commands.CommandsConfig;
@@ -46,7 +47,7 @@ public class YouerPlugin {
     public static void init() {
         DatabaseManager.init();
         if (CommandsConfig.INSTANCE.enable("worlds.enable")) {
-            WorldManage.onEnable();
+            blast.gate.CompatGate.run(blast.gate.GateOwners.BUILT_IN, WorldManage::onEnable); // Blast - compatibility gate, it creates worlds
         }
         ItemsConfig.init();
         BackConfig.init();
@@ -109,6 +110,7 @@ public class YouerPlugin {
             GuiListener.onInventoryCloseEvent(event1);
         }
         if (event instanceof PlayerTeleportEvent event1) {
+            BanWorld.onTeleport(event1); // Blast - bans.world in blast.yml
             BackCommands.hookTeleport(event1);
         }
         if (event instanceof PlayerDeathEvent event1) {

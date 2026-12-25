@@ -71,7 +71,7 @@ public class BansCommand extends Command {
                         sender.sendMessage(I18n.as("banscmd.add.recipe.exists"));
                         return false;
                     }
-                    if (!BanRecipe.CACHE.contains(Identifier.parse(name))) {
+                    if (!BanRecipe.getAll().contains(name)) {
                         sender.sendMessage(I18n.as("banscmd.add.recipe.notexists"));
                         return false;
                     }
@@ -88,7 +88,7 @@ public class BansCommand extends Command {
                         sender.sendMessage(I18n.as("banscmd.add.world.exists"));
                         return false;
                     }
-                    if (!BanWorld.CACHE.contains(Identifier.parse(name))) {
+                    if (!BanWorld.getAll().contains(name)) {
                         sender.sendMessage(I18n.as("banscmd.add.world.notexists"));
                         return false;
                     }
@@ -478,15 +478,11 @@ public class BansCommand extends Command {
             }
         }
         if (args.length == 3 && args[0].equals("add") && args[1].equals("recipe") && (sender.isOp() || testPermission(sender))) {
-            return BanRecipe.CACHE.stream()
-                .map(Identifier::toString)
-                .toList();
+            return BanRecipe.getAll();
         }
 
         if (args.length == 3 && args[0].equals("add") && args[1].equals("world") && (sender.isOp() || testPermission(sender))) {
-            return BanWorld.CACHE.stream()
-                .map(Identifier::toString)
-                .toList();
+            return BanWorld.getAll();
         }
 
         if (args.length == 3 && args[0].equals("add") && args[1].equals("block") && (sender.isOp() || testPermission(sender))) {

@@ -269,8 +269,17 @@
  
      public ServerExplosion(
          ServerLevel level,
-@@ -68,6 +_,10 @@
-         this.blockInteraction = blockInteraction;
+@@ -64,10 +_,17 @@
+         this.source = source;
+         this.radius = radius;
+         this.center = center;
+-        this.fire = fire;
+-        this.blockInteraction = blockInteraction;
++        // Blast start - events.explosion in blast.yml
++        final boolean protect = com.mohistmc.youer.YouerConfig.explosion;
++        this.fire = fire && !protect;
++        this.blockInteraction = protect && blockInteraction != Explosion.BlockInteraction.TRIGGER_BLOCK ? Explosion.BlockInteraction.KEEP : blockInteraction;
++        // Blast end - events.explosion in blast.yml
          this.damageSource = damageSource == null ? level.damageSources().explosion(this) : damageSource;
          this.damageCalculator = damageCalculator == null ? this.makeDamageCalculator(source) : damageCalculator;
 +        // Paper start - add yield

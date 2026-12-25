@@ -18,7 +18,7 @@ import org.bukkit.entity.HumanEntity;
  */
 public class BanConfig {
 
-    private static final Map<BanType, List<String>> globalCache = new HashMap<>();
+    private static final Map<BanType, List<String>> globalCache = new java.util.concurrent.ConcurrentHashMap<>(); // Blast - region threading
     private static final Map<BanType, BanConfig> typeToConfigMap = new HashMap<>();
     public static BanConfig ITEM_MOSHOU;
     public static BanConfig ITEM;

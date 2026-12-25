@@ -1,7 +1,10 @@
 package com.mohistmc.youer.feature;
 
 import com.mohistmc.tools.NamedThreadFactory;
+import blast.gate.CompatGate;
+import blast.gate.GateOwners;
 import com.mohistmc.youer.YouerConfig;
+import io.papermc.paper.threadedregions.RegionizedServer;
 import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -29,7 +32,7 @@ public class EntityClear {
                     return;
                 }
                 run_item();
-            }, 1000 * 60, 1000L * YouerConfig.clear_item_time, TimeUnit.MILLISECONDS);
+            }, 1000 * 60, 1000L * Math.max(1, YouerConfig.clear_item_time), TimeUnit.MILLISECONDS);
         }
         if (YouerConfig.clear_monster) {
             ENTITYCLEAR_MONSTER.scheduleAtFixedRate(() -> {
@@ -37,7 +40,7 @@ public class EntityClear {
                     return;
                 }
                 run_monster();
-            }, 1000 * 60, 1000L * YouerConfig.clear_monster_time, TimeUnit.MILLISECONDS);
+            }, 1000 * 60, 1000L * Math.max(1, YouerConfig.clear_monster_time), TimeUnit.MILLISECONDS);
         }
     }
 
@@ -46,7 +49,21 @@ public class EntityClear {
         ENTITYCLEAR_MONSTER.shutdown();
     }
 
+    // Blast start - the timers run on threads of their own, but entities belong to regions
     public static void run_item() {
+        runGated(EntityClear::clearItems);
+    }
+
+    public static void run_monster() {
+        runGated(EntityClear::clearMonsters);
+    }
+
+    private static void runGated(Runnable run) {
+        RegionizedServer.getInstance().addTask(() -> CompatGate.run(GateOwners.BUILT_IN, run));
+    }
+    // Blast end
+
+    private static void clearItems() {
         Set<String> whitelist = new java.util.HashSet<>(YouerConfig.clear_item_whitelist);
         int size_item = 0;
         for (World world : Bukkit.getWorlds()) {
@@ -64,7 +81,7 @@ public class EntityClear {
         }
     }
 
-    public static void run_monster() {
+    private static void clearMonsters() {
         Set<String> whitelist = new java.util.HashSet<>(YouerConfig.clear_monster_whitelist);
         int size_monster = 0;
         for (World world : Bukkit.getWorlds()) {

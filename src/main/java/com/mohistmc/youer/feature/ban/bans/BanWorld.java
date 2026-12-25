@@ -5,11 +5,12 @@ import com.mohistmc.youer.YouerConfig;
 import com.mohistmc.youer.feature.ban.BanConfig;
 import com.mohistmc.youer.feature.ban.BanType;
 import com.mohistmc.youer.feature.ban.ClickType;
-import java.util.HashSet;
+import com.mohistmc.youer.util.I18n;
 import java.util.List;
-import java.util.Set;
-import net.minecraft.resources.Identifier;
+import org.bukkit.Bukkit;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerTeleportEvent;
 
 /**
  * @author Mgazul
@@ -17,19 +18,26 @@ import org.bukkit.entity.Player;
  */
 public class BanWorld {
 
-    public static Set<Identifier> CACHE = new HashSet<>();
-
     public static void addBan(Player player, String key) {
         List<String> old = BanConfig.getListByType(BanType.WORLD);
         ListUtils.isDuplicate(old, key);
         BanConfig.saveToYaml(player, ClickType.ADD, old, BanType.WORLD);
     }
 
-    public static boolean checkBan(Identifier resourceLocation) {
-        if (!YouerConfig.yml.getBoolean("bans.world", false)) return false;
-        CACHE.add(resourceLocation);
-        var list = BanConfig.getListByType(BanType.WORLD);
-        if (list.isEmpty()) return false;
-        return list.contains(resourceLocation.toString());
+    public static List<String> getAll() {
+        return Bukkit.getWorlds().stream().map(world -> world.getKey().toString()).toList();
+    }
+
+    public static boolean checkBan(World world) {
+        return YouerConfig.ban_world_enable && BanConfig.getListByType(BanType.WORLD).contains(world.getKey().toString());
+    }
+
+    /** Players cannot enter a banned world, but they can move inside of it and leave it. */
+    public static void onTeleport(PlayerTeleportEvent event) {
+        World to = event.getTo().getWorld();
+        if (!event.isCancelled() && !to.equals(event.getFrom().getWorld()) && checkBan(to)) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage(I18n.as("bans.world.denied", to.getName()));
+        }
     }
 }

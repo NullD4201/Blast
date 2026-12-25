@@ -259,7 +259,7 @@
 +        // Ensure that player inventory is populated with its viewer
 +        player.containerMenu.transferTo(player.containerMenu, bukkitPlayer);
 +
-+        org.bukkit.event.player.PlayerJoinEvent playerJoinEvent = new org.bukkit.event.player.PlayerJoinEvent(bukkitPlayer, io.papermc.paper.adventure.PaperAdventure.asAdventure(component)); // Paper - Adventure
++        org.bukkit.event.player.PlayerJoinEvent playerJoinEvent = new org.bukkit.event.player.PlayerJoinEvent(bukkitPlayer, com.mohistmc.youer.YouerConfig.join_message ? io.papermc.paper.adventure.PaperAdventure.asAdventure(component) : (net.kyori.adventure.text.Component) null); // Blast - events.join_message in blast.yml // Paper - Adventure
 +        this.cserver.getPluginManager().callEvent(playerJoinEvent);
 +
 +        if (!player.connection.isAcceptingMessages()) {

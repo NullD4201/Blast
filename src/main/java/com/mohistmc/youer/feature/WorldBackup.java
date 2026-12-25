@@ -1,10 +1,13 @@
 package com.mohistmc.youer.feature;
 
+import blast.gate.CompatGate;
+import blast.gate.GateOwners;
 import com.github.luben.zstd.ZstdOutputStream;
 import com.mohistmc.tools.NamedThreadFactory;
 import com.mohistmc.youer.Youer;
 import com.mohistmc.youer.YouerConfig;
 import com.mohistmc.youer.util.I18n;
+import io.papermc.paper.threadedregions.RegionizedServer;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -18,12 +21,16 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import org.bukkit.command.CommandSender;
 
@@ -38,8 +45,8 @@ public class WorldBackup {
             SCHEDULER.scheduleAtFixedRate(() -> {
                 if (MinecraftServer.getServer().hasStopped()) return;
                 backup();
-            }, 1000L * YouerConfig.backup_world_interval, 1000L * YouerConfig.backup_world_interval, TimeUnit.MILLISECONDS);
-            Youer.LOGGER.info(I18n.as("worldbackupcmd.notice.backupScheduled"), YouerConfig.backup_world_interval);
+            }, 1000L * Math.max(1, YouerConfig.backup_world_interval), 1000L * Math.max(1, YouerConfig.backup_world_interval), TimeUnit.MILLISECONDS);
+            Youer.LOGGER.info(I18n.as("worldbackupcmd.notice.backupScheduled", YouerConfig.backup_world_interval));
         }
     }
 
@@ -68,7 +75,43 @@ public class WorldBackup {
         }
     }
 
-    private static void doBackup() throws IOException {
+    // Blast start - save the world first, and do not save it again while its files are copied
+    private static synchronized void doBackup() throws IOException {
+        Map<ServerLevel, Boolean> savedBefore = new ConcurrentHashMap<>();
+        try {
+            onGlobalRegion(() -> {
+                MinecraftServer server = MinecraftServer.getServer();
+                server.saveEverything(true, true, true);
+                for (ServerLevel level : server.getAllLevels()) {
+                    savedBefore.put(level, level.noSave);
+                    level.noSave = true;
+                }
+            });
+            copyWorld();
+        } finally {
+            savedBefore.forEach((level, noSave) -> level.noSave = noSave);
+        }
+    }
+
+    private static void onGlobalRegion(Runnable run) throws IOException {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        RegionizedServer.getInstance().addTask(() -> {
+            try {
+                CompatGate.run(GateOwners.BUILT_IN, run);
+                done.complete(null);
+            } catch (Throwable thr) {
+                done.completeExceptionally(thr);
+            }
+        });
+        try {
+            done.get(5, TimeUnit.MINUTES);
+        } catch (Exception e) {
+            throw new IOException("Could not save the world before the backup", e);
+        }
+    }
+    // Blast end
+
+    private static void copyWorld() throws IOException {
         Path worldPath = Paths.get(MinecraftServer.getServer().getLevel(Level.OVERWORLD).bukkitName);
         String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"));
         boolean useZstd = YouerConfig.backup_world_use_zstd;
@@ -137,10 +180,18 @@ public class WorldBackup {
 
             // File name (100 bytes)
             byte[] nameBytes = entryName.getBytes(StandardCharsets.UTF_8);
+            // Blast start - longer paths are divided at a '/'; the first part has a field of 155 bytes
             if (nameBytes.length > 100) {
-                Youer.LOGGER.warn("Path too long for TAR, skipping: {}", entryName);
-                return;
+                int split = nameBytes.length - 101;
+                while (split < nameBytes.length && nameBytes[split] != '/') split++;
+                if (split >= nameBytes.length - 1 || split > 155) {
+                    Youer.LOGGER.warn("Path too long for TAR, skipping: {}", entryName);
+                    return;
+                }
+                System.arraycopy(nameBytes, 0, header, 345, split);
+                nameBytes = Arrays.copyOfRange(nameBytes, split + 1, nameBytes.length);
             }
+            // Blast end
             System.arraycopy(nameBytes, 0, header, 0, nameBytes.length);
 
             // Mode (8 bytes)

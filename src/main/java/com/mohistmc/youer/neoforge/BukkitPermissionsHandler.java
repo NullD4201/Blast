@@ -31,7 +31,7 @@ public record BukkitPermissionsHandler(IPermissionHandler delegate) implements I
 
     @Override
     public Identifier getIdentifier() {
-        return Identifier.fromNamespaceAndPath("youer", "permission");
+        return delegate.getIdentifier();
     }
 
     @Override
@@ -41,7 +41,8 @@ public record BukkitPermissionsHandler(IPermissionHandler delegate) implements I
 
     @Override
     public <T> T getPermission(ServerPlayer player, PermissionNode<T> node, PermissionDynamicContext<?>... context) {
-        if (node.getType() == PermissionTypes.BOOLEAN) {
+        // Blast - plugins only know the permissions that were set; the mod decides about the others
+        if (node.getType() == PermissionTypes.BOOLEAN && player.getBukkitEntity().isPermissionSet(node.getNodeName())) {
             return (T) (Object) player.getBukkitEntity().hasPermission(node.getNodeName());
         } else {
             return delegate.getPermission(player, node, context);
@@ -51,7 +52,7 @@ public record BukkitPermissionsHandler(IPermissionHandler delegate) implements I
     @Override
     public <T> T getOfflinePermission(UUID uuid, PermissionNode<T> node, PermissionDynamicContext<?>... context) {
         var player = Bukkit.getPlayer(uuid);
-        if (player != null && node.getType() == PermissionTypes.BOOLEAN) {
+        if (player != null && node.getType() == PermissionTypes.BOOLEAN && player.isPermissionSet(node.getNodeName())) {
             return (T) (Object) player.hasPermission(node.getNodeName());
         } else {
             return delegate.getOfflinePermission(uuid, node, context);

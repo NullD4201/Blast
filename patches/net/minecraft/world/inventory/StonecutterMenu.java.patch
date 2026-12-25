@@ -123,3 +123,12 @@
      }
  
      private void setupRecipeList(ItemStack item) {
+@@ -148,7 +_,7 @@
+         Optional<RecipeHolder<StonecutterRecipe>> usedRecipe;
+         if (!this.recipesForInput.isEmpty() && this.isValidRecipeIndex(index)) {
+             SelectableRecipe.SingleInputEntry<StonecutterRecipe> entry = this.recipesForInput.entries().get(index);
+-            usedRecipe = entry.recipe().recipe();
++            usedRecipe = entry.recipe().recipe().filter(recipe -> !com.mohistmc.youer.feature.ban.bans.BanRecipe.checkBan(recipe)); // Blast - bans.recipe in blast.yml
+         } else {
+             usedRecipe = Optional.empty();
+         }

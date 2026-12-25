@@ -880,7 +880,7 @@
      }
  
      @Override
-@@ -889,29 +_,114 @@
+@@ -889,29 +_,117 @@
          this.level().getScoreboard().forAllObjectives(criteria, this, score -> score.set(value));
      }
  
@@ -963,7 +963,10 @@
 +            return;
 +        }
 +        List<DefaultDrop> loot = new java.util.ArrayList<>(this.getInventory().getContainerSize()); // Paper - Restore vanilla drops behavior
-+        boolean keepInventory = this.level().getGameRules().get(GameRules.KEEP_INVENTORY) || this.isSpectator();
++        // Blast start - keepinventory in blast.yml
++        boolean keepRule = this.level().getGameRules().get(GameRules.KEEP_INVENTORY) || this.isSpectator();
++        boolean keepInventory = keepRule || com.mohistmc.youer.feature.KeepInventory.inventory(this);
++        // Blast end - keepinventory in blast.yml
 +
 +        if (!keepInventory) {
 +            for (ItemStack item : this.getInventory()) {
@@ -983,7 +986,7 @@
 +
 +        Component defaultMessage = this.getCombatTracker().getDeathMessage();
 +
-+        this.keepLevel = keepInventory; // SPIGOT-2222: pre-set keepLevel
++        this.keepLevel = keepRule || com.mohistmc.youer.feature.KeepInventory.exp(this); // SPIGOT-2222: pre-set keepLevel // Blast - keepinventory in blast.yml
 +        org.bukkit.event.entity.PlayerDeathEvent event = org.bukkit.craftbukkit.event.CraftEventFactory.callPlayerDeathEvent(this, source, loot, io.papermc.paper.adventure.PaperAdventure.asAdventure(defaultMessage), showDeathMessage, keepInventory); // Paper - Adventure; Expand PlayerDeathEvent API
 +        // Paper start - cancellable death event
 +        if (event.isCancelled()) {

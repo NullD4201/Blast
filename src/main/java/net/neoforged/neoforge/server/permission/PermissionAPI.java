@@ -114,6 +114,12 @@ public final class PermissionAPI {
             if (!selectedPermissionHandler.equals(activeHandler.getIdentifier()))
                 LOGGER.warn("Identifier for permission handler {} does not match registered one {}", activeHandler.getIdentifier(), selectedPermissionHandler);
 
+            // Blast start - permission plugins also decide about permissions of mods
+            if (com.mohistmc.youer.YouerConfig.bukkitpermissionshandler) {
+                PermissionAPI.activeHandler = new com.mohistmc.youer.neoforge.BukkitPermissionsHandler(PermissionAPI.activeHandler);
+            }
+            // Blast end
+
             LOGGER.info("Successfully initialized permission handler {}", PermissionAPI.activeHandler.getIdentifier());
         } catch (IdentifierException e) {
             LOGGER.error("Error parsing config value 'permissionHandler'", e);

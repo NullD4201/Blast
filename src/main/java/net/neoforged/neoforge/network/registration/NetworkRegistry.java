@@ -401,8 +401,7 @@ public class NetworkRegistry {
 
             //Negotiation failed. Disconnect the client.
             if (!negotiationResult.success()) {
-                listener.disconnect(Component.translatableWithFallback("neoforge.network.negotiation.failure.vanilla.client.not_supported",
-                        "You are trying to connect to a server that is running NeoForge, but you are not. Please install NeoForge Version: %s to connect to this server.", NeoForgeVersion.getVersion()));
+                listener.disconnect(io.papermc.paper.adventure.PaperAdventure.asVanilla(com.mohistmc.youer.YouerConfig.requireNeoForgeMessage()));
                 return false;
             }
         }
