@@ -617,16 +617,26 @@ public final class RegionizedWorldData {
         final List<Connection> connections = new ArrayList<>(Arrays.asList(Arrays.copyOf(this.connections.getRawDataUnchecked(), this.connections.size())));
         Collections.shuffle(connections);
         for (final Connection conn : connections) {
+            if (!this.connections.contains(conn)) {
+                // removed by connection tick?
+                continue;
+            }
             if (!conn.isConnected()) {
+                // Blast start - compatibility gate - a listener of the quit event may teleport the player to another region
+                final ServerPlayer leaving = conn.getPlayer();
+                final net.minecraft.world.entity.Entity followed = blast.gate.CompatGate.follow(leaving);
+                try {
                 conn.handleDisconnection();
                 // global tick thread will not remove connections not owned by it, so we need to
                 RegionizedServer.getInstance().removeConnection(conn);
                 this.connections.remove(conn);
+                final RegionizedWorldData current = leaving.level().getCurrentWorldData();
+                if (current != null) {
+                    current.connections.remove(conn);
+                }
                 cleanUpConnection(conn);
-                continue;
-            }
-            if (!this.connections.contains(conn)) {
-                // removed by connection tick?
+                } finally { blast.gate.CompatGate.unfollow(followed); }
+                // Blast end - compatibility gate
                 continue;
             }
 

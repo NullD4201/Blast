@@ -471,7 +471,8 @@
 +            // Paper end - Allow using old ender pearl behavior
          }
  
-         level.removePlayerImmediately(player, Entity.RemovalReason.UNLOADED_WITH_PLAYER);
+-        level.removePlayerImmediately(player, Entity.RemovalReason.UNLOADED_WITH_PLAYER);
++        player.level().removePlayerImmediately(player, Entity.RemovalReason.UNLOADED_WITH_PLAYER); // Blast - a listener of the quit event may teleport the player to another world
 +        player.retireScheduler(); // Paper - Folia schedulers
 +        player.getBukkitEntity().packetProcessor.close(); // Folia - region threading
          player.getAdvancements().clearTriggers();
