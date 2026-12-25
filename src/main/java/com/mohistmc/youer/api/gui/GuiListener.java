@@ -24,7 +24,9 @@ public class GuiListener {
                 int index = event.getRawSlot();
                 if (index < gui.items.length) {
                     if (gui.items[index] != null) {
-                        gui.items[index].ClickAction(event.getClick(), p, gui.items[index].display);
+                        // Blast start - compatibility gate, the action may use other regions
+                        blast.gate.CompatGate.run(blast.gate.GateOwners.BUILT_IN, () -> gui.items[index].ClickAction(event.getClick(), p, gui.items[index].display));
+                        // Blast end - compatibility gate
                     }
                 }
             }

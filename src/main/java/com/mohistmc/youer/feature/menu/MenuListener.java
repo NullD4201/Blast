@@ -66,7 +66,7 @@ public class MenuListener {
                 // Check if the item in hand matches
                 if (item.getType() == targetMaterial) {
                     event.setCancelled(true);
-                    MenuGUI.openMenu(player, menuConfig);
+                    blast.gate.CompatGate.run(blast.gate.GateOwners.BUILT_IN, () -> MenuGUI.openMenu(player, menuConfig)); // Blast - compatibility gate
                     return;
                 }
             } catch (Exception e) {

@@ -58,10 +58,10 @@ public class WarpsCommands extends Command {
                         String name = args[1];
                         if (WarpsConfig.INSTANCE.has(name)) {
                             WarpsConfig.INSTANCE.remove(name);
-                            player.sendMessage(I18n.as("warpscommands.nowarp"));
+                            player.sendMessage(I18n.as("warpscommands.del.success", name));
                             return true;
                         } else {
-                            player.sendMessage(I18n.as("warpscommands.del.success", name));
+                            player.sendMessage(I18n.as("warpscommands.nowarp"));
                             return false;
                         }
                     }

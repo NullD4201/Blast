@@ -57,7 +57,7 @@ public class WarpsDatabaseStorage {
     public void set(String name, Location loc) {
         Connection conn = DatabaseManager.getConnection(MODULE);
         try (PreparedStatement ps = conn.prepareStatement(
-            "INSERT OR REPLACE INTO " + tableName + " (name, world, x, y, z, pitch, yaw) VALUES (?, ?, ?, ?, ?, ?, ?)")) {
+            "REPLACE INTO " + tableName + " (name, world, x, y, z, pitch, yaw) VALUES (?, ?, ?, ?, ?, ?, ?)")) {
             ps.setString(1, name);
             ps.setString(2, loc.getWorld().getName());
             ps.setDouble(3, loc.getX());

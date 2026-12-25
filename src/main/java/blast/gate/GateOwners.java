@@ -33,6 +33,13 @@ public final class GateOwners {
     // handler$abc000$modid$name, the way Mixin names merged handlers
     private static final Pattern MIXIN_HANDLER = Pattern.compile("^[A-Za-z]+\\$[a-z]{3}[0-9a-z]{3}\\$([a-z][a-z0-9_]*)\\$.*");
 
+    /** Commands and menus of the server that use the Bukkit API like a plugin does, for players in any region. */
+    public static final GateOwner BUILT_IN = new GateOwner(GateOwner.Kind.PLATFORM, "built-in commands", "");
+
+    static {
+        BUILT_IN.setParallel(false, "Bukkit API");
+    }
+
     private static final Map<String, GateOwner> PLUGINS = new ConcurrentHashMap<>();
     private static final Map<String, GateOwner> MODS = new ConcurrentHashMap<>();
     private static volatile YamlConfiguration config = new YamlConfiguration();
@@ -66,6 +73,9 @@ public final class GateOwners {
     private static GateOwner find(final Class<?> type) {
         if (type.getClassLoader() instanceof ConfiguredPluginClassLoader loader) {
             return plugin(loader.getConfiguration());
+        }
+        if (Command.class.isAssignableFrom(type) && type.getName().startsWith("com.mohistmc.youer.")) {
+            return BUILT_IN;
         }
         final String module = type.getModule().getName();
         return module == null ? GateOwner.PLATFORM : ModFiles.BY_MODULE.getOrDefault(module, GateOwner.PLATFORM);

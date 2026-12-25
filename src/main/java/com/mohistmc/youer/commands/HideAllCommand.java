@@ -8,7 +8,7 @@ import org.jetbrains.annotations.NotNull;
 
 public class HideAllCommand extends BukkitCommand {
 
-    public static boolean hide = false;
+    private static final java.util.Set<java.util.UUID> HIDING = java.util.concurrent.ConcurrentHashMap.newKeySet(); // Blast - for each player
 
     public HideAllCommand(String name) {
         super(name);
@@ -22,7 +22,7 @@ public class HideAllCommand extends BukkitCommand {
         if (!testPermission(sender)) return true;
         if (sender instanceof Player player) {
             if (args.length == 0) {
-                if (!hide) {
+                if (HIDING.add(player.getUniqueId())) {
                     for (Player onlinePlayer : player.getServer().getOnlinePlayers()) {
                         if (player.canSee(onlinePlayer)) {
                             player.hidePlayer(onlinePlayer);
@@ -31,7 +31,6 @@ public class HideAllCommand extends BukkitCommand {
                             onlinePlayer.hidePlayer(player);
                         }
                     }
-                    hide = true;
                     sender.sendMessage(I18n.as("hideall.hidden"));
                 } else {
                     for (Player onlinePlayer : player.getServer().getOnlinePlayers()) {
@@ -42,7 +41,7 @@ public class HideAllCommand extends BukkitCommand {
                             onlinePlayer.showPlayer(player);
                         }
                     }
-                    hide = false;
+                    HIDING.remove(player.getUniqueId());
                     sender.sendMessage(I18n.as("hideall.shown"));
                 }
                 return true;

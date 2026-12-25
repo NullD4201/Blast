@@ -75,7 +75,7 @@ public class ItemDatabaseStorage {
         try (PreparedStatement ps = conn.prepareStatement(
             isMysql
                 ? "REPLACE INTO " + tableName + " (name, data) VALUES (?, ?)"
-                : "INSERT OR REPLACE INTO " + tableName + " (name, data) VALUES (?, ?)")) {
+                : "REPLACE INTO " + tableName + " (name, data) VALUES (?, ?)")) {
             ps.setString(1, key);
             ps.setBytes(2, compressed);
             ps.executeUpdate();

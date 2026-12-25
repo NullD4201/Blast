@@ -47,7 +47,7 @@ public class BackDatabaseStorage {
                              float pitch, float yaw, String backType) {
         Connection conn = DatabaseManager.getSqliteConnection();
         try (PreparedStatement ps = conn.prepareStatement(
-            "INSERT OR REPLACE INTO back (player_uuid, world, x, y, z, pitch, yaw, back_type) " +
+            "REPLACE INTO back (player_uuid, world, x, y, z, pitch, yaw, back_type) " +
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)")) {
             ps.setString(1, uuid);
             ps.setString(2, worldName);

@@ -1723,7 +1723,7 @@
          } else {
 -            return this.entityManager.addNewEntity(entity);
 +            if (entity instanceof Villager && YouerConfig.custom_no_villager) return false;
-+            if (BanEntity.check(entity)) {
++            if (BanEntity.check(entity) || spawnReason != null && com.mohistmc.youer.feature.entitylimits.EntityLimitsConfig.INSTANCE.isFull(entity)) { // Blast - entity limits; entities that change the world have no reason
 +                entity.discard();
 +                return false;
 +            }

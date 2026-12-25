@@ -81,7 +81,7 @@ public class EntityLimitsDatabaseStorage {
     public void set(String worldName, String entityName, int limit) {
         Connection conn = DatabaseManager.getConnection(MODULE);
         try (PreparedStatement ps = conn.prepareStatement(
-            "INSERT OR REPLACE INTO " + tableName + " (world, entity_type, limit_count) VALUES (?, ?, ?)")) {
+            "REPLACE INTO " + tableName + " (world, entity_type, limit_count) VALUES (?, ?, ?)")) {
             ps.setString(1, worldName);
             ps.setString(2, entityName);
             ps.setInt(3, limit);
