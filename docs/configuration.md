@@ -1,6 +1,6 @@
 # 설정 설명서
 
-Blast 서버의 설정 파일과 상태 확인 명령어를 설명합니다. 2026-12-25 기준의 소스 코드와 대조해 작성했습니다.
+Blast 서버의 설정 파일과 상태 확인 명령어를 설명합니다. 2026-12-26 기준의 소스 코드와 대조해 작성했습니다.
 
 - [설정 파일](#설정-파일)
 - [자주 사용하는 설정](#자주-사용하는-설정)
@@ -8,6 +8,7 @@ Blast 서버의 설정 파일과 상태 확인 명령어를 설명합니다. 202
 - [threading.yml: 플러그인과 모드의 실행 방식](#threadingyml-플러그인과-모드의-실행-방식)
 - [mixins.yml: 모드의 Mixin 제어](#mixinsyml-모드의-mixin-제어)
 - [blast.yml: 부가 기능](#blastyml-부가-기능)
+- [콘솔 로그 번역](#콘솔-로그-번역)
 - [commands.yml과 database.yml](#commandsyml과-databaseyml)
 - [상태 확인 명령어](#상태-확인-명령어)
 - [권장 JVM 옵션](#권장-jvm-옵션)
@@ -24,6 +25,7 @@ Blast의 설정 파일은 서버 폴더의 `blast-config`에 있으며, 파일�
 | `mixins.yml` | 모드의 Mixin 비활성화·직렬화 규칙 | 재시작 |
 | `commands.yml` | 내장 명령어 사용 여부 | 재시작 |
 | `database.yml` | 내장 기능의 저장 방식 | 재시작 |
+| `console-translations.txt` | 직접 추가한 콘솔 번역. `console.translate`를 켜면 만들어짐 | 재시작 |
 
 `server.properties`, `bukkit.yml`, `spigot.yml`, `purpur.yml`, `config/`의 Paper·NeoForge 설정은 원래 위치에서 그대로 사용합니다. 서버 폴더에 있는 `commands.yml`은 Bukkit의 명령어 별칭 파일이며, `blast-config/commands.yml`과 다른 파일입니다.
 
@@ -196,6 +198,37 @@ Youer의 설정 가운데 동작하지 않거나 다른 설정과 중복되던 �
 | `settings.messages.ping-command-output` | `purpur.yml`의 같은 설정 |
 | `threadpriority.server_thread` | `region-threading.threads`로 틱 스레드 수 조절 |
 | `anvilfix.maximumrepaircost`, `enchantment-table-book-animation-tick`, `recipe.warn`, `permissions.debug.*`, `pluginchannel.debug`, `player_modlist_blacklist.*`, 나머지 `custom.*` | 없음 |
+
+## 콘솔 로그 번역
+
+`blast.yml`에서 `console.translate`를 `true`로 바꾸고 재시작하면 콘솔 로그를 `blast.lang`의 언어로 표시합니다. 기본값은 `false`이며, 현재 한국어(`ko_KR`) 번역만 포함되어 있습니다.
+
+```yaml
+blast:
+  lang: ko_KR
+console:
+  translate: true
+```
+
+- 콘솔에 표시되는 내용만 번역합니다. `logs/latest.log`에는 원문이 기록되므로 오류를 검색하거나 다른 사람에게 보낼 때 사용할 수 있습니다.
+- Minecraft, NeoForge, Paper, Blast에서 자주 나오는 문장과 일부 모드·플러그인의 문장을 번역합니다. 목록에 없는 문장과 오류의 상세 내용은 원문으로 표시됩니다.
+- 채팅은 번역하지 않습니다. 콘솔에 표시되는 명령어 실행 결과는 번역하지만, 게임 안의 메시지는 바뀌지 않습니다.
+- 서버 관리 패널이나 스크립트가 `Done (...)! For help` 같은 영어 문장으로 서버 상태를 확인한다면 켜지 마세요.
+- 한글이 깨져 보이면 JVM 옵션에 `-Dstdout.encoding=UTF-8`을 추가하고, Windows에서는 서버를 시작하기 전에 `chcp 65001`을 실행하세요.
+
+번역을 추가하거나 바꾸려면 `blast-config/console-translations.txt`에 한 줄씩 적습니다. 포함된 번역보다 우선합니다.
+
+```text
+[MyPlugin] Loaded {} homes for {w} => [MyPlugin] {2}: 집 {1}개를 불러왔습니다.
+```
+
+| 표시 | 설명 |
+|---|---|
+| `{}` | 원문에서는 임의의 내용을 뜻합니다. 번역문에서는 원문에 나온 순서대로 들어갑니다. |
+| `{w}` | 플레이어 이름처럼 공백이 없는 내용입니다. |
+| `{1}`, `{2}` | 번역문에서 순서를 바꿀 때 사용합니다. 숫자는 원문에 나온 순서입니다. |
+
+원문은 시간과 `INFO` 같은 표시를 제외한 한 줄 전체와 일치해야 합니다. 형식이 잘못된 줄은 서버를 시작할 때 줄 번호와 함께 표시됩니다.
 
 ## commands.yml과 database.yml
 
