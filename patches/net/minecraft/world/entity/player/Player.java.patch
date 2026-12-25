@@ -106,10 +106,11 @@
      }
  
      @Override
-@@ -233,6 +_,12 @@
+@@ -233,6 +_,13 @@
  
      @Override
      public void tick() {
++        this.blast$luck = this.getLuck(); // Blast - region threading
 +        net.neoforged.neoforge.event.EventHooks.firePlayerTickPre(this);
 +        // Purpur start - Burp delay
 +        if (this.burpDelay > 0 && --this.burpDelay == 0) {
@@ -1093,6 +1094,25 @@
  
      public void resetOnlyAttackStrengthTicker() {
          this.attackStrengthTicker = 0;
+@@ -1815,10 +_,18 @@
+         return !this.abilities.flying && !this.isFallFlying() ? super.getBlockSpeedFactor() : 1.0F;
+     }
+ 
++    // Blast start - region threading - attributes are not thread-safe, and the drops of mobs use the luck of players in other regions
++    private volatile float blast$luck = Float.NaN; // NaN: never ticked, for example fake players of mods
++
+     @Override
+     public float getLuck() {
++        final float luck = this.blast$luck;
++        if (!Float.isNaN(luck) && !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this)) {
++            return luck;
++        }
+         return (float)this.getAttributeValue(Attributes.LUCK);
+     }
++    // Blast end - region threading
+ 
+     public boolean canUseGameMasterBlocks() {
+         return this.abilities.instabuild && this.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
 @@ -1833,28 +_,43 @@
          return ImmutableList.of(Pose.STANDING, Pose.CROUCHING, Pose.SWIMMING);
      }
