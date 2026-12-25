@@ -3,7 +3,7 @@
 # 경로는 저장소 루트를 기준으로 한다.
 set -e
 J=$1; CP=$2; OUT=$3; SRC=bench/api
-for name in plugin second; do
+for name in plugin second lifecycle; do
     mkdir -p "$OUT/$name"
     "$J/javac" -proc:none -nowarn -Xlint:none --release 25 -encoding UTF-8 "@$CP" -d "$OUT/$name" $(find $SRC/$name -name '*.java')
     (cd $SRC/$name && find . -type f ! -name '*.java' -print0 | tar --null -cf - -T -) | tar -xf - -C "$OUT/$name"

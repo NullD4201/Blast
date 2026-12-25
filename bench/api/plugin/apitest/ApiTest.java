@@ -20,7 +20,8 @@ public final class ApiTest extends JavaPlugin {
         }
         Checks.mode = args.length > 0 ? args[0] : "";
         Thread.ofPlatform().daemon().name("apitest").start(() -> {
-            for (final Checks checks : List.of(new NmsChecks(this), new ToolChecks(this), new ThreadChecks(this), new MoreChecks(this), new ViewChecks(this), new DamageChecks(this), new AiChecks(this), new CauseChecks(this), new EventChecks(this), new TeleportChecks(this), new PortalChecks(this), new PortalEventChecks(this), new FreezeChecks(this), new FunctionChecks(this))) {
+            for (final Checks checks : List.of(new NmsChecks(this), new ToolChecks(this), new ThreadChecks(this), new MoreChecks(this), new ViewChecks(this), new DamageChecks(this), new AiChecks(this), new CauseChecks(this), new EventChecks(this), new TeleportChecks(this), new PortalChecks(this), new PortalEventChecks(this), new FreezeChecks(this), new FunctionChecks(this), new ParityChecks(this))) {
+                if (args.length > 1 && !checks.getClass().getSimpleName().equals(args[1])) continue;
                 try {
                     checks.run();
                 } catch (final Throwable thr) {

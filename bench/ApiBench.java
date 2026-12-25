@@ -309,7 +309,7 @@ public final class ApiBench {
         } else {
             write(console, "gamerule advance_time false");
             write(console, "time set midnight"); // 좀비가 햇빛에 타면 결과가 달라진다
-            write(console, "apitest " + dir.getFileName());
+            write(console, "apitest " + dir.getFileName() + " " + System.getProperty("only", ""));
             if (!done.await(4, TimeUnit.MINUTES)) System.out.println("시험이 끝나지 않았습니다");
         }
         for (Client client : clients) {
