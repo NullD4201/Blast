@@ -154,11 +154,24 @@ final class ViewChecks extends Checks {
             this.sees(0, block(at), "gold_block");
             this.sees(0, "entity " + zombie.getEntityId(), "false");
             final java.util.concurrent.CompletableFuture<Void> done = new java.util.concurrent.CompletableFuture<>();
+            // region 틱은 청크를 보낼 때마다 플러그인의 상태를 확인하므로, 끄는 도중에도 다른 스레드가 기다리지 않아야 한다
+            final java.util.concurrent.atomic.AtomicBoolean answered = new java.util.concurrent.atomic.AtomicBoolean();
+            final org.bukkit.event.Listener listener = new org.bukkit.event.Listener() {};
+            Bukkit.getPluginManager().registerEvent(org.bukkit.event.server.PluginDisableEvent.class, listener, org.bukkit.event.EventPriority.NORMAL, (ignored, event) -> {
+                final Thread reader = Thread.ofPlatform().daemon().start(() -> Bukkit.getPluginManager().isPluginEnabled("ApiTest"));
+                try {
+                    answered.set(reader.join(java.time.Duration.ofSeconds(2L)));
+                } catch (final InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            }, this.plugin);
             Bukkit.getGlobalRegionScheduler().execute(this.plugin, () -> {
                 Bukkit.getPluginManager().disablePlugin(second);
                 done.complete(null);
             });
             done.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            org.bukkit.event.HandlerList.unregisterAll(listener);
+            check(answered.get(), "isPluginEnabled waits while a plugin is disabled");
             this.sees(0, block(at), "glass");
             this.sees(0, "entity " + zombie.getEntityId(), "true");
             try {

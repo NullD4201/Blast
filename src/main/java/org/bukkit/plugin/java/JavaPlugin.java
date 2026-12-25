@@ -42,7 +42,7 @@ import org.jspecify.annotations.Nullable;
  */
 @NullMarked
 public abstract class JavaPlugin extends PluginBase {
-    private boolean isEnabled = false;
+    private volatile boolean isEnabled = false; // Blast - volatile: read by regions
     private PluginLoader loader = null;
     private Server server = null;
     private File file = null;

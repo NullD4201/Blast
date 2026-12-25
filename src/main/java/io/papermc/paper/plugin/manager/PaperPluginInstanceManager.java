@@ -18,8 +18,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
@@ -47,8 +45,10 @@ class PaperPluginInstanceManager {
 
     private static final FileProviderSource FILE_PROVIDER_SOURCE = new FileProviderSource("File '%s'"::formatted);
 
-    private final List<Plugin> plugins = new ArrayList<>();
-    private final Map<String, Plugin> lookupNames = new HashMap<>();
+    // Blast start - regions read these while another thread enables or disables a plugin
+    private final List<Plugin> plugins = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final Map<String, Plugin> lookupNames = new java.util.concurrent.ConcurrentHashMap<>();
+    // Blast end
 
     private final PluginManager pluginManager;
     private final CommandMap commandMap;
@@ -76,7 +76,7 @@ class PaperPluginInstanceManager {
         return this.isPluginEnabled(plugin);
     }
 
-    public synchronized boolean isPluginEnabled(@Nullable Plugin plugin) {
+    public boolean isPluginEnabled(@Nullable Plugin plugin) { // Blast - not synchronized: the thread that disables a plugin may wait for the region that asks
         if ((plugin != null) && (this.plugins.contains(plugin))) {
             return plugin.isEnabled();
         } else {
