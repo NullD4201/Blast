@@ -142,6 +142,19 @@ public class TickThread extends Thread {
         return (TickThread)Thread.currentThread();
     }
 
+    // Blast start - plugins may read chunks on asynchronous threads, like on Paper
+    /** Like {@link #ensureTickThread(Level, int, int, String)}, but allows threads that do not tick anything. Only for code that reads chunks. */
+    public static void ensureReadThread(final Level world, final int chunkX, final int chunkZ, final String reason) {
+        if (isTickThread()) {
+            ensureTickThread(world, chunkX, chunkZ, reason);
+        }
+    }
+
+    public static void ensureReadThread(final Level world, final BlockPos pos, final String reason) {
+        ensureReadThread(world, pos.getX() >> 4, pos.getZ() >> 4, reason);
+    }
+    // Blast end - plugins may read chunks on asynchronous threads, like on Paper
+
     public static boolean isTickThread() {
         return Thread.currentThread() instanceof TickThread || blast.gate.CompatGate.isHeld(); // Blast - compatibility gate
     }

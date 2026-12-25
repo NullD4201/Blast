@@ -83,7 +83,7 @@ public class CraftBlock implements Block {
     public net.minecraft.world.level.block.state.BlockState getBlockState() {
         // Folia start - region threading
         if (this.level instanceof ServerLevel serverWorld) {
-            ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(serverWorld, this.position, "Cannot read world asynchronously");
+            ca.spottedleaf.moonrise.common.util.TickThread.ensureReadThread(serverWorld, this.position, "Cannot read world asynchronously");
         }
         // Folia end - region threading
         return this.level.getBlockState(this.position);
@@ -320,7 +320,7 @@ public class CraftBlock implements Block {
     public Biome getBiome() {
         // Folia start - region threading
         if (this.level instanceof ServerLevel serverWorld) {
-            ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(serverWorld, this.position, "Cannot read world asynchronously");
+            ca.spottedleaf.moonrise.common.util.TickThread.ensureReadThread(serverWorld, this.position, "Cannot read world asynchronously");
         }
         // Folia end - region threading
         return this.getWorld().getBiome(this.getX(), this.getY(), this.getZ());
@@ -330,7 +330,7 @@ public class CraftBlock implements Block {
     public Biome getComputedBiome() {
         // Folia start - region threading
         if (this.level instanceof ServerLevel serverWorld) {
-            ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(serverWorld, this.position, "Cannot read world asynchronously");
+            ca.spottedleaf.moonrise.common.util.TickThread.ensureReadThread(serverWorld, this.position, "Cannot read world asynchronously");
         }
         // Folia end - region threading
         return this.getWorld().getComputedBiome(this.getX(), this.getY(), this.getZ());
@@ -394,7 +394,7 @@ public class CraftBlock implements Block {
     public boolean isBlockFaceIndirectlyPowered(BlockFace face) {
         // Folia start - region threading
         if (this.level instanceof ServerLevel serverWorld) {
-            ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(serverWorld, this.position, "Cannot read world asynchronously");
+            ca.spottedleaf.moonrise.common.util.TickThread.ensureReadThread(serverWorld, this.position, "Cannot read world asynchronously");
         }
         // Folia end - region threading
         Direction direction = blockFaceToNotch(face);
@@ -415,7 +415,7 @@ public class CraftBlock implements Block {
     public int getBlockPower(BlockFace face) {
         // Folia start - region threading
         if (this.level instanceof ServerLevel serverWorld) {
-            ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(serverWorld, this.position, "Cannot read world asynchronously");
+            ca.spottedleaf.moonrise.common.util.TickThread.ensureReadThread(serverWorld, this.position, "Cannot read world asynchronously");
         }
         // Folia end - region threading
         Preconditions.checkArgument(face != null, "face cannot be null");
@@ -674,7 +674,7 @@ public class CraftBlock implements Block {
     public RayTraceResult rayTrace(Location start, Vector direction, double maxDistance, FluidCollisionMode fluidCollisionMode) {
         // Folia start - region threading
         if (this.level instanceof ServerLevel serverWorld) {
-            ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(serverWorld, this.position, "Cannot read world asynchronously");
+            ca.spottedleaf.moonrise.common.util.TickThread.ensureReadThread(serverWorld, this.position, "Cannot read world asynchronously");
         }
         // Folia end - region threading
         Preconditions.checkArgument(start != null, "Location start cannot be null");
@@ -720,7 +720,7 @@ public class CraftBlock implements Block {
     public boolean canPlace(BlockData data) {
         // Folia start - region threading
         if (this.level instanceof ServerLevel serverWorld) {
-            ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(serverWorld, this.position, "Cannot read world asynchronously");
+            ca.spottedleaf.moonrise.common.util.TickThread.ensureReadThread(serverWorld, this.position, "Cannot read world asynchronously");
         }
         // Folia end - region threading
         Preconditions.checkArgument(data != null, "BlockData cannot be null");

@@ -971,7 +971,7 @@
      }
  
      public boolean isInValidBounds(BlockPos pos) {
-@@ -201,8 +_,72 @@
+@@ -201,8 +_,73 @@
      }
  
      public LevelChunk getChunk(int chunkX, int chunkZ) {
@@ -998,8 +998,9 @@
 +    @Nullable
 +    public final BlockState getBlockStateIfLoaded(BlockPos pos) {
 +        // CraftBukkit start - tree generation
-+        if (this.getCurrentWorldData().captureTreeGeneration) { // Folia - region threading
-+            CraftBlockState previous = this.getCurrentWorldData().capturedBlockStates.get(pos); // Folia - region threading
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = this.getCurrentWorldData(); // Folia - region threading
++        if (worldData != null && worldData.captureTreeGeneration) { // Folia - region threading // Blast - null on asynchronous threads
++            CraftBlockState previous = worldData.capturedBlockStates.get(pos); // Folia - region threading
 +            if (previous != null) {
 +                return previous.getHandle();
 +            }
@@ -1302,7 +1303,7 @@
      }
  
      @Override
-@@ -342,13 +_,44 @@
+@@ -342,13 +_,45 @@
          return this.getChunkSource().getLightEngine();
      }
  
@@ -1332,8 +1333,9 @@
      @Override
      public BlockState getBlockState(BlockPos pos) {
 +        // CraftBukkit start - tree generation
-+        if (this.getCurrentWorldData().captureTreeGeneration) { // Folia - region threading
-+            CraftBlockState previous = this.getCurrentWorldData().capturedBlockStates.get(pos); // Paper // Folia - region threading
++        final io.papermc.paper.threadedregions.RegionizedWorldData worldData = this.getCurrentWorldData(); // Folia - region threading
++        if (worldData != null && worldData.captureTreeGeneration) { // Folia - region threading // Blast - null on asynchronous threads
++            CraftBlockState previous = worldData.capturedBlockStates.get(pos); // Paper // Folia - region threading
 +            if (previous != null) {
 +                return previous.getHandle();
 +            }
@@ -1490,7 +1492,7 @@
      }
  
      public boolean isLoaded(BlockPos pos) {
-@@ -687,59 +_,121 @@
+@@ -687,59 +_,122 @@
  
      @Override
      public List<Entity> getEntities(@Nullable Entity except, AABB bb, Predicate<? super Entity> selector) {
@@ -1640,6 +1642,7 @@
 +
 +        List<org.bukkit.entity.Entity> ret = new java.util.ArrayList<>();
 +        for (Entity entity : slices.getAllEntities()) {
++            if (entity == null) continue; // Blast - another thread may remove entities at the same time
 +            org.bukkit.entity.Entity bukkit = entity.getBukkitEntity();
 +            if (bukkit != null && bukkit.isValid()) {
 +                ret.add(bukkit);
