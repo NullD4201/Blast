@@ -106,10 +106,11 @@
                          }
                      }
                  }
-@@ -191,6 +_,7 @@
+@@ -191,6 +_,8 @@
                  }
              }
          }
++        columns.release(); // Blast
 +        BUFFERS_FOR_BUILD_SURFACE.get().release(); // Paper - optimise chunk generation
      }
  

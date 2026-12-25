@@ -46,6 +46,12 @@ public final class SurfaceColumns {
         return columns;
     }
 
+    /** 스레드마다 하나씩 남는 객체이므로, 청크와 월드가 메모리에 남지 않도록 참조를 지운다. */
+    public void release() {
+        this.sections = null;
+        this.heightmaps = null;
+    }
+
     private static byte kind(final BlockState state) {
         return state.isAir() ? AIR : state.getFluidState().isEmpty() ? STONE : FLUID;
     }
