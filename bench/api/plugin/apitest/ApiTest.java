@@ -37,7 +37,8 @@ public final class ApiTest extends JavaPlugin {
             } catch (final Exception ex) {
                 throw new IllegalStateException(ex);
             }
-            for (final Checks checks : List.of(new NmsChecks(this), new ToolChecks(this), new ThreadChecks(this), new MoreChecks(this), new ViewChecks(this), new DamageChecks(this), new AiChecks(this), new CauseChecks(this), new EventChecks(this), new TeleportChecks(this), new PortalChecks(this), new PortalEventChecks(this), new FreezeChecks(this), new FunctionChecks(this), new ParityChecks(this))) {
+            for (final Checks checks : List.of(new NmsChecks(this), new ToolChecks(this), new ThreadChecks(this), new MoreChecks(this), new ViewChecks(this), new DamageChecks(this), new AiChecks(this), new CauseChecks(this), new EventChecks(this), new TeleportChecks(this), new PortalChecks(this), new PortalEventChecks(this), new FreezeChecks(this), new FunctionChecks(this), new ParityChecks(this), new SettingsChecks(this))) {
+                if (checks instanceof SettingsChecks && !SettingsChecks.available()) continue;
                 if (args.length > 1 && !checks.getClass().getSimpleName().equals(args[1])) continue;
                 try {
                     checks.run();
