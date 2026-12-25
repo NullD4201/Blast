@@ -52,6 +52,8 @@ public final class TerminalHandler {
             }
         } catch (UserInterruptException e) {
             server.halt(true);
+        } catch (IllegalStateException e) {
+            if (server.isRunning()) throw e; // Blast - the shutdown closes the terminal while this thread waits for input
         } finally {
             TerminalConsoleAppender.setReader(null);
         }
