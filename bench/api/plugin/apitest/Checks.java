@@ -148,6 +148,10 @@ abstract class Checks {
         }, this.plugin);
         try {
             body.run();
+            for (int i = 1; i <= 50 && cancelled.get() == 0; i++) { // 서버가 바쁘면 이동을 늦게 처리한다
+                this.ask(bot, "look " + i * 7);
+                Thread.sleep(100);
+            }
         } finally {
             org.bukkit.event.HandlerList.unregisterAll(listener);
         }

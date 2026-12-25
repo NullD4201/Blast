@@ -140,3 +140,12 @@ java -cp <클래스패스> bench/WorldGenTest.java compare run/gen/vanilla run/g
 - `-Dgentime.run=<반지름>`을 추가하면 플러그인이 청크를 직접 요청해 속도를 재고 서버를 종료합니다. 새 월드에서 `WorldGenTest` 없이 서버만 실행합니다. `GENRUN cold`는 서버 시작 직후의 1,024청크, `GENRUN warm`은 그 뒤에 생성한 `4 × 반지름²`청크의 결과입니다.
 - `-Dgentime.order=<반지름>`을 추가하면 차원마다 청크를 하나씩 차례로 생성하고 서버를 종료합니다. `paper-global.yml`의 `worker-threads`를 1로 설정하면 생성 순서가 고정되어 장식까지 비교할 수 있습니다.
 - `-Dgentime.freeze=true`를 추가하면 서버가 시작될 때 `ServerTickManager#setFrozen`으로 틱을 정지합니다. `gen`은 `tick freeze`를 직접 실행하므로 필요하지 않습니다. 다른 방법으로 생성한 월드를 비교할 때 추가하지 않으면, 생성이 끝난 뒤에 흐른 물이 차이로 나타납니다.
+
+## 콘솔 번역 검사
+
+`translate/TranslatorCheck.java`는 콘솔 번역 목록의 형식과 중복을 검사합니다. 로그 파일을 함께 지정하면 번역된 줄의 수와 줄마다 걸리는 시간도 측정하고, `-Dunknown=true`를 추가하면 번역이 없는 문장을 출력합니다. 서버를 실행하지 않습니다.
+
+```powershell
+javac -encoding UTF-8 -d <출력 폴더> youerlauncher/src/main/java/blast/launcher/LogTranslator.java bench/translate/TranslatorCheck.java
+java "-Dstdout.encoding=UTF-8" -cp <출력 폴더> TranslatorCheck youerlauncher/src/main/resources/lang/console_ko_KR.txt <로그 파일>
+```
