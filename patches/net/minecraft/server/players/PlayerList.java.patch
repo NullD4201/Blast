@@ -48,7 +48,7 @@
  import org.jspecify.annotations.Nullable;
  import org.slf4j.Logger;
  
-@@ -114,26 +_,103 @@
+@@ -114,26 +_,106 @@
      public static final Component DUPLICATE_LOGIN_DISCONNECT_MESSAGE = Component.translatable("multiplayer.disconnect.duplicate_login");
      private static final Logger LOGGER = LogUtils.getLogger();
      private static final int SEND_PLAYER_INFO_INTERVAL = 600;
@@ -138,8 +138,11 @@
 +
 +    private boolean countConnection(Connection conn, int limit) {
 +        synchronized (this.connectionsStateLock) {
-+            int count = this.usersCountedAgainstLimit.size();
-+            if (count >= limit) {
++            // Login and configuration both check the same connection. Keep its reserved slot.
++            if (conn != null && this.usersCountedAgainstLimit.contains(conn)) {
++                return true;
++            }
++            if (this.usersCountedAgainstLimit.size() >= limit) {
 +                return false;
 +            }
 +            if (conn != null) this.usersCountedAgainstLimit.add(conn); // Blast - null if called by a mod
