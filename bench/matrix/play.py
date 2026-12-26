@@ -1,6 +1,7 @@
 """Run after a stopped C/D matrix case, using the isolated NeoForge development client."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -19,7 +20,7 @@ if (not u.GetUserObjectInformationW(desktop, 2, title, ct.sizeof(title), None)
     raise RuntimeError("Separate desktop required")
 
 jar = Path(sys.argv[1]).resolve(strict=True)
-base = Path("run/stage13check").resolve()
+base = Path(os.environ.get("BLAST_MATRIX_ROOT", "run/stage13check")).resolve()
 case, name = sys.argv[2:4]
 if case not in ("B", "C", "D", "E", "F") or Path(name).name != name or name in ("", ".", ".."):
     raise ValueError(case)
@@ -200,6 +201,26 @@ try:
         for z, block in [(641, "minecraft:gold_block"), (642, "ae2:quartz_block")]:
             for expected in ("minecraft:air", block):
                 cmd(f"execute if block 639 201 {z} {expected} run say CHECK_OLD_{z}_{expected}")
+    if sys.argv[4] == "snapshot" and case == "F":
+        cmd("minecraft:tp Bot01 640.5 201 640.5", 3)
+        cmd("minecraft:fill 638 200 640 638 200 643 grass_block")
+        cmd("minecraft:fill 638 201 640 638 202 643 air")
+        cmd("minecraft:gamemode creative Bot01")
+        cmd("1 snapshotcheck")
+        cmd("execute if block 638 201 640 barrel run say LIVE_BARREL")
+        cmd("minecraft:setblock 638 201 641 short_grass")
+        cmd("minecraft:item replace entity Bot01 weapon.offhand with gold_block 3")
+        cmd("1 place 638 641 off", 2)
+        cmd("execute if block 638 201 641 gold_block run say OFFHAND_GOLD")
+        cmd("minecraft:item replace entity Bot01 weapon.mainhand with oak_door 2")
+        cmd("1 place 638 643", 2)
+        cmd("execute if block 638 201 643 oak_door[half=lower] if block 638 202 643 oak_door[half=upper] run say DOOR_BOTH")
+        cmd("minecraft:gamemode survival Bot01")
+        cmd("minecraft:item replace entity Bot01 weapon.mainhand with diamond_block 3")
+        cmd("1 place 638 642", 2)
+        cmd("execute if block 638 201 642 air run say CANCEL_AIR")
+        cmd("execute if items entity Bot01 weapon.mainhand minecraft:diamond_block[count=3] run say CANCEL_STACK")
+        cmd("minecraft:data get entity Bot01 SelectedItem")
     if sys.argv[4] == "mixed":
         if case == "F":
             cmd("forceload add 640 640", 3)

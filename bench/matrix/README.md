@@ -46,3 +46,32 @@ mixed는 같은 좌표에서 공기 확인 → 설치 → 파괴 → 재설치 �
 python bench/matrix/desktop.py $jar D bag bag
 python bench/matrix/desktop.py $jar D final final
 ~~~
+
+## 13-2단계 회귀 시험
+
+정상 종료된 13단계 시험 전용 B·D·E·F 서버에서 새 폴더로 각각 복사한다. 기존 13단계 결과와 비교할 수 있게 원본 서버와 로그는 변경하지 않는다. PowerShell에서 아래 예시처럼 사용한다. 각 회차가 끝난 후 종료 코드와 로그를 확인한다. SnapshotProbe는 시험 좌표의 블록을 직접 바꾸는 전용 플러그인이다. F 복제본에서만 사용한다.
+
+~~~powershell
+$jar = "projects/youer/build/libs/blast-26.3-f0090511-server.jar"
+$env:BLAST_MATRIX_ROOT = "run/stage13-2-replay"
+if (Test-Path $env:BLAST_MATRIX_ROOT) { throw "Use a new test directory" }
+foreach ($case in "B","D","E","F") {
+    $dest = "$env:BLAST_MATRIX_ROOT/$case/server"
+    New-Item -ItemType Directory $dest | Out-Null
+    Get-ChildItem -Force "run/stage13check/$case/server" |
+        Where-Object { $_.Name -notin "logs","crash-reports","YouerBackups" } |
+        Copy-Item -Destination $dest -Recurse -Force
+}
+.\bench\matrix\prepare.ps1 -Target "$env:BLAST_MATRIX_ROOT/client2"
+python bench/matrix/desktop.py $jar B mixed mixed
+python bench/matrix/desktop.py $jar D mixed mixed
+python bench/matrix/desktop.py $jar E mixed mixed
+python bench/matrix/desktop.py $jar F probe mixed
+python bench/matrix/assess.py
+.\bench\matrix\snapshot.ps1
+python bench/matrix/desktop.py $jar F snapshot snapshot
+python bench/matrix/reload.py $jar
+Remove-Item Env:BLAST_MATRIX_ROOT
+~~~
+
+assess.py는 혼합 롤백 및 F의 설치·파괴 이벤트를 검사한다. reload.py는 F에서 교체 전 상자 내용, 보조 손, 두 칸짜리 문, 설치 취소를 검사한다. 이어 각 서버를 재시작하고 시험 청크를 로드해 블록이 저장됐는지 대조한다. 출력 폴더가 이미 있으면 새 폴더로 시작한다.

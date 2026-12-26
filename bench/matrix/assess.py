@@ -1,9 +1,10 @@
 """Summarize the controlled rollback comparison. A nonzero exit means a failed or missing check."""
+import os
 import re
 import sys
 from pathlib import Path
 
-base = Path("run/stage13check")
+base = Path(os.environ.get("BLAST_MATRIX_ROOT", "run/stage13check"))
 failed = False
 for case in sys.argv[1:] or ("B", "D", "E", "F"):
     root = base / case / ("probe" if case == "F" else "mixed")

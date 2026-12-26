@@ -1,6 +1,5 @@
 package com.mohistmc.youer.eventhandler.dispatcher;
 
-import com.mohistmc.youer.bukkit.block.MohistBlockSnapshot;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -74,15 +73,22 @@ public class BlockEventDispatcher {
         }
     }
 
+    private static BlockState replacedState(ServerLevel level, BlockSnapshot snapshot) {
+        // The world already contains the new block. Read both state and block entity from
+        // the pre-placement snapshot, keeping the world so getBlock() resolves the live block.
+        return CraftBlockStates.getBlockState(level.getWorld(), snapshot.getPos(), snapshot.getState(),
+                snapshot.recreateBlockEntity(level.registryAccess()));
+    }
+
     @SubscribeEvent(receiveCanceled = true)
     public void onBlockPlace(BlockEvent.EntityPlaceEvent event) {
         Entity entity = event.getEntity();
         if (entity instanceof ServerPlayer serverPlayer && event.getLevel() instanceof ServerLevel serverLevel) {
             Direction direction = event.getPlaceEventDirection();
-            if (direction != null && !(entity instanceof FakePlayer)) {
+            // Multi-place is a subclass and has its own Bukkit event below.
+            if (direction != null && !(entity instanceof FakePlayer) && !(event instanceof BlockEvent.EntityMultiPlaceEvent)) {
                 InteractionHand hand = event.getPlaceEventHand();
-                CraftBlock placedBlock = MohistBlockSnapshot.fromBlockSnapshot(event.getBlockSnapshot(), true);
-                BlockState replacedBlockState = placedBlock.getState();
+                BlockState replacedBlockState = replacedState(serverLevel, event.getBlockSnapshot());
                 BlockPlaceEvent placeEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callBlockPlaceEvent(serverLevel, serverPlayer, hand, replacedBlockState, event.getPos());
                 if (event.isCanceled()) {
                     placeEvent.setCancelled(true);
@@ -119,11 +125,11 @@ public class BlockEventDispatcher {
             Direction direction = event.getPlaceEventDirection();
             if (direction != null) {
                 InteractionHand hand = event.getPlaceEventHand();
-                List<org.bukkit.block.BlockState> placedBlocks = new ArrayList<>(event.getReplacedBlockSnapshots().size());
+                List<BlockState> replacedBlocks = new ArrayList<>(event.getReplacedBlockSnapshots().size());
                 for (BlockSnapshot snapshot : event.getReplacedBlockSnapshots()) {
-                    placedBlocks.add(MohistBlockSnapshot.fromBlockSnapshot(snapshot, true).getState());
+                    replacedBlocks.add(replacedState(serverLevel, snapshot));
                 }
-                BlockPlaceEvent placeEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callBlockMultiPlaceEvent(serverLevel, serverPlayer, hand, placedBlocks, event.getPos());
+                BlockPlaceEvent placeEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callBlockMultiPlaceEvent(serverLevel, serverPlayer, hand, replacedBlocks, event.getPos());
                 if (event.isCanceled()) {
                     placeEvent.setCancelled(true);
                 }

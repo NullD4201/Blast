@@ -41,11 +41,22 @@ public final class Shots {
                         var pos = new net.minecraft.core.BlockPos(Integer.parseInt(parts[1]), 201, Integer.parseInt(parts[2]));
                         var up = net.minecraft.core.Direction.UP;
                         if (cmd.startsWith("break ")) {
-                            mc.gameMode.startDestroyBlock(pos, up);
+                            // Axiom reads the current pick even for an explicitly targeted break.
+                            var previous = mc.hitResult;
+                            try {
+                                mc.hitResult = new net.minecraft.world.phys.BlockHitResult(
+                                    net.minecraft.world.phys.Vec3.atCenterOf(pos).add(0, 0.5, 0), up, pos, false);
+                                mc.gameMode.startDestroyBlock(pos, up);
+                            } finally {
+                                mc.hitResult = previous;
+                            }
                         } else {
                             var hit = new net.minecraft.world.phys.BlockHitResult(
                                 net.minecraft.world.phys.Vec3.atCenterOf(pos).add(0, -0.5, 0), up, pos.below(), false);
-                            mc.gameMode.useItemOn(mc.player, net.minecraft.world.InteractionHand.MAIN_HAND, hit);
+                            var hand = parts.length == 4 && parts[3].equals("off")
+                                ? net.minecraft.world.InteractionHand.OFF_HAND
+                                : net.minecraft.world.InteractionHand.MAIN_HAND;
+                            mc.gameMode.useItemOn(mc.player, hand, hit);
                         }
                     } else {
                         mc.player.connection.sendCommand(cmd);
