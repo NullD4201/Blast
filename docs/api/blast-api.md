@@ -155,6 +155,7 @@ api.tasks().repeat(mob, 20, 20, () -> mob.heal(1), () -> getLogger().info("몹�
 | `runGlobal`, `callGlobal` | 시간, 날씨, 게임 규칙, 월드 경계를 바꾸는 코드 실행 |
 
 - 위치에 지정한 작업은 청크를 불러오지 않습니다. 언로드된 청크를 사용할 때는 [`ChunkAccess`](#청크-사용하기)를 사용합니다.
+- 월드가 없는 위치로 `callLater`나 `repeat`를 호출하면 등록 전에 `NullPointerException`이 발생합니다. 스케줄러가 예약 중 예외를 던지면 Blast는 해당 작업의 등록을 해제하고 원래 예외를 호출자에게 전달합니다.
 - `thenAccept`에 넣은 코드는 작업을 실행한 region에서 이어서 실행됩니다.
 
 ### region 상태 확인하기

@@ -11,6 +11,7 @@ import blast.api.Registration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -30,7 +31,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.purpurmc.purpur.util.MinecraftInternalPlugin;
 
 /** RegionTasks, RegionInfo, ChunkAccess, ModBridge, Menus */
 final class ToolChecks extends Checks {
@@ -59,6 +62,7 @@ final class ToolChecks extends Checks {
         final BlastApi api = BlastApi.of(this.plugin);
         final Location home = bot(0).getLocation(), far = home.clone().add(20000, 0, 0);
         this.tasks(api, home, far);
+        this.rejectedTasks(api, home);
         this.chunks(api, home, far);
         this.mods(api, home.clone().add(-4, 0, -4).toBlockLocation());
         this.menus(api);
@@ -144,6 +148,96 @@ final class ToolChecks extends Checks {
             check(region.players() == 2 && region.chunks() > 50 && region.tps() > 15 && region.tps() < 21 && region.tickMillis() < 50, region);
             check(regions.in(home.getWorld()).contains(regions.at(home).orElseThrow()) || regions.in(home.getWorld()).stream().anyMatch(other -> other.id() == region.id()), "list");
             check(regions.at(home.clone().add(500000, 0, 0)).isEmpty() || mode.equals("api-safe"), "region without chunks");
+        });
+    }
+
+    private void rejectedTasks(final BlastApi api, final Location home) throws Exception {
+        // Use the idle second plugin so completing unrelated tasks cannot change the count.
+        final var tasks = BlastApi.of(org.bukkit.Bukkit.getPluginManager().getPlugin("ApiSecond")).tasks();
+        final var ownerField = tasks.getClass().getDeclaredField("owner");
+        ownerField.setAccessible(true);
+        final Object owner = ownerField.get(tasks);
+        final var registrationsField = owner.getClass().getDeclaredField("registrations");
+        registrationsField.setAccessible(true);
+        final Set<?> registrations = (Set<?>) registrationsField.get(owner);
+        final AtomicInteger runs = new AtomicInteger();
+        this.test("tasks: cancel before scheduler returns", () -> {
+            // Cancel the new registration while the scheduler arguments are being evaluated.
+            final Location interrupted = new Location(home.getWorld(), home.getX(), home.getY(), home.getZ()) {
+                @Override
+                public int getBlockX() {
+                    same(1, registrations.size());
+                    ((Registration) registrations.iterator().next()).cancel();
+                    return super.getBlockX();
+                }
+            };
+            final var once = tasks.callLater(interrupted, 1, runs::incrementAndGet);
+            check(once.isCancelled(), "pending task was not cancelled");
+            try (var repeated = tasks.repeat(interrupted, 1, 1, runs::incrementAndGet)) {
+                await(api.tasks().runLater(home, 4, () -> { }));
+                same(0, runs.get());
+                same(0, registrations.size());
+            }
+        });
+        this.test("tasks: preserve original exception", () -> {
+            final IllegalArgumentException failure = new IllegalArgumentException("expected submission failure");
+            final Location broken = new Location(home.getWorld(), home.getX(), home.getY(), home.getZ()) {
+                @Override
+                public int getBlockX() {
+                    throw failure;
+                }
+            };
+            final int before = registrations.size();
+            try {
+                tasks.callLater(broken, 1, runs::incrementAndGet);
+                throw new AssertionError("missing failure");
+            } catch (final IllegalArgumentException thrown) {
+                check(thrown == failure, "exception replaced");
+            }
+            same(before, registrations.size());
+        });
+        this.test("tasks: missing world", () -> {
+            final Location missing = new Location(null, 0, 0, 0);
+            final int before = registrations.size();
+            for (int i = 0; i < 32; ++i) {
+                for (final Runnable submit : List.<Runnable>of(
+                    () -> tasks.callLater(missing, 1, runs::incrementAndGet),
+                    () -> tasks.repeat(missing, 1, 1, runs::incrementAndGet))) {
+                    try {
+                        submit.run();
+                        throw new AssertionError("accepted a location without a world");
+                    } catch (final NullPointerException expected) {
+                        same("World may not be null", expected.getMessage());
+                    }
+                }
+            }
+            same(before, registrations.size());
+            same(0, runs.get());
+        });
+        this.test("tasks: scheduler rejects valid requests", () -> {
+            final var field = tasks.getClass().getDeclaredField("INTERNAL");
+            field.setAccessible(true);
+            final var internal = (MinecraftInternalPlugin) field.get(null);
+            final Player player = bot(0);
+            final int before = registrations.size();
+            check(internal.isEnabled(), "internal scheduler plugin disabled before test");
+            // Force real Folia schedulers to reject the request after owner registration.
+            for (final Runnable submit : List.<Runnable>of(
+                () -> tasks.callLater(home, 1, runs::incrementAndGet),
+                () -> tasks.repeat(home, 1, 1, runs::incrementAndGet),
+                () -> tasks.repeat(player, 1, 1, runs::incrementAndGet, runs::incrementAndGet))) {
+                internal.setEnabled(false);
+                try {
+                    submit.run();
+                    throw new AssertionError("scheduler accepted a disabled plugin");
+                } catch (final IllegalPluginAccessException expected) {
+                    same("Plugin attempted to register task while disabled", expected.getMessage());
+                } finally {
+                    internal.setEnabled(true);
+                }
+            }
+            same(before, registrations.size());
+            same(0, runs.get());
         });
     }
 

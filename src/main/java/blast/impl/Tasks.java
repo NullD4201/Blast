@@ -9,6 +9,8 @@ import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.server.level.ServerLevel;
 import org.bukkit.Bukkit;
@@ -87,35 +89,50 @@ record Tasks(Owner owner) implements RegionTasks {
         return ((CraftWorld) Objects.requireNonNull(location.getWorld(), "The location has no world")).getHandle();
     }
 
+    /** Register before submitting so disable can cancel the task, even while the scheduler is accepting it. */
+    private static void submit(final Registration registration, final Runnable enqueue) {
+        try {
+            enqueue.run();
+        } catch (final RuntimeException | Error failure) {
+            try {
+                registration.cancel();
+            } catch (final RuntimeException | Error cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
+    }
+
     @Override
     public <T> CompletableFuture<T> call(final Location location, final Supplier<T> code) {
         return this.call(level(location), location.getBlockX() >> 4, location.getBlockZ() >> 4, code);
     }
 
     <T> CompletableFuture<T> call(final ServerLevel level, final int chunkX, final int chunkZ, final Supplier<T> code) {
+        final boolean local = TickThread.isTickThreadFor(level, chunkX, chunkZ);
         final Task<T> task = new Task<>(this.owner, code);
-        if (TickThread.isTickThreadFor(level, chunkX, chunkZ)) {
+        if (local) {
             task.run();
         } else {
-            RegionizedServer.getInstance().taskQueue.queueTickTaskQueue(level, chunkX, chunkZ, task);
+            submit(task.registration, () -> RegionizedServer.getInstance().taskQueue.queueTickTaskQueue(level, chunkX, chunkZ, task));
         }
         return task.future;
     }
 
     @Override
     public <T> CompletableFuture<T> callLater(final Location location, final long ticks, final Supplier<T> code) {
+        final var world = Objects.requireNonNull(location.getWorld(), "World may not be null");
         final Task<T> task = new Task<>(this.owner, code);
-        Bukkit.getRegionScheduler().runDelayed(INTERNAL, location, scheduled -> task.run(), Math.max(1L, ticks));
+        submit(task.registration, () -> Bukkit.getRegionScheduler().runDelayed(INTERNAL, world, location.getBlockX() >> 4,
+            location.getBlockZ() >> 4, scheduled -> task.run(), Math.max(1L, ticks)));
         return task.future;
     }
 
     @Override
     public Registration repeat(final Location location, final long delay, final long period, final Runnable code) {
-        Objects.requireNonNull(code, "code");
-        final AtomicReference<ScheduledTask> task = new AtomicReference<>();
-        final Registration registration = this.owner.register(() -> cancel(task));
-        start(task, Bukkit.getRegionScheduler().runAtFixedRate(INTERNAL, location, scheduled -> this.owner.run(code), Math.max(1L, delay), Math.max(1L, period)));
-        return registration;
+        final var world = Objects.requireNonNull(location.getWorld(), "World may not be null");
+        return this.repeat(code, () -> { }, (run, retired) -> Bukkit.getRegionScheduler().runAtFixedRate(INTERNAL,
+            world, location.getBlockX() >> 4, location.getBlockZ() >> 4, run, Math.max(1L, delay), Math.max(1L, period)));
     }
 
     @Override
@@ -131,15 +148,25 @@ record Tasks(Owner owner) implements RegionTasks {
 
     @Override
     public <T> CompletableFuture<T> callLater(final Entity entity, final long ticks, final Supplier<T> code) {
+        final var scheduler = ((CraftEntity) entity).taskScheduler;
         final Task<T> task = new Task<>(this.owner, code);
-        if (!((CraftEntity) entity).taskScheduler.schedule(handle -> task.run(), handle -> task.removed(), Math.max(1L, ticks))) {
-            task.removed();
-        }
+        submit(task.registration, () -> {
+            if (!scheduler.schedule(handle -> task.run(), handle -> task.removed(), Math.max(1L, ticks))) {
+                task.removed();
+            }
+        });
         return task.future;
     }
 
     @Override
     public Registration repeat(final Entity entity, final long delay, final long period, final Runnable code, final Runnable removed) {
+        final var scheduler = entity.getScheduler();
+        return this.repeat(code, removed, (run, retired) -> scheduler.runAtFixedRate(INTERNAL, run, retired,
+            Math.max(1L, delay), Math.max(1L, period)));
+    }
+
+    private Registration repeat(final Runnable code, final Runnable removed,
+                                final BiFunction<Consumer<ScheduledTask>, Runnable, @Nullable ScheduledTask> schedule) {
         Objects.requireNonNull(code, "code");
         Objects.requireNonNull(removed, "removed");
         final AtomicReference<ScheduledTask> task = new AtomicReference<>();
@@ -148,12 +175,18 @@ record Tasks(Owner owner) implements RegionTasks {
             registration.cancel();
             this.owner.run(removed);
         };
-        final ScheduledTask scheduled = entity.getScheduler().runAtFixedRate(INTERNAL, ignored -> this.owner.run(code), retired, Math.max(1L, delay), Math.max(1L, period));
-        if (scheduled == null) {
-            retired.run();
-        } else {
-            start(task, scheduled);
-        }
+        submit(registration, () -> {
+            final ScheduledTask scheduled = schedule.apply(ignored -> {
+                if (task.get() != CANCELLED) {
+                    this.owner.run(code);
+                }
+            }, retired);
+            if (scheduled == null) {
+                retired.run();
+            } else {
+                start(task, scheduled);
+            }
+        });
         return registration;
     }
 
@@ -199,7 +232,7 @@ record Tasks(Owner owner) implements RegionTasks {
         if (RegionizedServer.isGlobalTickThread()) {
             task.run();
         } else {
-            RegionizedServer.getInstance().addTask(task);
+            submit(task.registration, () -> RegionizedServer.getInstance().addTask(task));
         }
         return task.future;
     }
