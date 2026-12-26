@@ -34,6 +34,10 @@ public final class Owner {
         this.plugin = plugin;
     }
 
+    boolean isClosed() {
+        return this.closed;
+    }
+
     void checkEnabled() {
         if (this.closed) {
             throw new IllegalStateException(this + " is disabled");

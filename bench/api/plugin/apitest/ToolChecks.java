@@ -466,5 +466,144 @@ final class ToolChecks extends Checks {
             same(stopped, runs.get());
             await(api.tasks().runGlobal(() -> org.bukkit.Bukkit.getPluginManager().enablePlugin(second)));
         });
+        this.menuShutdown(api, joined);
+    }
+
+    private void menuShutdown(final BlastApi api, final Player player) {
+        final var manager = org.bukkit.Bukkit.getPluginManager();
+        final var second = manager.getPlugin("ApiSecond");
+        this.test("menus: disable during open", () -> {
+            final var menu = BlastApi.of(second).menus().chest(Component.text("DuringOpen"), 1);
+            final var listener = new org.bukkit.event.Listener() {};
+            manager.registerEvent(org.bukkit.event.inventory.InventoryOpenEvent.class, listener, org.bukkit.event.EventPriority.NORMAL,
+                (ignored, event) -> {
+                    if (((org.bukkit.event.inventory.InventoryOpenEvent) event).getPlayer() == player) manager.disablePlugin(second);
+                }, this.plugin);
+            try {
+                this.on(player, () -> {
+                    menu.open(player);
+                    check(!second.isEnabled(), "open event did not disable the plugin");
+                    return null;
+                });
+                this.until(0, () -> menu.viewers().size());
+                this.until("none", () -> this.ask(0, "menu"));
+            } finally {
+                org.bukkit.event.HandlerList.unregisterAll(listener);
+                this.ask(0, "close");
+                await(api.tasks().runGlobal(() -> manager.enablePlugin(second)));
+            }
+        });
+        this.test("menus: disable during click preserves replacement", () -> {
+            final AtomicInteger clicks = new AtomicInteger();
+            final AtomicInteger closes = new AtomicInteger();
+            final var replacement = api.menus().chest(Component.text("Replacement"), 1);
+            final var old = BlastApi.of(second).menus().chest(Component.text("OldMenu"), 1)
+                .button(0, new ItemStack(Material.STONE), click -> {
+                    replacement.open(player);
+                    manager.disablePlugin(second);
+                }).button(1, new ItemStack(Material.STONE), click -> clicks.incrementAndGet())
+                .onClose(viewer -> closes.incrementAndGet());
+            try {
+                old.open(player);
+                this.untilTrue(() -> this.ask(0, "menu").contains("OldMenu"));
+                this.on(player, () -> {
+                    final var handle = ((CraftPlayer) player).getHandle();
+                    final var view = handle.containerMenu;
+                    view.clicked(0, 0, ContainerInput.PICKUP, handle);
+                    check(!second.isEnabled(), "still enabled");
+                    view.clicked(1, 0, ContainerInput.PICKUP, handle);
+                    return null;
+                });
+                await(api.tasks().runLater(player, 3, () -> { }));
+                same(0, clicks.get());
+                same(1, closes.get());
+                same(0, old.viewers().size());
+                same(1, replacement.viewers().size());
+                this.untilTrue(() -> this.ask(0, "menu").contains("Replacement"));
+            } finally {
+                replacement.close(player);
+                await(api.tasks().runGlobal(() -> manager.enablePlugin(second)));
+            }
+        });
+        for (final boolean approve : List.of(false, true)) {
+            this.test("menus: disable with " + (approve ? "approved" : "unapproved") + " input", () -> {
+                final var input = BlastApi.of(second).menus().input(player, Component.text("Shutdown"), "kept");
+                try {
+                    this.untilTrue(() -> this.ask(0, "menu").contains("Shutdown"));
+                    this.on(player, () -> {
+                        final var handle = ((CraftPlayer) player).getHandle();
+                        if (approve) {
+                            handle.containerMenu.clicked(2, 0, ContainerInput.PICKUP, handle);
+                            check(!input.isDone(), "expected a deferred close");
+                        }
+                        manager.disablePlugin(second);
+                        return null;
+                    });
+                    same(approve ? Optional.of("kept") : Optional.empty(), await(input));
+                    this.until("none", () -> this.ask(0, "menu"));
+                } finally {
+                    await(api.tasks().runGlobal(() -> manager.enablePlugin(second)));
+                }
+            });
+        }
+        this.test("menus: disable from a distant region", () -> {
+            final var remote = player.getLocation().add(20000, 0, 0);
+            final var menus = BlastApi.of(second).menus();
+            final var chest = menus.chest(Component.text("RemoteChest"), 1);
+            try {
+                final var input = await(api.tasks().call(remote, () -> {
+                    this.plugin.getLogger().info("Remote menu request owns player: " + api.regions().isOwned(player));
+                    chest.open(player);
+                    final var result = menus.input(player, Component.text("RemoteInput"), "");
+                    manager.disablePlugin(second);
+                    return result;
+                }));
+                check(!second.isEnabled(), "still enabled");
+                same(Optional.empty(), await(input));
+                await(api.tasks().runLater(player, 3, () -> { }));
+                same(0, chest.viewers().size());
+                this.until("none", () -> this.ask(0, "menu"));
+            } finally {
+                await(api.tasks().runGlobal(() -> manager.enablePlugin(second)));
+            }
+        });
+        this.test("menus: disable before deferred opens", () -> {
+            final var menus = BlastApi.of(second).menus();
+            final var chest = menus.chest(Component.text("LateChest"), 1);
+            final var pages = menus.paged(Component.text("LatePages"), 2);
+            final var checks = new AtomicInteger();
+            final var queued = new CompletableFuture<CompletableFuture<Optional<String>>>();
+            final var trigger = api.menus().chest(Component.text("Trigger"), 1)
+                .button(0, new ItemStack(Material.STONE), click -> {
+                    chest.open(player);
+                    pages.open(player);
+                    final var input = menus.input(player, Component.text("LateInput"), "", text -> {
+                        checks.incrementAndGet();
+                        return null;
+                    });
+                    manager.disablePlugin(second);
+                    check(!second.isEnabled(), "still enabled");
+                    // Re-enable before the player's next tick. Old requests must stay cancelled.
+                    manager.enablePlugin(second);
+                    queued.complete(input);
+                });
+            try {
+                trigger.open(player);
+                this.untilTrue(() -> this.ask(0, "menu").contains("Trigger"));
+                this.ask(0, "click 0 0 0");
+                final var input = await(queued);
+                check(second.isEnabled(), "did not re-enable");
+                await(api.tasks().runLater(player, 3, () -> { }));
+                check(input.isDone(), "pending input never completed");
+                same(Optional.empty(), await(input));
+                same(0, checks.get());
+                same(0, chest.viewers().size());
+                same(0, pages.viewers().size());
+                this.untilTrue(() -> this.ask(0, "menu").contains("Trigger"));
+            } finally {
+                this.ask(0, "close");
+                await(api.tasks().runGlobal(() -> manager.enablePlugin(second)));
+            }
+        });
     }
 }

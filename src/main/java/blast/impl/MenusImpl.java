@@ -13,6 +13,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.kyori.adventure.text.Component;
@@ -53,22 +55,67 @@ record MenusImpl(Owner owner) implements Menus {
         Objects.requireNonNull(check, "check");
         final RegionFuture<Optional<String>> future = new RegionFuture<>();
         final Runnable cancelled = () -> this.owner.run(() -> future.complete(Optional.empty()));
-        inRegion(player, handle -> {
+        openInRegion(this.owner, player, (handle, registration) -> {
             final Input[] created = new Input[1];
-            if (handle.openMenu(new SimpleMenuProvider((id, inventory, owner) -> created[0] = new Input(id, inventory, this.owner, future, check, text), PaperAdventure.asVanilla(title))).isEmpty()) {
-                cancelled.run();
-                return;
+            if (handle.openMenu(new SimpleMenuProvider((id, inventory, owner) -> created[0] = new Input(id, inventory, this.owner, future, check, text), PaperAdventure.asVanilla(title))).isEmpty()
+                || handle.containerMenu != created[0]) {
+                return null;
             }
-            created[0].register();
+            final Input view = created[0];
+            view.registration = registration;
+            return () -> inRegion(player, current -> {
+                if (current.containerMenu == view) {
+                    current.closeContainer();
+                }
+            }, view::complete);
         }, cancelled);
         return future;
+    }
+
+    /** One registration covers both the queued request and the open view. */
+    private static void openInRegion(final Owner owner, final Player player,
+                                     final BiFunction<ServerPlayer, Registration, @Nullable Runnable> open, final Runnable cancelled) {
+        final Runnable pending = () -> inRegion(player, ignored -> cancelled.run(), cancelled);
+        final AtomicReference<Runnable> cleanup = new AtomicReference<>(pending);
+        final Registration registration = owner.register(() -> {
+            final Runnable action = cleanup.getAndSet(null);
+            if (action != null) {
+                action.run();
+            }
+        });
+        // A normal removal must unregister without recursively closing the player's menu.
+        final Registration removed = () -> {
+            cleanup.set(null);
+            registration.cancel();
+        };
+        try {
+            inRegion(player, handle -> {
+                Runnable close = null;
+                try {
+                    if (!owner.isClosed()) {
+                        close = open.apply(handle, removed);
+                    }
+                } finally {
+                    if (close == null) {
+                        registration.cancel();
+                    }
+                }
+                // The plugin may have been disabled inside an inventory open event.
+                if (close != null && !cleanup.compareAndSet(pending, close)) {
+                    close.run();
+                }
+            }, registration::cancel);
+        } catch (final RuntimeException | Error ex) {
+            registration.cancel();
+            throw ex;
+        }
     }
 
     /** Menus cannot be changed while the click of the player is processed. */
     private static void inRegion(final Player player, final Consumer<ServerPlayer> code, final Runnable removed) {
         final ServerPlayer handle = ((CraftPlayer) player).getHandleRaw() instanceof final ServerPlayer raw ? raw : null;
-        final boolean clicking = handle != null && handle.containerMenu instanceof final View view && view.clicking();
-        if (!clicking && handle != null && !handle.isRemoved() && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(handle)) {
+        if (handle != null && !handle.isRemoved() && ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(handle)
+            && !(handle.containerMenu instanceof final View view && view.clicking())) {
             code.accept(handle);
         } else if (!((CraftPlayer) player).taskScheduler.schedule(entity -> code.accept((ServerPlayer) (Object) entity), entity -> removed.run(), 1L)) {
             removed.run();
@@ -156,19 +203,20 @@ record MenusImpl(Owner owner) implements Menus {
         }
 
         public void open(final Player player, final int page) {
-            this.owner.checkEnabled();
-            inRegion(player, handle -> {
+            openInRegion(this.owner, player, (handle, registration) -> {
                 final ChestView current = this.views.get(handle.getUUID());
                 if (current != null && handle.containerMenu == current) {
                     current.page = page;
                     current.fill();
-                    return;
+                    return null;
                 }
                 final ChestView[] created = new ChestView[1];
                 final boolean opened = handle.openMenu(new SimpleMenuProvider((id, inventory, owner) -> created[0] = new ChestView(id, inventory, this, page), this.title)).isPresent();
                 if (opened && handle.containerMenu == created[0]) {
-                    created[0].register();
+                    created[0].register(registration);
+                    return created[0]::close;
                 }
+                return null;
             }, () -> { });
         }
 
@@ -225,9 +273,9 @@ record MenusImpl(Owner owner) implements Menus {
             this.fill();
         }
 
-        void register() {
+        void register(final Registration registration) {
+            this.registration = registration;
             this.menu.views.put(this.player.getUUID(), this);
-            this.registration = this.menu.owner.register(this::close);
             this.fill(); // it may have changed in the meantime
         }
 
@@ -248,7 +296,7 @@ record MenusImpl(Owner owner) implements Menus {
                 if (handle.containerMenu == this) {
                     handle.closeContainer();
                 }
-            }, () -> { });
+            }, () -> this.menu.views.remove(this.player.getUUID(), this));
         }
 
         @Override
@@ -271,7 +319,11 @@ record MenusImpl(Owner owner) implements Menus {
             }
             this.clicking = true;
             try {
-                this.menu.owner.run(() -> clicked.action().accept(new Click(this.player.getBukkitEntity(), this.menu, slot, type(input, button))));
+                this.menu.owner.run(() -> {
+                    if (this.registration != null && !this.menu.owner.isClosed()) {
+                        clicked.action().accept(new Click(this.player.getBukkitEntity(), this.menu, slot, type(input, button)));
+                    }
+                });
             } catch (final Throwable thr) {
                 Owner.LOGGER.error("Could not pass a click in a menu to {}", this.menu.owner, thr);
             } finally {
@@ -439,17 +491,9 @@ record MenusImpl(Owner owner) implements Menus {
             return stack;
         }
 
-        void register() {
-            this.registration = this.owner.register(() -> inRegion(this.viewer.getBukkitEntity(), handle -> {
-                if (handle.containerMenu == this) {
-                    handle.closeContainer();
-                }
-            }, () -> { }));
-        }
-
         private @Nullable Component problem(final String candidate) {
             try {
-                return this.owner.call(() -> this.check.apply(candidate));
+                return this.owner.call(() -> this.owner.isClosed() ? Component.empty() : this.check.apply(candidate));
             } catch (final Throwable thr) {
                 Owner.LOGGER.error("Could not check a text with {}", this.owner, thr);
                 return Component.text("?");
@@ -469,7 +513,7 @@ record MenusImpl(Owner owner) implements Menus {
 
         @Override
         public boolean setItemName(final String name) {
-            if (this.acceptedText != null) {
+            if (this.acceptedText != null || this.owner.isClosed()) {
                 return false;
             }
             final String filtered = StringUtil.filterText(name);
@@ -498,7 +542,7 @@ record MenusImpl(Owner owner) implements Menus {
             this.clicking = true;
             try {
                 final String candidate = this.text;
-                if (this.problem(candidate) == null) {
+                if (this.problem(candidate) == null && !this.owner.isClosed()) {
                     // Closing is deferred until the next tick. Keep exactly what the validator saw.
                     this.acceptedText = candidate;
                     inRegion(this.viewer.getBukkitEntity(), handle -> {
@@ -535,6 +579,10 @@ record MenusImpl(Owner owner) implements Menus {
                 this.registration = null;
                 registration.cancel();
             }
+            this.complete();
+        }
+
+        private void complete() {
             this.owner.run(() -> this.future.complete(Optional.ofNullable(this.acceptedText)));
         }
     }
