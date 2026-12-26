@@ -148,13 +148,13 @@ public final class PlayerViews {
                 hologram.send(connection);
             }
         }
-        final Map<BlockPos, BlockState> fakes = new HashMap<>();
+        final Map<BlockPos, BlockState> fakes;
         synchronized (this) {
-            final var chunks = this.blocks.get(this.dimension);
-            final var positions = chunks == null ? null : chunks.get(ChunkPos.pack(chunk.x(), chunk.z()));
+            final var positions = this.positions(this.dimension, ChunkPos.pack(chunk.x(), chunk.z()));
             if (positions == null) {
                 return;
             }
+            fakes = new HashMap<>();
             positions.forEach((pos, list) -> fakes.put(BlockPos.of(pos), list.getLast().state));
         }
         sendBlocks(connection, fakes);
@@ -169,10 +169,19 @@ public final class PlayerViews {
 
     // ---------------------------------------------------------------- blocks
 
+    /** Callers hold this view's lock while looking up and using the returned entries. */
+    private @Nullable Long2ObjectMap<List<Fake>> positions(final @Nullable ResourceKey<Level> level, final long chunk) {
+        final var chunks = this.blocks.get(level);
+        return chunks == null ? null : chunks.get(chunk);
+    }
+
+    private @Nullable List<Fake> fakes(final @Nullable ResourceKey<Level> level, final BlockPos pos) {
+        final var positions = this.positions(level, ChunkPos.pack(pos));
+        return positions == null ? null : positions.get(pos.asLong());
+    }
+
     private synchronized @Nullable BlockState visible(final BlockPos pos) {
-        final var chunks = this.blocks.get(this.dimension);
-        final var positions = chunks == null ? null : chunks.get(ChunkPos.pack(pos));
-        final List<Fake> fakes = positions == null ? null : positions.get(pos.asLong());
+        final List<Fake> fakes = this.fakes(this.dimension, pos);
         return fakes == null ? null : fakes.getLast().state;
     }
 
@@ -186,16 +195,21 @@ public final class PlayerViews {
 
     /** @return whether there was one */
     private synchronized boolean remove(final Owner owner, final ResourceKey<Level> level, final BlockPos pos) {
-        final var chunks = this.blocks.get(level);
-        final var positions = chunks == null ? null : chunks.get(ChunkPos.pack(pos));
-        final List<Fake> fakes = positions == null ? null : positions.get(pos.asLong());
+        final long chunk = ChunkPos.pack(pos);
+        final var positions = this.positions(level, chunk);
+        if (positions == null) {
+            return false;
+        }
+        final long key = pos.asLong();
+        final List<Fake> fakes = positions.get(key);
         if (fakes == null || !fakes.removeIf(fake -> fake.owner == owner)) {
             return false;
         }
         if (fakes.isEmpty()) {
-            positions.remove(pos.asLong());
+            positions.remove(key);
             if (positions.isEmpty()) {
-                chunks.remove(ChunkPos.pack(pos));
+                final var chunks = this.blocks.get(level);
+                chunks.remove(chunk);
                 if (chunks.isEmpty()) {
                     this.blocks.remove(level);
                 }
@@ -205,9 +219,7 @@ public final class PlayerViews {
     }
 
     private synchronized @Nullable BlockState get(final Owner owner, final ResourceKey<Level> level, final BlockPos pos) {
-        final var chunks = this.blocks.get(level);
-        final var positions = chunks == null ? null : chunks.get(ChunkPos.pack(pos));
-        final List<Fake> fakes = positions == null ? null : positions.get(pos.asLong());
+        final List<Fake> fakes = this.fakes(level, pos);
         if (fakes != null) {
             for (final Fake fake : fakes) {
                 if (fake.owner == owner) {

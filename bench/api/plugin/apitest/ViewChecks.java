@@ -7,6 +7,7 @@ import java.util.Map;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -103,6 +104,70 @@ final class ViewChecks extends Checks {
             view.resetBlock(at);
             this.keepsSeeing(0, block(at), "glass");
             same(null, view.block(at));
+        });
+        this.test("view: remove older override first, keep other player independent", () -> {
+            final PlayerView separate = api.view(bot(1));
+            try {
+                view.setBlock(at, Material.DIAMOND_BLOCK.createBlockData());
+                other.setBlock(at, Material.GOLD_BLOCK.createBlockData());
+                separate.setBlock(at, Material.EMERALD_BLOCK.createBlockData());
+                this.sees(0, block(at), "gold_block");
+                this.sees(1, block(at), "emerald_block");
+                same(Material.DIAMOND_BLOCK, view.block(at).getMaterial());
+                view.resetBlock(at);
+                same(null, view.block(at));
+                same(Material.GOLD_BLOCK, other.block(at).getMaterial());
+                this.keepsSeeing(0, block(at), "gold_block");
+                other.resetBlock(at);
+                this.sees(0, block(at), "glass");
+                this.sees(1, block(at), "emerald_block");
+            } finally {
+                view.resetBlock(at);
+                other.resetBlock(at);
+                separate.resetBlock(at);
+            }
+            this.sees(1, block(at), "glass");
+        });
+        this.test("view: same coordinates in two dimensions", () -> {
+            final Player player = bot(1);
+            final PlayerView separate = api.view(player);
+            final Location origin = player.getLocation();
+            final Location overworld = at.clone();
+            overworld.setY(140);
+            final Location nether = overworld.clone();
+            nether.setWorld(Bukkit.getWorlds().stream().filter(world -> world.getEnvironment() == World.Environment.NETHER).findFirst().orElseThrow());
+            try {
+                separate.setBlock(overworld, Material.DIAMOND_BLOCK.createBlockData());
+                separate.setBlock(nether, Material.GOLD_BLOCK.createBlockData());
+                this.sees(1, block(overworld), "diamond_block");
+                this.teleport(player, nether.clone().add(2, 2, 2));
+                this.sees(1, block(nether), "gold_block");
+                separate.resetBlock(nether);
+                this.sees(1, block(nether), "air");
+                same(null, separate.block(nether));
+                same(Material.DIAMOND_BLOCK, separate.block(overworld).getMaterial());
+            } finally {
+                this.teleport(player, origin);
+                separate.resetBlock(nether);
+            }
+            this.sees(1, block(overworld), "diamond_block");
+            separate.resetBlock(overworld);
+            this.sees(1, block(overworld), "air");
+        });
+        this.test("view: lookups and resets of absent blocks leave no index entries", () -> {
+            final PlayerView separate = api.view(bot(1));
+            final var views = blast.impl.PlayerViews.find(bot(1).getUniqueId());
+            final var field = views.getClass().getDeclaredField("blocks");
+            field.setAccessible(true);
+            final Map<?, ?> blocks = (Map<?, ?>) field.get(views);
+            for (int i = 0; i < 32; i++) {
+                final Location missing = at.clone().add(i * 16, 0, 0);
+                same(null, separate.block(missing));
+                separate.resetBlock(missing);
+            }
+            synchronized (views) {
+                same(0, blocks.size());
+            }
         });
         this.test("view: many blocks", () -> {
             final Map<Location, BlockData> many = new HashMap<>();
