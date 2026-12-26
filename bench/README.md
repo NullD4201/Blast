@@ -86,6 +86,8 @@ java -cp <서버 클래스패스> bench/RegionTest.java 25 false
 
 로그 끝에 `APITEST DONE passed N, failed 0`이 기록되어야 통과입니다. 기본 설정, 시험 플러그인을 `parallel`로 지정한 설정, 안전 모드에서 각각 실행합니다. 정지 시험(`FreezeChecks`)은 봇 근처와 멀리 떨어진 region에서 물, 몹, 게임 시간이 멈추는지와 `tick` 명령어를 확인합니다. 함수 시험(`FunctionChecks`)은 데이터 팩의 `minecraft:tick`, `minecraft:load` 함수가 region 수와 관계없이 서버 틱마다 한 번만 실행되는지 확인합니다. `ParityChecks`는 region을 모르는 플러그인이 Paper에서와 같은 결과를 얻는지 확인합니다. `-Donly=ParityChecks`처럼 클래스 이름을 지정하면 그 시험만 실행합니다.
 
+`ToolChecks`를 실행할 때는 같은 빌드의 `api-plugin.jar`와 `api-second.jar`를 함께 사용합니다. 종료 검사마다 `plugins/ApiTest/`에 임시 JAR를 만들어 독립된 플러그인으로 로드하고 비활성화 후 파일을 지웁니다. 서버가 보관하는 비활성 플러그인 목록은 종료할 때까지 남습니다. 같은 인스턴스를 다음 틱 전에 다시 켜는 검사는 로더를 열어 둔 채 Blast API 소유자만 교체하는 시험 전용 경로입니다. 이 검사로 운영 중 플러그인 재로딩의 안전성을 판단할 수 없습니다.
+
 `api-lifecycle.jar`는 서버가 켜지고 꺼지는 동안의 동작을 확인합니다. 새 월드에서 이 플러그인만 설치해 서버를 두 번 실행하고, `LIFE DONE`이 기록되면 `stop`으로 종료합니다. 두 로그에 `LIFE FAIL`이 없어야 통과입니다.
 
 ## 모드 포털 시험

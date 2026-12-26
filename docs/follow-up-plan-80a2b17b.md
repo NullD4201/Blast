@@ -1,6 +1,6 @@
 # Blast 잔여 로그 3건 해결 계획
 
-[8단계 검증](fix-plan-b16154c8.md) 이후 커밋 `80a2b17b`를 기준으로 한다. 9단계는 완료했고 10·11단계는 진행 전이다. 각 단계는 예상 시간과 절차를 안내하고 승인을 받은 뒤 시작한다. 수정과 시험 기록을 단계별로 한 커밋에 담아 원격 main에 푸시한다.
+[8단계 검증](fix-plan-b16154c8.md) 이후 커밋 `80a2b17b`를 기준으로 한다. 9·10단계는 완료했고 11단계는 진행 전이다. 각 단계는 예상 시간과 절차를 안내하고 승인을 받은 뒤 시작한다. 수정과 시험 기록을 단계별로 한 커밋에 담아 원격 main에 푸시한다.
 
 | 단계 | 작업 | 8단계 기본 / 병렬 / 안전 발생 횟수 | 예상 시간 |
 |---|---|---:|---:|
@@ -38,7 +38,7 @@ ApiBench가 만드는 시험용 server.properties에 생물군계와 세 레이�
 
 ## 10단계 · ApiSecond 클래스 로더 경고
 
-[플러그인 관리자](../src/main/java/io/papermc/paper/plugin/manager/PaperPluginInstanceManager.java#L221)는 비활성화 때 로더를 닫고 등록을 해제한다. [다음 활성화](../src/main/java/io/papermc/paper/plugin/manager/PaperPluginInstanceManager.java#L195)에서 같은 로더를 다시 등록하면 `Enabled plugin with unregistered ConfiguredPluginClassLoader` 경고가 나온다. [ToolChecks](../bench/api/plugin/apitest/ToolChecks.java#L678)에는 다음 틱 전 같은 인스턴스를 다시 켜는 검사가 있어 단순히 재활성화를 생략하면 회귀 검증이 약해진다.
+[플러그인 관리자](../src/main/java/io/papermc/paper/plugin/manager/PaperPluginInstanceManager.java#L221)는 비활성화 때 로더를 닫고 등록을 해제한다. [다음 활성화](../src/main/java/io/papermc/paper/plugin/manager/PaperPluginInstanceManager.java#L195)에서 같은 로더를 다시 등록하면 `Enabled plugin with unregistered ConfiguredPluginClassLoader` 경고가 나온다. [ToolChecks](../bench/api/plugin/apitest/ToolChecks.java#L651)에는 다음 틱 전 같은 인스턴스를 다시 켜는 검사가 있어 단순히 재활성화를 생략하면 회귀 검증이 약해진다.
 
 1. ToolChecks와 [ViewChecks](../bench/api/plugin/apitest/ViewChecks.java#L234)의 플러그인 참조, 활성화·종료 순서, 로더 식별값과 소유자별 자원 수를 기록한다. 단독 실행과 연속 실행을 비교한다.
 2. 종료만 필요한 검사는 독립된 시험 플러그인 인스턴스와 로더를 사용해 종료 후 재사용하지 않는다. 별도 시험용 플러그인을 쓰면 병렬 설정과 의존 관계도 동일하게 적용한다.
@@ -46,6 +46,24 @@ ApiBench가 만드는 시험용 server.properties에 생물군계와 세 레이�
 4. 재활성화 뒤 실제 클래스와 리소스를 새로 읽고 새 작업이 한 번만 실행되는지 확인한다. 종료 전 예약한 작업·메뉴·입력·청크 티켓·가상 블록은 되살아나지 않아야 한다.
 
 **완료 기준** — 세 모드의 정상 시험에서 미등록 로더 경고와 닫힌 로더 접근 오류 0건. 기존 종료·즉시 재활성화 검증이 모두 유지되고 잔여 등록, 중복 이벤트와 이전 요청 실행이 0건이어야 한다. 같은 인스턴스의 검증이 빠지면 완료로 판정하지 않는다.
+
+### 10단계 검증 기록
+
+기본 모드에서 기존 ApiSecond에 로더 식별값과 plugin.yml 읽기 결과를 기록하는 임시 코드를 넣어 재현했다. ToolChecks 단독과 전체 실행에서 모두 최초 활성화 때는 리소스를 읽었지만 같은 로더로 다시 활성화한 8회 전부 읽지 못했다. 매번 미등록 로더 경고가 나왔고 성공 집계는 각각 33건과 220건이었다. ViewChecks 단독은 재활성화 없이 종료해 15건 통과, 경고 0건이었다.
+
+- [ShutdownPlugins](../bench/api/plugin/apitest/ShutdownPlugins.java)는 종료 검사마다 ApiSecond의 메인 클래스와 병렬 실행 설정을 사용해 임시 플러그인을 만든다. 서버의 플러그인 관리자가 독립된 로더로 플러그인을 로드한다. 종료 이벤트가 한 번 발생하고 Blast 등록, 플러그인 리스너, 전역 로더 목록의 해당 항목이 남지 않는지 검사한다. 임시 JAR는 검사 후 삭제한다. 관리자에 비활성 플러그인 정보는 서버 종료까지 남으므로 이 시험은 격리 서버에서 실행한다.
+- 기존 `menus: disable before deferred opens`는 같은 ApiSecond 인스턴스로 다음 틱 전에 비활성화, Blast 소유자 정리, 활성화를 수행한다. 시험에서만 로더를 유지하고 새 소유자로 교체한다. 이전 작업 취소, 메뉴와 모루 입력 정리, 새 클래스와 plugin.yml 읽기, 새 작업 1회 실행을 확인한다. 실제 관리자가 로더를 닫는 경우도 `menus: manager disable before deferred opens`로 따로 검사한다.
+- 서버의 플러그인 관리 코드와 경고 정책은 그대로 유지했다. 실제 관리자가 닫은 로더를 재사용하는 외부 플러그인에는 여전히 경고가 발생할 수 있다. 운영 중 재로딩 지원 여부는 이 시험의 범위에 포함되지 않는다.
+
+JDK 25로 시험 플러그인 두 개를 다시 빌드하고 9단계와 같은 서버 JAR를 사용했다. 수정 후 기본 모드 단독 실행은 ToolChecks 34건, ViewChecks 15건 모두 통과했다. 로컬 `run/stage10check/`에서 수정 전 단독·전체 기록은 `baseline0`(ToolChecks), `baseline1`(ViewChecks), `baseline2`(전체), 수정 후 단독 기록은 `tools`, `views`, 수정 후 전체 기록은 `after` 아래에 있다. 각 폴더의 `api-<모드>/logs/latest.log`와 `bench-result.txt`를 대조한다.
+
+| 전체 ApiBench 설정 | 성공 / 실패 | 미등록 로더 경고 전 → 후 | 독립 플러그인 활성화 / 종료 |
+|---|---:|---:|---:|
+| 기본 | 221 / 0 | 8 → 0 | 8 / 8 |
+| 병렬 | 210 / 0 | 8 → 0 | 8 / 8 |
+| 안전 | 221 / 0 | 8 → 0 | 8 / 8 |
+
+8단계 전체 실행과 이름별로 비교해 기존 649건의 누락과 중복이 없고 관리자 종료 검사만 모드별로 1건씩 추가된 것을 확인했다. 24개 임시 플러그인에서 종료 이벤트가 각각 한 번 발생했다. 종료 후 검사한 잔여 등록, 리스너, 전역 목록의 해당 로더, 임시 JAR 및 닫힌 로더 접근 오류는 모두 0건이었다. 평지 설정 오류는 재발하지 않았다. 봇 재접속 시 연결 중단은 기본·안전에서 각 1회 남았다.
 
 ## 11단계 · 봇 재접속 중 연결 중단
 

@@ -37,6 +37,7 @@ import org.purpurmc.purpur.util.MinecraftInternalPlugin;
 
 /** RegionTasks, RegionInfo, ChunkAccess, ModBridge, Menus */
 final class ToolChecks extends Checks {
+    private final ShutdownPlugins shutdown = new ShutdownPlugins(this.plugin);
 
     ToolChecks(final JavaPlugin plugin) {
         super(plugin);
@@ -154,12 +155,7 @@ final class ToolChecks extends Checks {
     private void rejectedTasks(final BlastApi api, final Location home) throws Exception {
         // Use the idle second plugin so completing unrelated tasks cannot change the count.
         final var tasks = BlastApi.of(org.bukkit.Bukkit.getPluginManager().getPlugin("ApiSecond")).tasks();
-        final var ownerField = tasks.getClass().getDeclaredField("owner");
-        ownerField.setAccessible(true);
-        final Object owner = ownerField.get(tasks);
-        final var registrationsField = owner.getClass().getDeclaredField("registrations");
-        registrationsField.setAccessible(true);
-        final Set<?> registrations = (Set<?>) registrationsField.get(owner);
+        final Set<?> registrations = ShutdownPlugins.registrations(tasks);
         final AtomicInteger runs = new AtomicInteger();
         this.test("tasks: cancel before scheduler returns", () -> {
             // Cancel the new registration while the scheduler arguments are being evaluated.
@@ -320,8 +316,7 @@ final class ToolChecks extends Checks {
             same(List.of(), tickets.apply(first));
             same(List.of(), tickets.apply(local));
         });
-        this.test("chunks: disable during acquisition preserves other owner", () -> {
-            final var second = org.bukkit.Bukkit.getPluginManager().getPlugin("ApiSecond");
+        this.shutdownTest("chunks: disable during acquisition preserves other owner", second -> {
             final var access = BlastApi.of(second).chunks();
             final var shared = ChunkAccess.Position.of(far.clone().add(0, 0, 6000));
             final var blocked = ChunkAccess.Position.of(far.clone().add(0, 0, 12000));
@@ -342,10 +337,6 @@ final class ToolChecks extends Checks {
                 same(original, tickets.apply(shared));
                 same(List.of(), tickets.apply(blocked));
                 check(!keep.isClosed(), "other owner was closed");
-            } finally {
-                if (!second.isEnabled()) {
-                    await(api.tasks().runGlobal(() -> org.bukkit.Bukkit.getPluginManager().enablePlugin(second)));
-                }
             }
             same(List.of(), tickets.apply(shared));
         });
@@ -541,8 +532,7 @@ final class ToolChecks extends Checks {
             same(Optional.of(""), await(input));
             this.until("none", () -> this.ask(0, "menu"));
         });
-        this.test("tools: plugin is disabled", () -> {
-            final var second = org.bukkit.Bukkit.getPluginManager().getPlugin("ApiSecond");
+        this.shutdownTest("tools: plugin is disabled", second -> {
             final BlastApi own = BlastApi.of(second);
             final Location place = joined.getLocation().add(0, 0, 30000);
             final ChunkAccess.Chunks chunks = await(own.chunks().load(place, 0, ChunkAccess.Priority.HIGH));
@@ -558,15 +548,17 @@ final class ToolChecks extends Checks {
             final int stopped = runs.get();
             Thread.sleep(200);
             same(stopped, runs.get());
-            await(api.tasks().runGlobal(() -> org.bukkit.Bukkit.getPluginManager().enablePlugin(second)));
         });
         this.menuShutdown(api, joined);
     }
 
+    private void shutdownTest(final String name, final ShutdownPlugins.Body body) {
+        this.test(name, () -> this.shutdown.run(body));
+    }
+
     private void menuShutdown(final BlastApi api, final Player player) {
         final var manager = org.bukkit.Bukkit.getPluginManager();
-        final var second = manager.getPlugin("ApiSecond");
-        this.test("menus: disable during open", () -> {
+        this.shutdownTest("menus: disable during open", second -> {
             final var menu = BlastApi.of(second).menus().chest(Component.text("DuringOpen"), 1);
             final var listener = new org.bukkit.event.Listener() {};
             manager.registerEvent(org.bukkit.event.inventory.InventoryOpenEvent.class, listener, org.bukkit.event.EventPriority.NORMAL,
@@ -584,10 +576,9 @@ final class ToolChecks extends Checks {
             } finally {
                 org.bukkit.event.HandlerList.unregisterAll(listener);
                 this.ask(0, "close");
-                await(api.tasks().runGlobal(() -> manager.enablePlugin(second)));
             }
         });
-        this.test("menus: disable during click preserves replacement", () -> {
+        this.shutdownTest("menus: disable during click preserves replacement", second -> {
             final AtomicInteger clicks = new AtomicInteger();
             final AtomicInteger closes = new AtomicInteger();
             final var replacement = api.menus().chest(Component.text("Replacement"), 1);
@@ -616,88 +607,107 @@ final class ToolChecks extends Checks {
                 this.untilTrue(() -> this.ask(0, "menu").contains("Replacement"));
             } finally {
                 replacement.close(player);
-                await(api.tasks().runGlobal(() -> manager.enablePlugin(second)));
             }
         });
         for (final boolean approve : List.of(false, true)) {
-            this.test("menus: disable with " + (approve ? "approved" : "unapproved") + " input", () -> {
+            this.shutdownTest("menus: disable with " + (approve ? "approved" : "unapproved") + " input", second -> {
                 final var input = BlastApi.of(second).menus().input(player, Component.text("Shutdown"), "kept");
-                try {
-                    this.untilTrue(() -> this.ask(0, "menu").contains("Shutdown"));
-                    this.on(player, () -> {
-                        final var handle = ((CraftPlayer) player).getHandle();
-                        if (approve) {
-                            handle.containerMenu.clicked(2, 0, ContainerInput.PICKUP, handle);
-                            check(!input.isDone(), "expected a deferred close");
-                        }
-                        manager.disablePlugin(second);
-                        return null;
-                    });
-                    same(approve ? Optional.of("kept") : Optional.empty(), await(input));
-                    this.until("none", () -> this.ask(0, "menu"));
-                } finally {
-                    await(api.tasks().runGlobal(() -> manager.enablePlugin(second)));
-                }
+                this.untilTrue(() -> this.ask(0, "menu").contains("Shutdown"));
+                this.on(player, () -> {
+                    final var handle = ((CraftPlayer) player).getHandle();
+                    if (approve) {
+                        handle.containerMenu.clicked(2, 0, ContainerInput.PICKUP, handle);
+                        check(!input.isDone(), "expected a deferred close");
+                    }
+                    manager.disablePlugin(second);
+                    return null;
+                });
+                same(approve ? Optional.of("kept") : Optional.empty(), await(input));
+                this.until("none", () -> this.ask(0, "menu"));
             });
         }
-        this.test("menus: disable from a distant region", () -> {
+        this.shutdownTest("menus: disable from a distant region", second -> {
             final var remote = player.getLocation().add(20000, 0, 0);
             final var menus = BlastApi.of(second).menus();
             final var chest = menus.chest(Component.text("RemoteChest"), 1);
-            try {
-                final var input = await(api.tasks().call(remote, () -> {
-                    this.plugin.getLogger().info("Remote menu request owns player: " + api.regions().isOwned(player));
-                    chest.open(player);
-                    final var result = menus.input(player, Component.text("RemoteInput"), "");
-                    manager.disablePlugin(second);
-                    return result;
-                }));
-                check(!second.isEnabled(), "still enabled");
-                same(Optional.empty(), await(input));
-                await(api.tasks().runLater(player, 3, () -> { }));
-                same(0, chest.viewers().size());
-                this.until("none", () -> this.ask(0, "menu"));
-            } finally {
-                await(api.tasks().runGlobal(() -> manager.enablePlugin(second)));
-            }
+            final var input = await(api.tasks().call(remote, () -> {
+                this.plugin.getLogger().info("Remote menu request owns player: " + api.regions().isOwned(player));
+                chest.open(player);
+                final var result = menus.input(player, Component.text("RemoteInput"), "");
+                manager.disablePlugin(second);
+                return result;
+            }));
+            check(!second.isEnabled(), "still enabled");
+            same(Optional.empty(), await(input));
+            await(api.tasks().runLater(player, 3, () -> { }));
+            same(0, chest.viewers().size());
+            this.until("none", () -> this.ask(0, "menu"));
         });
-        this.test("menus: disable before deferred opens", () -> {
-            final var menus = BlastApi.of(second).menus();
-            final var chest = menus.chest(Component.text("LateChest"), 1);
-            final var pages = menus.paged(Component.text("LatePages"), 2);
-            final var checks = new AtomicInteger();
-            final var queued = new CompletableFuture<CompletableFuture<Optional<String>>>();
-            final var trigger = api.menus().chest(Component.text("Trigger"), 1)
-                .button(0, new ItemStack(Material.STONE), click -> {
-                    chest.open(player);
-                    pages.open(player);
-                    final var input = menus.input(player, Component.text("LateInput"), "", text -> {
-                        checks.incrementAndGet();
-                        return null;
-                    });
-                    manager.disablePlugin(second);
-                    check(!second.isEnabled(), "still enabled");
-                    // Re-enable before the player's next tick. Old requests must stay cancelled.
-                    manager.enablePlugin(second);
-                    queued.complete(input);
+        this.shutdownTest("menus: manager disable before deferred opens", second -> this.deferred(api, player, second, false));
+        this.test("menus: disable before deferred opens", () ->
+            this.deferred(api, player, (JavaPlugin) manager.getPlugin("ApiSecond"), true));
+    }
+
+    private void deferred(final BlastApi api, final Player player, final JavaPlugin second, final boolean restart) throws Exception {
+        final BlastApi previous = BlastApi.of(second);
+        final Set<?> registrations = ShutdownPlugins.registrations(previous.tasks());
+        final var menus = previous.menus();
+        final var chest = menus.chest(Component.text("LateChest"), 1);
+        final var pages = menus.paged(Component.text("LatePages"), 2);
+        final var checks = new AtomicInteger();
+        final var queued = new CompletableFuture<CompletableFuture<Optional<String>>>();
+        final var late = previous.tasks().runLater(player, 1000, checks::incrementAndGet);
+        final var trigger = api.menus().chest(Component.text("Trigger"), 1)
+            .button(0, new ItemStack(Material.STONE), click -> {
+                chest.open(player);
+                pages.open(player);
+                final var input = menus.input(player, Component.text("LateInput"), "", text -> {
+                    checks.incrementAndGet();
+                    return null;
                 });
-            try {
-                trigger.open(player);
-                this.untilTrue(() -> this.ask(0, "menu").contains("Trigger"));
-                this.ask(0, "click 0 0 0");
-                final var input = await(queued);
-                check(second.isEnabled(), "did not re-enable");
-                await(api.tasks().runLater(player, 3, () -> { }));
-                check(input.isDone(), "pending input never completed");
-                same(Optional.empty(), await(input));
-                same(0, checks.get());
-                same(0, chest.viewers().size());
-                same(0, pages.viewers().size());
-                this.untilTrue(() -> this.ask(0, "menu").contains("Trigger"));
-            } finally {
-                this.ask(0, "close");
-                await(api.tasks().runGlobal(() -> manager.enablePlugin(second)));
+                if (restart) {
+                    // Exercise the same instance before the next tick, keeping its loader open.
+                    second.setEnabled(false);
+                    try {
+                        blast.impl.BlastApis.disabled(second);
+                        check(!second.isEnabled(), "still enabled");
+                    } finally {
+                        second.setEnabled(true);
+                    }
+                } else {
+                    org.bukkit.Bukkit.getPluginManager().disablePlugin(second);
+                }
+                queued.complete(input);
+            });
+        try {
+            trigger.open(player);
+            this.untilTrue(() -> this.ask(0, "menu").contains("Trigger"));
+            this.ask(0, "click 0 0 0");
+            final var input = await(queued);
+            same(restart, second.isEnabled());
+            check(late.isCancelled(), "previous task survived shutdown");
+            same(0, registrations.size());
+            final AtomicInteger runs = new AtomicInteger();
+            if (restart) {
+                final BlastApi current = BlastApi.of(second);
+                check(current != previous, "reused a closed owner");
+                final ClassLoader loader = second.getClass().getClassLoader();
+                same(loader, loader.loadClass("apisecond.AfterRestart").getClassLoader());
+                try (var stream = second.getResource("plugin.yml")) {
+                    check(stream != null && stream.read() >= 0, "resource unavailable after restart");
+                }
+                await(current.tasks().runGlobal(runs::incrementAndGet));
             }
-        });
+            await(api.tasks().runLater(player, 3, () -> { }));
+            same(restart ? 1 : 0, runs.get());
+            check(input.isDone(), "pending input never completed");
+            same(Optional.empty(), await(input));
+            same(0, checks.get());
+            same(0, chest.viewers().size());
+            same(0, pages.viewers().size());
+            this.untilTrue(() -> this.ask(0, "menu").contains("Trigger"));
+        } finally {
+            this.ask(0, "close");
+        }
     }
 }
