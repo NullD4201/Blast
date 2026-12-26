@@ -50,6 +50,7 @@ public final class ApiBench {
         volatile String menuTitle = "", ticking = "none";
         final Map<Integer, String> texts = new ConcurrentHashMap<>();
         volatile BlockPos sign;
+        private long drainDeadline;
 
         Client(int index, int port, CountDownLatch joined) {
             super(index, port, joined);
@@ -225,10 +226,20 @@ public final class ApiBench {
                     this.send(BlastBench.PLAY_OUT.get("attack"), b -> b.writeVarInt(Integer.parseInt(q[1])));
                     return "ok";
                 }
-                case "reconnect" -> {
-                    this.reconnect = true;
-                    this.close();
+                case "disconnect" -> {
+                    this.finishSending();
+                    this.drainDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
                     return "ok";
+                }
+                case "drained" -> {
+                    if (!this.closed && System.nanoTime() >= this.drainDeadline) {
+                        this.closeReason = "timed out waiting for EOF";
+                        this.close();
+                    }
+                    return this.closeReason.isEmpty() ? String.valueOf(this.drained) : "error " + this.closeReason;
+                }
+                case "ready" -> {
+                    return this.closed ? "error " + this.closeReason : String.valueOf(this.inPlay);
                 }
                 default -> throw new IllegalArgumentException("알 수 없는 질문: " + q[0]);
             }
@@ -273,7 +284,8 @@ public final class ApiBench {
             }
         }
 
-        Process server = new ProcessBuilder(ProcessHandle.current().info().command().orElse("java"), "-Xmx3G", "-XX:ActiveProcessorCount=8", "-jar", jar.toString(), "nogui")
+        Process server = new ProcessBuilder(ProcessHandle.current().info().command().orElse("java"), "-Xmx3G", "-XX:ActiveProcessorCount=8",
+            "-DreconnectPairs=" + Integer.getInteger("reconnectPairs", 1), "-jar", jar.toString(), "nogui")
             .directory(dir.toFile()).redirectErrorStream(true).start();
         Runtime.getRuntime().addShutdownHook(new Thread(server::destroyForcibly));
         OutputStream console = server.getOutputStream();
@@ -292,7 +304,16 @@ public final class ApiBench {
                         String[] words = line.substring(ask).trim().split(" ");
                         String answer;
                         try {
-                            answer = clients[Integer.parseInt(words[2])].answer(java.util.Arrays.copyOfRange(words, 3, words.length));
+                            int index = Integer.parseInt(words[2]);
+                            if (words[3].equals("connect")) {
+                                if (!clients[index].drained) throw new IllegalStateException("Previous session not closed");
+                                // A new client cannot inherit packets, menus or player state from the old socket.
+                                clients[index] = new Client(index, port, new CountDownLatch(0));
+                                Thread.ofVirtual().start(clients[index]);
+                                answer = "ok";
+                            } else {
+                                answer = clients[index].answer(java.util.Arrays.copyOfRange(words, 3, words.length));
+                            }
                         } catch (Exception e) {
                             answer = "error " + e;
                         }
@@ -316,10 +337,7 @@ public final class ApiBench {
             write(console, "apitest " + dir.getFileName() + " " + System.getProperty("only", ""));
             if (!done.await(4, TimeUnit.MINUTES)) System.out.println("시험이 끝나지 않았습니다");
         }
-        for (Client client : clients) {
-            client.stopping = true;
-            client.close();
-        }
+        BlastBench.stopBots(List.of(clients));
         if (server.isAlive()) {
             write(console, "stop");
             if (!server.waitFor(40, TimeUnit.SECONDS)) {

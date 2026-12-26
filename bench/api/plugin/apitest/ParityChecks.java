@@ -96,13 +96,6 @@ final class ParityChecks extends Checks {
         }
     }
 
-    private void reconnect(final int index) throws Exception {
-        final Player before = bot(index);
-        this.ask(index, "reconnect");
-        this.untilTrue(() -> bot(index) != null && bot(index) != before && bot(index).isConnected());
-        this.ask(index, "forget");
-    }
-
     /** Paper 에서 이벤트 처리기가 흔히 하는 일 */
     private static void touch(final Player player, final Material material) {
         final Location at = player.getLocation().add(0, 5, 0);

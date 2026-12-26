@@ -77,6 +77,16 @@ abstract class Checks {
         this.until(expected, () -> this.ask(bot, question));
     }
 
+    void reconnect(final int index) throws Exception {
+        final Player before = bot(index);
+        same("ok", this.ask(index, "disconnect"));
+        this.until("true", () -> this.ask(index, "drained"));
+        this.untilTrue(() -> bot(index) == null);
+        same("ok", this.ask(index, "connect"));
+        this.until("true", () -> this.ask(index, "ready"));
+        this.untilTrue(() -> bot(index) != null && bot(index) != before && bot(index).isConnected());
+    }
+
     /** 잠시 뒤에도 바뀌지 않아야 하는 값을 확인한다. */
     void keepsSeeing(final int bot, final String question, final String expected) throws Exception {
         this.sees(bot, question, expected);

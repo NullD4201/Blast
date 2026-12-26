@@ -95,9 +95,7 @@ final class ViewChecks extends Checks {
             this.keepsSeeing(0, block(at), "diamond_block");
         });
         this.test("view: reconnect", () -> {
-            final Player old = bot(0);
-            this.ask(0, "reconnect");
-            this.untilTrue(() -> bot(0) != null && bot(0) != old && bot(0).isConnected());
+            this.reconnect(0);
             this.keepsSeeing(0, block(at), "diamond_block");
         });
         this.test("view: reset shows the real block", () -> {
@@ -203,9 +201,7 @@ final class ViewChecks extends Checks {
             view.hide(target);
             this.sees(0, "entity " + target.getEntityId(), "false");
             this.sees(0, "tab " + target.getUniqueId(), "false");
-            final Player old = bot(0);
-            this.ask(0, "reconnect");
-            this.untilTrue(() -> bot(0) != null && bot(0) != old && bot(0).isConnected());
+            this.reconnect(0);
             this.keepsSeeing(0, "entity " + target.getEntityId(), "false");
             same("false", this.ask(0, "tab " + target.getUniqueId()));
             view.show(target);

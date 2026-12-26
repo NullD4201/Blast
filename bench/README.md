@@ -88,6 +88,8 @@ java -cp <서버 클래스패스> bench/RegionTest.java 25 false
 
 `ToolChecks`를 실행할 때는 같은 빌드의 `api-plugin.jar`와 `api-second.jar`를 함께 사용합니다. 종료 검사마다 `plugins/ApiTest/`에 임시 JAR를 만들어 독립된 플러그인으로 로드하고 비활성화 후 파일을 지웁니다. 서버가 보관하는 비활성 플러그인 목록은 종료할 때까지 남습니다. 같은 인스턴스를 다음 틱 전에 다시 켜는 검사는 로더를 열어 둔 채 Blast API 소유자만 교체하는 시험 전용 경로입니다. 이 검사로 운영 중 플러그인 재로딩의 안전성을 판단할 수 없습니다.
 
+봇 재접속을 반복하려면 내장 명령어를 활성화한 시험 서버에서 `java -Donly=SettingsChecks -DreconnectPairs=20 -cp <바닐라 클래스패스> bench/ApiBench.java <서버 폴더> <서버 jar> <포트>`를 실행합니다. 현재 소스와 함께 빌드한 시험 플러그인을 사용합니다. 한 쌍은 입장·퇴장 메시지를 끈 상태와 켠 상태에서 한 번씩 재접속합니다. 기본값은 1쌍입니다. 반복 횟수와 관계없이 집계에는 `settings: events.join_message, quit_message` 한 건으로 표시됩니다. 이 항목의 실행 여부와 서버 로그의 퇴장·로그인 횟수를 함께 확인합니다. 정상 실행에서 `Exception caught in connection`이나 `Bot shutdown timeout`, `Bot shutdown failed`가 나오면 원인을 확인합니다.
+
 `api-lifecycle.jar`는 서버가 켜지고 꺼지는 동안의 동작을 확인합니다. 새 월드에서 이 플러그인만 설치해 서버를 두 번 실행하고, `LIFE DONE`이 기록되면 `stop`으로 종료합니다. 두 로그에 `LIFE FAIL`이 없어야 통과입니다.
 
 ## 모드 포털 시험

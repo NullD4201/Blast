@@ -98,6 +98,8 @@ public final class BlastBench {
         private OutputStream out;
         private int threshold = -1;
         volatile boolean reconnect;
+        private volatile boolean draining;
+        volatile boolean drained;
         volatile int sequence;
         private final Object writeLock = new Object();
 
@@ -125,10 +127,11 @@ public final class BlastBench {
                         return;
                     }
                 }
-            } while (this.reconnect);
+            } while (this.reconnect && !this.stopping);
         }
 
         private void connect() {
+            boolean eof = false;
             try {
                 this.socket = new Socket();
                 this.socket.setTcpNoDelay(true);
@@ -141,12 +144,24 @@ public final class BlastBench {
                     this.play(in);
                 }
             } catch (Throwable t) {
-                if (!this.stopping && !this.reconnect) {
+                if (this.draining && t instanceof EOFException) {
+                    eof = true;
+                } else if (this.draining || (!this.stopping && !this.reconnect)) {
                     if (this.closeReason.isEmpty()) this.closeReason = t.toString();
                 }
             } finally {
-                this.closed = true;
                 this.close();
+                this.drained = eof;
+                this.closed = true;
+            }
+        }
+
+        // Stop writes before sending FIN. The reader stays alive until the peer closes.
+        void finishSending() throws IOException {
+            synchronized (this.writeLock) {
+                if (!this.inPlay || this.closed || this.draining) throw new IOException("Bot is not in play: " + this.name);
+                this.draining = true;
+                this.socket.shutdownOutput();
             }
         }
 
@@ -376,6 +391,10 @@ public final class BlastBench {
         }
 
         private FriendlyByteBuf read(DataInputStream in) throws IOException, DataFormatException {
+            if (this.draining) {
+                in.transferTo(OutputStream.nullOutputStream());
+                throw new EOFException();
+            }
             int length = readVarInt(in);
             byte[] frame = new byte[length];
             in.readFully(frame);
@@ -432,6 +451,7 @@ public final class BlastBench {
             byte[] data = new byte[framed.readableBytes()];
             framed.readBytes(data);
             synchronized (this.writeLock) {
+                if (this.draining) return;
                 this.out.write(data);
             }
         }
@@ -444,6 +464,35 @@ public final class BlastBench {
                 value |= (b & 127) << shift;
                 if ((b & 128) == 0) return value;
                 shift += 7;
+            }
+        }
+    }
+
+    static void stopBots(List<? extends Bot> bots) throws InterruptedException {
+        for (Bot bot : bots) {
+            bot.stopping = true;
+            if (bot.closed || bot.draining) continue;
+            if (!bot.inPlay) {
+                bot.close();
+                continue;
+            }
+            try {
+                bot.finishSending();
+            } catch (IOException ex) {
+                System.err.println("Bot shutdown failed: " + bot.name + " " + ex);
+                bot.close();
+            }
+        }
+        // One deadline for the entire group, even when a server stops responding.
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        for (Bot bot : bots) {
+            if (!bot.draining) continue;
+            while (!bot.closed && System.nanoTime() < deadline) Thread.sleep(10);
+            if (!bot.closed) {
+                System.err.println("Bot shutdown timeout: " + bot.name);
+                bot.close();
+            } else if (!bot.drained) {
+                System.err.println("Bot shutdown failed: " + bot.name + " " + bot.closeReason);
             }
         }
     }
@@ -695,10 +744,7 @@ public final class BlastBench {
         Files.writeString(o.result, json + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
 
         ticker.shutdownNow();
-        for (Bot b : bots) {
-            b.stopping = true;
-            b.close();
-        }
+        stopBots(bots);
         if (alive) {
             if (o.endCommand != null) console.write((o.endCommand.replace(";", "\n") + "\n").getBytes(StandardCharsets.UTF_8)); // 결과는 서버 로그에 남는다
             console.write("stop\n".getBytes(StandardCharsets.UTF_8));

@@ -452,10 +452,8 @@ final class ToolChecks extends Checks {
             this.untilTrue(() -> this.ask(0, "menu").contains("SecondMenu"));
             this.until(1, () -> second.viewers().size());
             same(0, first.viewers().size());
-            this.ask(0, "reconnect");
+            this.reconnect(0);
             this.until(1, left::get);
-            this.untilTrue(() -> bot(0) != null && bot(0) != player && bot(0).isConnected());
-            this.ask(0, "forget");
         });
         final Player joined = bot(0);
         this.test("menus: pages", () -> {

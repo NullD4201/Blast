@@ -115,9 +115,7 @@ final class MoreChecks extends Checks {
             same("none", this.ask(1, "find " + hex("Floating1")));
             hologram.text(Component.text("Floating2"));
             this.untilTrue(() -> !this.ask(0, "find " + hex("Floating2")).equals("none"));
-            final var old = bot(0);
-            this.ask(0, "reconnect");
-            this.untilTrue(() -> bot(0) != null && bot(0) != old && bot(0).isConnected());
+            this.reconnect(0);
             this.untilTrue(() -> !this.ask(0, "find " + hex("Floating2")).equals("none"));
             hologram.move(home.clone().add(2, 3, 0));
             this.untilTrue(() -> !this.ask(0, "find " + hex("Floating2")).equals("none"));

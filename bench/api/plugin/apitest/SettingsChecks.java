@@ -282,15 +282,19 @@ final class SettingsChecks extends Checks {
             }
         });
         this.test("settings: events.join_message, quit_message", () -> {
-            for (final boolean shown : new boolean[]{false, true}) {
-                YouerConfig.join_message = YouerConfig.quit_message = shown;
-                final Player before = bot(1);
-                final AtomicReference<PlayerJoinEvent> join = new AtomicReference<>();
-                final PlayerQuitEvent quit = this.next(PlayerQuitEvent.class, () -> join.set(this.next(PlayerJoinEvent.class, () -> this.ask(1, "reconnect"))));
-                this.untilTrue(() -> bot(1) != null && bot(1) != before && bot(1).isConnected());
-                this.ask(1, "forget");
-                same(shown, quit.quitMessage() != null);
-                same(shown, join.get().joinMessage() != null);
+            final int pairs = Integer.getInteger("reconnectPairs", 1);
+            check(pairs > 0, "reconnectPairs must be positive");
+            for (int pair = 0; pair < pairs; pair++) {
+                for (final boolean shown : new boolean[]{false, true}) {
+                    YouerConfig.join_message = YouerConfig.quit_message = shown;
+                    final Player before = bot(1);
+                    final AtomicReference<PlayerJoinEvent> join = new AtomicReference<>();
+                    final PlayerQuitEvent quit = this.next(PlayerQuitEvent.class, () ->
+                        join.set(this.next(PlayerJoinEvent.class, () -> this.reconnect(1))));
+                    check(quit.getPlayer() == before && join.get().getPlayer() == bot(1), "wrong session");
+                    same(shown, quit.quitMessage() != null);
+                    same(shown, join.get().joinMessage() != null);
+                }
             }
         });
         this.test("settings: custom.no_villager", () -> {
