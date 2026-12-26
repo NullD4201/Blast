@@ -1,6 +1,6 @@
 # Blast API 수정 계획
 
-[코드 검토 보고서](review-b16154c8.md)의 5건을 대상으로 한다. 기준 코드는 `b16154c8`이며 1~5단계의 수정과 6단계 통합 시험을 마쳤다. [최종 검증 결과](integration-b6f2a0a3.md)에 따라 운영 투입은 보류한다.
+[코드 검토 보고서](review-b16154c8.md)의 5건을 대상으로 한다. 기준 코드는 `b16154c8`이며 1~5단계의 수정과 [6단계 통합 시험](integration-b6f2a0a3.md)을 마쳤다. 7단계에서 동기 작업 실패 누락을 수정했다. 엔티티 이동 시험이 여전히 실패해 운영 투입은 보류한다.
 
 ## 작업 순서
 
@@ -131,3 +131,22 @@ JDK 25.0.4.1과 `.\gradlew.bat youerJar`로 빌드했다. 3단계 서버 코드�
 ### 6단계 판정
 
 청크 티켓 `fcd1f29f`, 모루 `cd5b2eb2`, 메뉴 종료 `78a86a11`, 예약 실패 `716ba656`, 가상 블록 `b6f2a0a3`을 포함한 서버에서 신규 회귀 시험 57회와 시작·종료 시험 34회가 통과했다. 전체 ApiBench에서는 기본·안전 모드의 기존 엔티티 시험이 실패해도 성공으로 집계됐다. [재현 절차와 로그 위치](integration-b6f2a0a3.md)를 참고해 오류 전달과 엔티티 생성 조건을 확인한 뒤 전체 시험을 다시 판정한다.
+
+### 7단계 동기 작업 실패 전달
+
+[CraftFuture](../src/main/java/org/bukkit/craftbukkit/scheduler/CraftFuture.java)는 호출 중 발생한 Throwable을 보관해 get()에서 ExecutionException의 원인으로 전달한다. Error는 스케줄러에도 다시 던져 기존 경고와 ServerExceptionEvent 경로를 유지한다. 직접 취소할 때도 cancel0()을 통해 대기자를 모두 깨운다. 무기한 대기와 제한 시간 대기를 분리하고 System.nanoTime()으로 남은 시간을 계산한다.
+
+JDK 25에서 `.\gradlew.bat youerJar`로 빌드했다. 수정 전은 6단계 서버 JAR, 수정 후는 `1d9522b1`에 7단계 변경을 적용한 커밋 전 빌드다. 동일한 시험 플러그인과 봇 두 대로 ApiBench의 `-Donly=ParityChecks`를 실행했다.
+
+| 서버 | 신규 5건 통과 | ParityChecks 전체 통과 / 실패 | 기존 엔티티 이동 시험 |
+|---|---:|---:|---|
+| 수정 전 기본 | 3 | 20 / 2 | 실패를 성공으로 집계 |
+| 수정 후 기본 | 5 | 21 / 1 | 실패로 집계 |
+| 수정 후 병렬 | 5 | 12 / 0 | 조건에 따라 제외 |
+| 수정 후 안전 | 5 | 21 / 1 | 실패로 집계 |
+
+[신규 시험](../bench/api/plugin/apitest/ParityChecks.java#L122)은 반환값과 null, 일반 예외, 단언 오류의 원인 보존과 반복 조회, 실행 전 취소, 1나노초 시간 초과 후 정상 완료를 검사한다. 수정 전에는 단언 오류와 시간 초과 검사가 실패했다. 수정 후 로그의 `expected sync assertion`은 의도한 오류다. 기존 엔티티 시험의 `AssertionError: refused`는 실제 실패이며 해당 시험과 엔티티 코드는 유지했다.
+
+독립 시험에서 get() 대기자 두 명을 확인한 뒤 cancel(false)를 호출했다. CancellationException을 받은 대기자는 수정 전 0명, 수정 후 2명이었다. 수정 후 미완료 작업에서 0·음수·1나노초·1밀리초 제한 시간이 모두 만료됐고, 완료 후에는 시간 제한 0으로도 결과를 받았다.
+
+로컬 기록은 `run/stage7check/` 아래 `build.log`, `before/api-gated/logs/latest.log`, `after/api-{gated,parallel,safe}/logs/latest.log`, `wait-{baseline,after}/WaitCheck.java` 및 같은 폴더의 `result.txt`에 있다. 전체 API와 재부팅 시험은 엔티티 문제를 처리한 뒤 다시 검증한다.

@@ -6,8 +6,12 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.server.level.ServerLevel;
@@ -114,6 +118,65 @@ final class ParityChecks extends Checks {
         final World world = home.getWorld();
         final World nether = Bukkit.getWorlds().stream().filter(other -> other.getEnvironment() == World.Environment.NETHER).findFirst().orElseThrow();
         final boolean parallel = mode.contains("parallel"); // parallel 플러그인은 region 을 직접 구분해야 한다
+
+        this.test("sync future: returns values and null", () -> {
+            same(42, this.sync(() -> 42));
+            same(null, this.sync(() -> null));
+        });
+
+        this.test("sync future: preserves exception cause", () -> {
+            final Exception cause = new Exception("expected checked failure");
+            try {
+                this.sync(() -> { throw cause; });
+                throw new AssertionError("missing ExecutionException");
+            } catch (final ExecutionException failure) {
+                same(cause, failure.getCause());
+            }
+        });
+
+        this.test("sync future: preserves assertion cause", () -> {
+            final AssertionError cause = new AssertionError("expected sync assertion");
+            final Future<Void> task = Bukkit.getScheduler().callSyncMethod(this.plugin, () -> { throw cause; });
+            for (int i = 0; i < 2; i++) {
+                try {
+                    task.get(10, TimeUnit.SECONDS);
+                    throw new AssertionError("assertion reported as success");
+                } catch (final ExecutionException failure) {
+                    same(cause, failure.getCause());
+                    check(task.isDone() && !task.isCancelled(), "wrong failure state");
+                }
+            }
+        });
+
+        this.test("sync future: cancellation before execution", () -> {
+            final AtomicInteger calls = new AtomicInteger();
+            final Future<Integer> task = this.sync(() -> {
+                final Future<Integer> pending = Bukkit.getScheduler().callSyncMethod(this.plugin, calls::incrementAndGet);
+                check(pending.cancel(false), "not cancelled");
+                return pending;
+            });
+            try {
+                task.get(10, TimeUnit.SECONDS);
+                throw new AssertionError("missing CancellationException");
+            } catch (final CancellationException expected) {
+                check(task.isDone() && task.isCancelled(), "wrong cancellation state");
+            }
+            same(0, this.sync(calls::get));
+        });
+
+        this.test("sync future: submillisecond timeout leaves task runnable", () -> {
+            // A tick may finish between submitting the task and polling it.
+            for (int attempt = 0; attempt < 3; attempt++) {
+                final Future<Integer> task = Bukkit.getScheduler().callSyncMethod(this.plugin, () -> 42);
+                try {
+                    same(42, task.get(1, TimeUnit.NANOSECONDS));
+                } catch (final TimeoutException expected) {
+                    same(42, task.get(10, TimeUnit.SECONDS));
+                    return;
+                }
+            }
+            throw new AssertionError("no timeout while polling scheduled tasks");
+        });
 
         this.test("chat: a listener waits for the main thread", () -> {
             final AtomicReference<Object> seen = new AtomicReference<>();

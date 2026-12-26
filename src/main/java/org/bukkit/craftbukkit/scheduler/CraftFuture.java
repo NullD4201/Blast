@@ -12,7 +12,7 @@ class CraftFuture<T> extends CraftTask implements Future<T> {
 
     private final Callable<T> callable;
     private T value;
-    private Exception exception = null;
+    private Throwable exception;
 
     CraftFuture(final Callable<T> callable, final Plugin plugin, final int id) {
         super(plugin, null, id, CraftTask.NO_REPEATING);
@@ -20,12 +20,8 @@ class CraftFuture<T> extends CraftTask implements Future<T> {
     }
 
     @Override
-    public synchronized boolean cancel(final boolean mayInterruptIfRunning) {
-        if (this.getPeriod() != CraftTask.NO_REPEATING) {
-            return false;
-        }
-        this.setPeriod(CraftTask.CANCEL);
-        return true;
+    public boolean cancel(final boolean mayInterruptIfRunning) {
+        return this.cancel0();
     }
 
     @Override
@@ -35,45 +31,35 @@ class CraftFuture<T> extends CraftTask implements Future<T> {
     }
 
     @Override
-    public T get() throws CancellationException, InterruptedException, ExecutionException {
-        try {
-            return this.get(0, TimeUnit.MILLISECONDS);
-        } catch (final TimeoutException e) {
-            throw new Error(e);
+    public synchronized T get() throws CancellationException, InterruptedException, ExecutionException {
+        while (!this.isDone()) {
+            this.wait();
         }
+        return this.result();
     }
 
     @Override
-    public synchronized T get(long timeout, final TimeUnit unit) throws InterruptedException, ExecutionException, TimeoutException {
-        timeout = unit.toMillis(timeout);
-        long period = this.getPeriod();
-        long timestamp = timeout > 0 ? System.currentTimeMillis() : 0L;
-        while (true) {
-            if (period == CraftTask.NO_REPEATING || period == CraftTask.PROCESS_FOR_FUTURE) {
-                this.wait(timeout);
-                period = this.getPeriod();
-                if (period == CraftTask.NO_REPEATING || period == CraftTask.PROCESS_FOR_FUTURE) {
-                    if (timeout == 0L) {
-                        continue;
-                    }
-                    timeout += timestamp - (timestamp = System.currentTimeMillis());
-                    if (timeout > 0) {
-                        continue;
-                    }
-                    throw new TimeoutException();
-                }
+    public synchronized T get(final long timeout, final TimeUnit unit) throws InterruptedException, ExecutionException, TimeoutException {
+        long remaining = unit.toNanos(timeout);
+        final long deadline = System.nanoTime() + remaining;
+        while (!this.isDone()) {
+            if (remaining <= 0) {
+                throw new TimeoutException();
             }
-            if (period == CraftTask.CANCEL) {
-                throw new CancellationException();
-            }
-            if (period == CraftTask.DONE_FOR_FUTURE) {
-                if (this.exception == null) {
-                    return this.value;
-                }
-                throw new ExecutionException(this.exception);
-            }
-            throw new IllegalStateException("Expected " + CraftTask.NO_REPEATING + " to " + CraftTask.DONE_FOR_FUTURE + ", got " + period);
+            TimeUnit.NANOSECONDS.timedWait(this, remaining);
+            remaining = deadline - System.nanoTime();
         }
+        return this.result();
+    }
+
+    private T result() throws ExecutionException {
+        if (this.isCancelled()) {
+            throw new CancellationException();
+        }
+        if (this.exception != null) {
+            throw new ExecutionException(this.exception);
+        }
+        return this.value;
     }
 
     @Override
@@ -86,8 +72,12 @@ class CraftFuture<T> extends CraftTask implements Future<T> {
         }
         try {
             this.value = this.callable.call();
-        } catch (final Exception e) {
+        } catch (final Throwable e) {
             this.exception = e;
+            // Keep scheduler logging and ServerExceptionEvent for errors.
+            if (e instanceof Error error) {
+                throw error;
+            }
         } finally {
             synchronized (this) {
                 this.setPeriod(CraftTask.DONE_FOR_FUTURE);
