@@ -25,6 +25,7 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.craftbukkit.CraftWorld;
 import org.bukkit.craftbukkit.entity.CraftEntity;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.Item;
@@ -271,10 +272,29 @@ final class ParityChecks extends Checks {
                 }
             });
 
+            this.test("sync task: adding a detached entity loads its chunk", () -> {
+                final Location at = home.clone().add(-17321, 5, -17001);
+                this.sync(() -> {
+                    final ArmorStand stand = world.createEntity(at, ArmorStand.class);
+                    check(!stand.isValid(), "tracked before add");
+                    check(!world.isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4), "chunk already loaded");
+                    try {
+                        world.addEntity(stand);
+                        check(stand.isValid(), "not tracked after add");
+                        check(world.getNearbyEntities(at, 2, 2, 2).contains(stand), "missing after add");
+                    } finally {
+                        stand.remove();
+                    }
+                    check(!stand.isValid() && !world.getNearbyEntities(at, 2, 2, 2).contains(stand), "still tracked");
+                    return null;
+                });
+            });
+
             this.test("sync task: entities show changes at once", () -> {
                 final Location at = home.clone().add(12000, 5, 0), other = home.clone().add(15000, 5, 0);
                 this.sync(() -> {
                     final Zombie zombie = world.spawn(at, Zombie.class);
+                    check(zombie.isValid(), "not tracked after spawn");
                     zombie.setHealth(7);
                     near(7, zombie.getHealth());
                     check(zombie.teleport(other), "refused");

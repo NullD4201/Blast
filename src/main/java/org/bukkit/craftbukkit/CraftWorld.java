@@ -1027,7 +1027,16 @@ public class CraftWorld extends CraftRegionAccessor implements World {
         // This otherwise causes problems when an entity already added to the world is added as a passenger inside of the pre-spawn consumer.
         entity.getSelfAndPassengers()
             .filter(e -> !e.valid)
-            .forEach(e -> this.getHandle().addFreshEntity(e, reason));
+            .forEach(e -> {
+                // Blast - borrowing a region alone does not start entity tracking in an unloaded chunk.
+                if (blast.gate.CompatGate.isHeld() && !e.isRemoved()) {
+                    final ChunkPos pos = e.chunkPosition();
+                    if (!this.isChunkLoaded(pos.x(), pos.z())) {
+                        this.getChunkAt(pos.x(), pos.z());
+                    }
+                }
+                this.getHandle().addFreshEntity(e, reason);
+            });
     }
 
     @Override

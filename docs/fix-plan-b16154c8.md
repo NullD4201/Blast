@@ -1,6 +1,6 @@
 # Blast API 수정 계획
 
-[코드 검토 보고서](review-b16154c8.md)의 5건을 대상으로 한다. 기준 코드는 `b16154c8`이며 1~5단계의 수정과 [6단계 통합 시험](integration-b6f2a0a3.md)을 마쳤다. 7단계에서 동기 작업 실패 누락을 수정했다. 엔티티 이동 시험이 여전히 실패해 운영 투입은 보류한다.
+[코드 검토 보고서](review-b16154c8.md)의 5건을 수정하고 [6단계 통합 시험](integration-b6f2a0a3.md)에서 확인한 동기 작업 실패 누락과 엔티티 등록 문제를 7·8단계에서 해결했다. 최종 로컬 검증은 전체 API 649건 성공 집계, 시작·종료 34건 통과로 완료했다. 실제 운영 환경의 부하 및 외부 플러그인 조합은 검증하지 않았다.
 
 ## 작업 순서
 
@@ -145,8 +145,36 @@ JDK 25에서 `.\gradlew.bat youerJar`로 빌드했다. 수정 전은 6단계 서
 | 수정 후 병렬 | 5 | 12 / 0 | 조건에 따라 제외 |
 | 수정 후 안전 | 5 | 21 / 1 | 실패로 집계 |
 
-[신규 시험](../bench/api/plugin/apitest/ParityChecks.java#L122)은 반환값과 null, 일반 예외, 단언 오류의 원인 보존과 반복 조회, 실행 전 취소, 1나노초 시간 초과 후 정상 완료를 검사한다. 수정 전에는 단언 오류와 시간 초과 검사가 실패했다. 수정 후 로그의 `expected sync assertion`은 의도한 오류다. 기존 엔티티 시험의 `AssertionError: refused`는 실제 실패이며 해당 시험과 엔티티 코드는 유지했다.
+[신규 시험](../bench/api/plugin/apitest/ParityChecks.java#L123)은 반환값과 null, 일반 예외, 단언 오류의 원인 보존과 반복 조회, 실행 전 취소, 1나노초 시간 초과 후 정상 완료를 검사한다. 수정 전에는 단언 오류와 시간 초과 검사가 실패했다. 수정 후 로그의 `expected sync assertion`은 의도한 오류다. 기존 엔티티 시험의 `AssertionError: refused`는 실제 실패이며 해당 시험과 엔티티 코드는 유지했다.
 
 독립 시험에서 get() 대기자 두 명을 확인한 뒤 cancel(false)를 호출했다. CancellationException을 받은 대기자는 수정 전 0명, 수정 후 2명이었다. 수정 후 미완료 작업에서 0·음수·1나노초·1밀리초 제한 시간이 모두 만료됐고, 완료 후에는 시간 제한 0으로도 결과를 받았다.
 
 로컬 기록은 `run/stage7check/` 아래 `build.log`, `before/api-gated/logs/latest.log`, `after/api-{gated,parallel,safe}/logs/latest.log`, `wait-{baseline,after}/WaitCheck.java` 및 같은 폴더의 `result.txt`에 있다. 전체 API와 재부팅 시험은 엔티티 문제를 처리한 뒤 다시 검증한다.
+
+### 8단계 미로드 청크의 엔티티 등록
+
+호환 모드에서 영역을 빌려도 청크가 엔티티를 추적할 수 있는 상태까지 로드된다는 보장은 없다. [EntityLookup](../src/main/java/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java#L275)은 엔티티가 접근 가능한 상태로 바뀔 때 추적을 시작하고 [ServerLevel](../patches/net/minecraft/server/level/ServerLevel.java.patch#L2840)이 유효 상태를 설정한다. 추적이 시작되지 않으면 생성 직후의 순간이동도 거절된다.
+
+[CraftWorld.addEntityWithPassengers](../src/main/java/org/bukkit/craftbukkit/CraftWorld.java#L1025)에서 호환 게이트를 보유하고 아직 로드되지 않은 청크에 엔티티를 추가할 때 기존 getChunkAt 경로를 사용한다. 각 탑승자의 실제 위치를 기준으로 처리한다. 이미 유효한 엔티티는 건너뛰고 제거된 엔티티를 위해 청크를 불러오지 않는다. 병렬 플러그인의 영역 소유 규칙과 월드 생성용 CraftLimitedRegion은 유지했다. 처음 방문하는 청크에서는 동기 로드 비용이 발생할 수 있다.
+
+[회귀 시험](../bench/api/plugin/apitest/ParityChecks.java#L275)에서 갑옷 거치대를 생성만 한 뒤 출발 청크가 미로드 상태인지 확인한다. addEntity 직후 유효성과 주변 조회 결과를 검사하고 제거 후 사라지는지 확인한다. 기존 좀비 시험에도 spawn 직후 유효성 검사를 추가했다. 두 시험 모두 청크를 미리 불러오지 않는다.
+
+7단계 서버에서 보강한 ParityChecks를 기본 모드로 실행한 결과 21건 통과, 2건 실패였다. 갑옷 거치대에서 `not tracked after add`, 좀비에서 `not tracked after spawn`이 발생했다. 수정 후에는 JDK 25로 `.\gradlew.bat youerJar`를 실행했다. 시험 JAR는 `325a0f14`에 8단계 변경을 적용한 커밋 전 빌드이며 SHA-256은 `0FF426780C1B0CD8F064FFFDC2475DA26078B7CEF8152FE62D3CBA3A7ED3CC9A`이다.
+
+기본·안전 모드별로 일반 월드를 두 번 열었다. 첫 실행 각 8건, 같은 월드 재시작 각 9건으로 총 34건을 통과했고 네 번 모두 종료 코드가 0이었다. 블록·상자 저장, 갑옷 거치대 생성 및 이동 후의 저장 위치와 원래 위치에서의 제거를 확인했다.
+
+#### 전체 ApiBench 재검증
+
+6단계와 동일하게 설정별 새 로컬 서버와 봇 두 대를 사용했다. 시험 필터 없이 실행하고 성공 항목 이름을 6단계와 대조했다. 모드별 누락과 중복은 0건이었다.
+
+| 설정 | 성공 집계 | 실패 | 동기 작업의 갑옷 거치대 등록 / 좀비 이동 |
+|---|---:|---:|---|
+| 기본 | 220 | 0 | 통과 / 통과 |
+| 병렬 | 209 | 0 | 두 검사 모두 병렬 분기에서 제외 |
+| 안전 | 220 | 0 | 통과 / 통과 |
+
+기본·안전에서 좀비 생성 직후 유효성, 같은 월드 내 이동과 출발·도착 위치 조회, 네더 이동과 제거를 모두 확인했다. 병렬에서는 영역을 직접 구분해야 하므로 [기존 분기](../bench/api/plugin/apitest/ParityChecks.java#L213)를 유지했다. 성공 집계에는 조건에 따라 일찍 반환하는 항목도 포함된다.
+
+서버 로그에서 단언 오류는 모드별로 7단계 시험이 의도한 `expected sync assertion` 한 건씩만 확인했다. 이전의 `refused`는 재발하지 않았다. [6단계에서 분석한 로그](integration-b6f2a0a3.md)는 별도로 남아 있다. 평지 생성 설정 오류는 모드별 1회, ApiSecond 재활성화 경고는 모드별 8회, 봇 재접속 시점의 연결 중단 IOException은 기본·안전 각 1회였다. 재접속 검사는 통과했다.
+
+로컬 `run/stage8check/` 아래에 `build.log`, `before/api-gated/logs/latest.log`, `after/api-{gated,parallel,safe}/logs/latest.log`와 각 서버의 `bench-result.txt`, `life-{gated,safe}/`의 `life1.log`, `life2.log`, `result.txt`를 보관했다.

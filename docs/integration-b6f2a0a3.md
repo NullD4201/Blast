@@ -1,6 +1,8 @@
 # Blast 6단계 통합 검증
 
-2026-12-27 · 기준 커밋 `b6f2a0a3` · **운영 투입 보류**
+2026-12-27 · 기준 커밋 `b6f2a0a3` · **6단계 당시 운영 투입 보류**
+
+이 문서는 수정 전 기록이다. 후속 수정과 재검증 결과는 [7·8단계 기록](fix-plan-b16154c8.md)을 참고한다.
 
 [1~5단계 수정](fix-plan-b16154c8.md)의 신규 회귀 시험 19건은 세 설정에서 모두 통과했다. 같은 월드를 다시 여는 시험도 통과했다. 그러나 기존 동기 작업 시험에서 좀비 순간이동이 거절됐고, 기본·안전 모드 모두 이 실패를 성공으로 집계했다. 원본 시험의 실패 0건 표시는 신뢰할 수 없다.
 
@@ -20,7 +22,7 @@
 
 신규 시험은 청크 티켓 4건, 모루 2건, 메뉴 종료 6건, 예약 실패 4건, 가상 블록 3건이다. 설정·명령어 검사도 모드별로 38건 기록됐다. 세 서버 모두 정상 종료했다. [APISTOP](../bench/api/plugin/apitest/EventChecks.java#L321)은 표준 오류로 출력해 ERROR로 표시된다. 언로드 수에는 종료 전 이벤트도 포함된다.
 
-[병렬 분기](../bench/api/plugin/apitest/ParityChecks.java#L149)에서 퇴장·리스폰·동기 및 비동기 작업·명령어·함수·월드 관련 10건을 제외한다. [월드 생성 검사](../bench/api/plugin/apitest/EventChecks.java#L125)처럼 조건에 따라 일찍 반환하는 경우도 있어 성공 표시 632건을 모두 검증된 통과로 간주하지 않았다.
+[병렬 분기](https://github.com/NullD4201/Blast/blob/b6f2a0a329a169d90a1e14d431bfbcfddafa65eb/bench/api/plugin/apitest/ParityChecks.java#L149)에서 퇴장·리스폰·동기 및 비동기 작업·명령어·함수·월드 관련 10건을 제외한다. [월드 생성 검사](../bench/api/plugin/apitest/EventChecks.java#L125)처럼 조건에 따라 일찍 반환하는 경우도 있어 성공 표시 632건을 모두 검증된 통과로 간주하지 않았다.
 
 틱 간격 120개에서 중앙값과 95백분위수는 기본 50.1 / 50.6ms, 병렬 50.0 / 51.1ms, 안전 50.0 / 51.2ms였다. 이 수치로 다수 접속 환경의 처리량을 판단할 수 없다.
 
@@ -34,8 +36,8 @@ Task #21 for ApiTest v1.0 generated an exception
 java.lang.AssertionError: refused
 ~~~
 
-1. [ParityChecks](../bench/api/plugin/apitest/ParityChecks.java#L210)는 홈에서 X축으로 12,000블록 떨어진 곳에 좀비를 생성하고 체력을 확인한다. 같은 월드의 15,000블록 지점으로 보내는 첫 순간이동이 거절돼 이후 위치와 네더 이동, 제거 검사는 실행되지 않았다.
-2. [sync 호출](../bench/api/plugin/apitest/ParityChecks.java#L51)은 Future의 결과를 기다린다. [CraftFuture.run](../src/main/java/org/bukkit/craftbukkit/scheduler/CraftFuture.java#L88)은 Exception만 저장하고 finally에서 작업을 완료 처리한다. AssertionError는 Error이므로 스케줄러에 경고가 남지만 [get](../src/main/java/org/bukkit/craftbukkit/scheduler/CraftFuture.java#L68)은 저장된 예외가 없어 null을 반환한다. 이 시험의 정상 반환값도 null이다.
+1. [ParityChecks](https://github.com/NullD4201/Blast/blob/b6f2a0a329a169d90a1e14d431bfbcfddafa65eb/bench/api/plugin/apitest/ParityChecks.java#L210)는 홈에서 X축으로 12,000블록 떨어진 곳에 좀비를 생성하고 체력을 확인한다. 같은 월드의 15,000블록 지점으로 보내는 첫 순간이동이 거절돼 이후 위치와 네더 이동, 제거 검사는 실행되지 않았다.
+2. [sync 호출](https://github.com/NullD4201/Blast/blob/b6f2a0a329a169d90a1e14d431bfbcfddafa65eb/bench/api/plugin/apitest/ParityChecks.java#L51)은 Future의 결과를 기다린다. [CraftFuture.run](https://github.com/NullD4201/Blast/blob/b6f2a0a329a169d90a1e14d431bfbcfddafa65eb/src/main/java/org/bukkit/craftbukkit/scheduler/CraftFuture.java#L88)은 Exception만 저장하고 finally에서 작업을 완료 처리한다. AssertionError는 Error이므로 스케줄러에 경고가 남지만 [get](https://github.com/NullD4201/Blast/blob/b6f2a0a329a169d90a1e14d431bfbcfddafa65eb/src/main/java/org/bukkit/craftbukkit/scheduler/CraftFuture.java#L68)은 저장된 예외가 없어 null을 반환한다. 이 시험의 정상 반환값도 null이다.
 
 서버 JAR은 유지하고 임시 플러그인 두 종류로 `-Donly=ParityChecks`를 실행했다. 첫 실험은 sync에 전달하는 Callable에서 AssertionError를 원인으로 보존한 IllegalStateException을 던지고 이동 직전 상태를 기록했다. 두 번째는 여기에 생성 직전 `at.getChunk()` 한 줄을 추가했다.
 
