@@ -254,6 +254,10 @@ public final class ApiBench {
         for (String world : List.of("world", "api_other")) BlastBench.deleteTree(dir.resolve(world));
         Files.writeString(dir.resolve("server.properties"), String.join("\n",
             "online-mode=false", "server-ip=127.0.0.1", "server-port=" + port, "level-seed=1", "level-type=minecraft\\:flat", "generate-structures=false",
+            "generator-settings={\"biome\":\"minecraft:plains\",\"layers\":["
+                + "{\"block\":\"minecraft:bedrock\",\"height\":1},"
+                + "{\"block\":\"minecraft:dirt\",\"height\":2},"
+                + "{\"block\":\"minecraft:grass_block\",\"height\":1}]}",
             "view-distance=6", "simulation-distance=6", "gamemode=creative", "force-gamemode=true", "max-players=10", "spawn-protection=0",
             "allow-flight=true", "enforce-secure-profile=false", "difficulty=easy", "pause-when-empty-seconds=-1", ""));
         if (!Files.exists(dir.resolve("bukkit.yml"))) Files.writeString(dir.resolve("bukkit.yml"), "settings:\n  connection-throttle: -1\n");
