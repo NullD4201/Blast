@@ -1,0 +1,7 @@
+name: RecoveryProbe
+version: '1.0'
+main: probe.RecoveryProbe
+api-version: '26.3'
+permissions:
+  recovery.use:
+    default: false
