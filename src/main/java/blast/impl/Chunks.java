@@ -62,7 +62,25 @@ record Chunks(Owner owner) implements ChunkAccess {
 
     @Override
     public CompletableFuture<ChunkAccess.Chunks> load(final World world, final Collection<Position> positions, final Priority priority) {
-        final Held held = new Held(this.owner, ((CraftWorld) world).getHandle(), new LinkedHashSet<>(positions));
+        final Held held = new Held(this.owner, ((CraftWorld) world).getHandle());
+        try {
+            held.acquire(positions);
+            return this.schedule(held, priority);
+        } catch (final RuntimeException | Error failure) {
+            try {
+                if (held.registration == null) {
+                    held.release();
+                } else {
+                    held.close();
+                }
+            } catch (final RuntimeException | Error cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
+    }
+
+    private CompletableFuture<ChunkAccess.Chunks> schedule(final Held held, final Priority priority) {
         final RegionFuture<ChunkAccess.Chunks> future = new RegionFuture<>() {
             @Override
             public boolean cancel(final boolean mayInterruptIfRunning) {
@@ -83,8 +101,11 @@ record Chunks(Owner owner) implements ChunkAccess {
         final AtomicInteger remaining = new AtomicInteger(held.positions.size());
         final var scheduler = held.level.moonrise$getChunkTaskScheduler();
         for (final Position pos : held.positions) {
+            if (future.isDone()) {
+                break;
+            }
             scheduler.scheduleChunkLoad(pos.x(), pos.z(), ChunkStatus.FULL, true, priority(priority), chunk -> {
-                if (remaining.decrementAndGet() == 0) {
+                if (remaining.decrementAndGet() == 0 && !future.isDone()) {
                     final CauseNode previous = Causes.resume(cause);
                     try {
                         this.owner.run(() -> future.complete(held));
@@ -101,21 +122,28 @@ record Chunks(Owner owner) implements ChunkAccess {
 
         private final Owner owner;
         private final ServerLevel level;
-        private final Set<Position> positions;
+        // Only mutated before publication to Owner.register.
+        private final Set<Position> positions = new LinkedHashSet<>();
         private final Long id = IDS.incrementAndGet();
         private final AtomicBoolean closed = new AtomicBoolean();
         private final Set<CompletableFuture<?>> running = ConcurrentHashMap.newKeySet();
         private volatile @Nullable CompletableFuture<ChunkAccess.Chunks> loading;
         private volatile @Nullable Registration registration;
 
-        Held(final Owner owner, final ServerLevel level, final Set<Position> positions) {
+        Held(final Owner owner, final ServerLevel level) {
             owner.checkEnabled();
             this.owner = owner;
             this.level = level;
-            this.positions = positions;
+        }
+
+        void acquire(final Collection<Position> positions) {
+            final var manager = this.level.moonrise$getChunkTaskScheduler().chunkHolderManager;
             for (final Position pos : positions) {
-                this.level.moonrise$getChunkTaskScheduler().chunkHolderManager
-                    .addTicketAtLevel(HOLD, pos.x(), pos.z(), ChunkHolderManager.FULL_LOADED_TICKET_LEVEL, this.id);
+                final int x = pos.x(), z = pos.z();
+                // Insertion can throw after updating the ticket set. Roll back by this request's unique id.
+                if (this.positions.add(pos)) {
+                    manager.addTicketAtLevel(HOLD, x, z, ChunkHolderManager.FULL_LOADED_TICKET_LEVEL, this.id);
+                }
             }
         }
 
@@ -175,12 +203,13 @@ record Chunks(Owner owner) implements ChunkAccess {
         }
 
         private void release() {
-            if (!this.closed.compareAndSet(false, true)) {
-                return;
-            }
+            // Resolve cancellation against the final load callback before publishing the closed state.
             final CompletableFuture<?> loading = this.loading;
             if (loading != null) {
                 loading.cancel(false);
+            }
+            if (!this.closed.compareAndSet(false, true)) {
+                return;
             }
             this.running.forEach(future -> future.cancel(false));
             for (final Position pos : this.positions) {

@@ -186,6 +186,81 @@ final class ToolChecks extends Checks {
             loading.cancel(false);
             this.until(false, () -> world.isChunkLoaded(place.getBlockX() >> 4, place.getBlockZ() >> 4));
         });
+        final var scheduler = ((org.bukkit.craftbukkit.CraftWorld) world).getHandle().moonrise$getChunkTaskScheduler();
+        final var manager = scheduler.chunkHolderManager;
+        final var field = api.chunks().getClass().getDeclaredField("HOLD");
+        field.setAccessible(true);
+        final Object hold = field.get(null);
+        final java.util.function.Function<ChunkAccess.Position, List<?>> tickets = pos -> manager.getTicketsAt(pos.x(), pos.z())
+            .stream().filter(ticket -> ticket.getType() == hold).map(ticket -> ticket.moonrise$getIdentifier()).toList();
+
+        this.test("chunks: partial acquisition", () -> {
+            final var pos = ChunkAccess.Position.of(far);
+            try {
+                api.chunks().load(world, java.util.Arrays.asList(pos, null), ChunkAccess.Priority.NORMAL);
+                throw new AssertionError("invalid position accepted");
+            } catch (final NullPointerException expected) {
+                same(List.of(), tickets.apply(pos));
+            }
+        });
+        this.test("chunks: scheduler rejection after first request", () -> {
+            final var first = ChunkAccess.Position.of(far.clone().add(0, 0, 5000));
+            final var local = ChunkAccess.Position.of(home);
+            this.at(home, () -> {
+                // The remote request queues first. Moonrise rejects recursive scheduling of the local chunk.
+                final int radius = ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler.getAccessRadius(net.minecraft.world.level.chunk.status.ChunkStatus.FULL);
+                final var lock = scheduler.schedulingLockArea.lock(local.x(), local.z(), radius);
+                try {
+                    api.chunks().load(world, List.of(first, local), ChunkAccess.Priority.NORMAL);
+                    throw new AssertionError("recursive scheduling accepted");
+                } catch (final IllegalStateException expected) {
+                    check(expected.getMessage().contains("recursively"), expected);
+                } finally {
+                    scheduler.schedulingLockArea.unlock(lock);
+                }
+                return null;
+            });
+            same(List.of(), tickets.apply(first));
+            same(List.of(), tickets.apply(local));
+        });
+        this.test("chunks: disable during acquisition preserves other owner", () -> {
+            final var second = org.bukkit.Bukkit.getPluginManager().getPlugin("ApiSecond");
+            final var access = BlastApi.of(second).chunks();
+            final var shared = ChunkAccess.Position.of(far.clone().add(0, 0, 6000));
+            final var blocked = ChunkAccess.Position.of(far.clone().add(0, 0, 12000));
+            try (var keep = await(api.chunks().load(world, List.of(shared), ChunkAccess.Priority.NORMAL))) {
+                final var original = tickets.apply(shared);
+                same(1, original.size());
+                // Only the test worker holds this distant lock. Never wait on a ticking thread.
+                final var lock = manager.ticketLockArea.lock(blocked.x(), blocked.z());
+                final CompletableFuture<?> request;
+                try {
+                    request = CompletableFuture.supplyAsync(() -> access.load(world, List.of(shared, blocked), ChunkAccess.Priority.NORMAL));
+                    this.until(2, () -> tickets.apply(shared).size());
+                    await(api.tasks().runGlobal(() -> org.bukkit.Bukkit.getPluginManager().disablePlugin(second)));
+                } finally {
+                    manager.ticketLockArea.unlock(lock);
+                }
+                check(failure(request) instanceof IllegalStateException, "disabled owner accepted");
+                same(original, tickets.apply(shared));
+                same(List.of(), tickets.apply(blocked));
+                check(!keep.isClosed(), "other owner was closed");
+            } finally {
+                if (!second.isEnabled()) {
+                    await(api.tasks().runGlobal(() -> org.bukkit.Bukkit.getPluginManager().enablePlugin(second)));
+                }
+            }
+            same(List.of(), tickets.apply(shared));
+        });
+        this.test("chunks: concurrent close and cancel", () -> {
+            final var pos = ChunkAccess.Position.of(far.clone().add(0, 0, 18000));
+            final var request = api.chunks().load(world, List.of(pos), ChunkAccess.Priority.LOW);
+            final Runnable cancelOrClose = () -> {
+                if (!request.cancel(false)) request.join().close();
+            };
+            await(CompletableFuture.allOf(CompletableFuture.runAsync(cancelOrClose), CompletableFuture.runAsync(cancelOrClose)));
+            same(List.of(), tickets.apply(pos));
+        });
     }
 
     private void mods(final BlastApi api, final Location at) throws Exception {
