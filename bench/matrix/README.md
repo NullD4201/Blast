@@ -1,0 +1,48 @@
+# 13단계 조합 재현
+
+Windows PowerShell에서 저장소 루트를 사용한다. 격리용 새 출력 경로만 사용한다. 시험에 쓰는 계정 두 개는 합성 계정이다. 운영 서버 또는 실제 팩 폴더에 설치하지 않는다. 운영자 역할의 Bot01은 월드 변경 권한이 있다.
+
+## 준비
+
+- JDK 25, Python 3.11 이상, 로컬 Gradle 및 NeoForge 26.3.0.119 개발 캐시, 서버 빌드와 [12단계 후보](../../docs/stage12-recovery-5cf12b9b.md)가 필요하다. 배포 JAR, 사용자 자료, EULA 동의 파일은 저장소에 포함하지 않는다.
+- 로컬에 run/bench/c-a 아래 mods, plugins(시민 NPC와 LuckPerms의 라이브러리 포함), libraries, eula.txt를 준비한다. run/gen/cp.txt는 일반 봇의 Minecraft 클래스 경로, run/gate.args는 Bukkit 플러그인 컴파일 인수다.
+- check.py는 12단계의 JAR 및 조합별 파일 해시를 검사한다. 일반 봇을 포함한 각 기동 로그를 별도로 남긴다. 서버 정원은 기본 20이며 마지막 인수로 2를 전달하면 정원 경계 시험이다. C·D는 일반 봇의 NeoForge 요구 거절을 확인한 뒤 전용 클라이언트로 진행한다.
+- prepare.ps1은 개발 클라이언트의 실행 인수만 내보낸다. 개발 자산 캐시 상태에 따라 Gradle의 자산 준비 작업이 원격 메타데이터를 확인할 수 있다. 게임은 desktop.py에서 매번 새로 만든 비활성 Windows 데스크톱에서만 실행한다. 클라이언트별 임시 폴더를 분리하고 NoCapture로 마우스 캡처를 취소한다. 게임 내부 API로만 조작한다.
+- 한 조합의 서버가 종료된 다음 그 조합의 다음 회차를 실행한다. 각 출력 폴더의 run.log, server.log 및 Bot00.log, Bot01.log를 확인한다. 프로세스 종료 코드만으로 시나리오를 통과 처리하지 않는다. 크래시, 스레드 위반, 권한 우회나 데이터 유실이 발생하면 확대를 멈추고 재현 자료를 보존한다.
+
+## 실행 순서
+
+아래 명령은 새 환경에서 각 회차를 개별 실행하는 예시다. 이미 사용한 출력 폴더가 있으면 중단한다. B와 F에서는 금 블록만 검사한다. E는 D의 설치 단독 시험 직후에 복제한다.
+
+~~~powershell
+$jar = "projects/youer/build/libs/blast-26.3-5cf12b9b-server.jar"
+$base = "run/stage13check"
+python bench/matrix/check.py $jar "$base/cap2" A 2
+python bench/matrix/check.py $jar "$base/A20" A
+python bench/matrix/check.py $jar "$base/B" B
+python bench/matrix/check.py $jar "$base/C" C
+python bench/matrix/check.py $jar "$base/D" D
+.\bench\matrix\prepare.ps1
+python bench/matrix/desktop.py $jar C seed seed
+python bench/matrix/desktop.py $jar C verify verify
+python bench/matrix/desktop.py $jar D seed seed
+python bench/matrix/desktop.py $jar D extra extra
+python bench/matrix/desktop.py $jar D control control
+python bench/matrix/desktop.py $jar D rollback rollback
+python bench/matrix/safe.py
+python bench/matrix/desktop.py $jar B mixed mixed
+python bench/matrix/desktop.py $jar D mixed mixed
+python bench/matrix/desktop.py $jar E mixed mixed
+.\bench\matrix\probe.ps1
+python bench/matrix/desktop.py $jar F probe mixed
+python bench/matrix/assess.py
+~~~
+
+mixed는 같은 좌표에서 공기 확인 → 설치 → 파괴 → 재설치 → 기록 조회 → 되돌리기 → 실제 블록 대조 순서를 3회 반복한다. assess.py는 조합별 완료 로그와 상태 표식을 검사한다. 표식이 없으면 미판정으로 남기며, 불일치나 미판정이 있으면 종료 코드 1을 반환한다. 시험 대상 빌드에는 알려진 실패가 있다.
+
+동일 조합에서 포털과 가방을 확인하는 별도 회차는 아래 순서로 실행한다. 첫 회차의 메뉴 상태를 확인한 뒤 다음 회차로 넘어간다.
+
+~~~powershell
+python bench/matrix/desktop.py $jar D bag bag
+python bench/matrix/desktop.py $jar D final final
+~~~

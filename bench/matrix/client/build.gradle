@@ -1,0 +1,16 @@
+plugins { id 'java'; id 'net.neoforged.moddev' version '2.0.148' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+neoForge {
+    version = '26.3.0.119'
+    runs { client { client() } }
+    mods { shots { sourceSet sourceSets.main } }
+}
+tasks.named("runClient") {
+    doFirst {
+        // Export the launch description only. The desktop wrapper starts each client.
+        def argsOut = [*allJvmArgs, "-cp", sourceSets.main.runtimeClasspath.asPath, mainClass.get(), *args]
+        file("client.json").text = groovy.json.JsonOutput.toJson([args:argsOut])
+        file("cp.txt").text = sourceSets.main.runtimeClasspath.asPath
+        throw new org.gradle.api.tasks.StopExecutionException()
+    }
+}

@@ -1,0 +1,10 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "GPL-3.0"
+[[mods]]
+modId = "shots"
+version = "1.0"
+displayName = "Shots"
+displayTest = "IGNORE_ALL_VERSION"
+[[mixins]]
+config="shots.mixins.json"

@@ -1,0 +1,4 @@
+name: PlacementProbe
+version: '1.0'
+main: probe.PlacementProbe
+api-version: '26.3'
