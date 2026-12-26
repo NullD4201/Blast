@@ -19,10 +19,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.kyori.adventure.text.Component;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.ContainerInput;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.BlockFace;
+import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.inventory.ClickType;
@@ -414,6 +417,35 @@ final class ToolChecks extends Checks {
             this.ask(0, "close");
             same(Optional.empty(), await(closedInput));
             same(false, await(api.tasks().call(joined, () -> joined.getInventory().contains(Material.PAPER))));
+        });
+        this.test("menus: keep approved text until close", () -> {
+            final AtomicInteger checks = new AtomicInteger();
+            final var input = api.menus().input(joined, Component.text("Approve"), "right", text -> {
+                checks.incrementAndGet();
+                return text.equals("right") ? null : Component.text("no");
+            });
+            this.untilTrue(() -> this.ask(0, "menu").contains("Approve"));
+            // Run both actions on the player's tick before the deferred close can execute.
+            final boolean renamed = this.on(joined, () -> {
+                final var handle = ((CraftPlayer) joined).getHandle();
+                final var menu = (AnvilMenu) handle.containerMenu;
+                final int before = checks.get();
+                menu.clicked(2, 0, ContainerInput.PICKUP, handle);
+                check(!input.isDone(), "expected a deferred close");
+                menu.clicked(2, 0, ContainerInput.QUICK_MOVE, handle);
+                same(before + 1, checks.get());
+                return menu.setItemName("wrong");
+            });
+            same(Optional.of("right"), await(input));
+            same(false, renamed);
+            this.until("none", () -> this.ask(0, "menu"));
+        });
+        this.test("menus: approve empty text", () -> {
+            final var input = api.menus().input(joined, Component.text("Empty"), "", text -> null);
+            this.untilTrue(() -> this.ask(0, "menu").contains("Empty"));
+            this.ask(0, "click 2 0 0");
+            same(Optional.of(""), await(input));
+            this.until("none", () -> this.ask(0, "menu"));
         });
         this.test("tools: plugin is disabled", () -> {
             final var second = org.bukkit.Bukkit.getPluginManager().getPlugin("ApiSecond");

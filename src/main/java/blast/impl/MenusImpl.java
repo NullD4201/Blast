@@ -419,7 +419,7 @@ record MenusImpl(Owner owner) implements Menus {
         private final ServerPlayer viewer;
         private String text;
         private boolean clicking;
-        private boolean accepted;
+        private @Nullable String acceptedText;
         private @Nullable Registration registration;
 
         Input(final int id, final Inventory inventory, final Owner owner, final CompletableFuture<Optional<String>> future, final Function<String, @Nullable Component> check, final String text) {
@@ -447,9 +447,9 @@ record MenusImpl(Owner owner) implements Menus {
             }, () -> { }));
         }
 
-        private @Nullable Component problem() {
+        private @Nullable Component problem(final String candidate) {
             try {
-                return this.owner.call(() -> this.check.apply(this.text));
+                return this.owner.call(() -> this.check.apply(candidate));
             } catch (final Throwable thr) {
                 Owner.LOGGER.error("Could not check a text with {}", this.owner, thr);
                 return Component.text("?");
@@ -457,7 +457,7 @@ record MenusImpl(Owner owner) implements Menus {
         }
 
         private void showResult() {
-            final Component problem = this.problem();
+            final Component problem = this.problem(this.text);
             this.resultSlots.setItem(0, paper(problem == null ? net.minecraft.network.chat.Component.literal(this.text) : PaperAdventure.asVanilla(problem)));
             this.cost.set(0);
         }
@@ -469,6 +469,9 @@ record MenusImpl(Owner owner) implements Menus {
 
         @Override
         public boolean setItemName(final String name) {
+            if (this.acceptedText != null) {
+                return false;
+            }
             final String filtered = StringUtil.filterText(name);
             if (filtered.length() > 50 || filtered.equals(this.text)) {
                 return false;
@@ -489,13 +492,15 @@ record MenusImpl(Owner owner) implements Menus {
                 super.clicked(slot, button, input, player);
                 return;
             }
-            if (slot != 2 || this.accepted || input != ContainerInput.PICKUP && input != ContainerInput.QUICK_MOVE) {
+            if (slot != 2 || this.clicking || this.acceptedText != null || input != ContainerInput.PICKUP && input != ContainerInput.QUICK_MOVE) {
                 return;
             }
             this.clicking = true;
             try {
-                if (this.problem() == null) {
-                    this.accepted = true;
+                final String candidate = this.text;
+                if (this.problem(candidate) == null) {
+                    // Closing is deferred until the next tick. Keep exactly what the validator saw.
+                    this.acceptedText = candidate;
                     inRegion(this.viewer.getBukkitEntity(), handle -> {
                         if (handle.containerMenu == this) {
                             handle.closeContainer();
@@ -530,7 +535,7 @@ record MenusImpl(Owner owner) implements Menus {
                 this.registration = null;
                 registration.cancel();
             }
-            this.owner.run(() -> this.future.complete(this.accepted ? Optional.of(this.text) : Optional.empty()));
+            this.owner.run(() -> this.future.complete(Optional.ofNullable(this.acceptedText)));
         }
     }
 }
