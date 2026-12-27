@@ -14,15 +14,23 @@ public final class Shots {
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> {
             var mc = Minecraft.getInstance();
             if (System.nanoTime() - start > 210_000_000_000L) mc.stop();
+            if (new java.io.File("close.signal").exists()) mc.stop();
             if (mc.player == null || mc.level == null) return;
             if (++ticks == 40) System.out.println("MATRIX READY " + mc.player.getName().getString());
-            if (new java.io.File("close.signal").exists()) mc.stop();
             var signal = java.nio.file.Path.of("cmd.signal");
             if (java.nio.file.Files.exists(signal)) {
                 try {
                     String cmd = java.nio.file.Files.readString(signal);
                     java.nio.file.Files.delete(signal);
-                    if (cmd.equals("openBag")) {
+                    if (cmd.startsWith("project ")) {
+                        try {
+                            Class.forName("shots.ProjectActions").getMethod("act", String.class)
+                                .invoke(null, cmd.substring(8));
+                        } catch (ReflectiveOperationException | LinkageError e) {
+                            System.out.println("PROJECT ERROR");
+                            e.printStackTrace();
+                        }
+                    } else if (cmd.equals("openBag")) {
                         mc.player.getInventory().setSelectedSlot(2);
                         mc.gameMode.useItem(mc.player, net.minecraft.world.InteractionHand.MAIN_HAND);
                     } else if (cmd.equals("closeMenu")) {

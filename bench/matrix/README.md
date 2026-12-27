@@ -75,3 +75,30 @@ Remove-Item Env:BLAST_MATRIX_ROOT
 ~~~
 
 assess.py는 혼합 롤백 및 F의 설치·파괴 이벤트를 검사한다. reload.py는 F에서 교체 전 상자 내용, 보조 손, 두 칸짜리 문, 설치 취소를 검사한다. 이어 각 서버를 재시작하고 시험 청크를 로드해 블록이 저장됐는지 대조한다. 출력 폴더가 이미 있으면 새 폴더로 시작한다.
+
+## 13-3단계 기능 회귀
+
+JDK 25의 java, javac, jar를 PATH에 둔다. 정지된 13-2단계 D 서버를 새 시험 루트의 D/server와 AE/server로 각각 복제한다. 동일한 월드·권한·합성 계정이 필요하다. 두 서버는 순차 실행하며 TCP와 NeoVoIce UDP 모두 127.0.0.1로 제한한다. CraftProbe는 AE 복제본에서만 사용한다. 시험에서는 블록, 소지품과 게임 모드를 바꾸며 Bot00의 연결을 한 번 끊는다.
+
+~~~powershell
+$jar = (Resolve-Path projects/youer/build/libs/blast-26.3-f7b38528-server.jar).Path
+$root = (Resolve-Path run/stage13-3-repeat).Path
+$env:BLAST_MATRIX_ROOT = $root
+.\bench\matrix\prepare.ps1 -Target "$root/client2" -ProjectFeatures
+foreach ($mode in "mixed","drive","cut","resume","phone","persist") {
+    python bench/matrix/desktop.py $jar D $mode $mode
+    if ($LASTEXITCODE -ne 0) { throw $mode }
+}
+python bench/matrix/assess.py D
+if ($LASTEXITCODE -ne 0) { throw "rollback" }
+python bench/matrix/verify_features.py "$root/D" drive cut resume phone persist
+if ($LASTEXITCODE -ne 0) { throw "features" }
+Copy-Item "$root/craftprobe.jar" "$root/AE/server/mods"
+python bench/matrix/craft.py $jar "$root/AE"
+if ($LASTEXITCODE -ne 0) { throw "craft" }
+Remove-Item Env:BLAST_MATRIX_ROOT
+~~~
+
+drive는 차량 충돌 판정 엔티티와 상호작용한다. cut과 resume은 가방 첫 칸과 단축바를 교환한다. phone과 persist는 같은 합성 번호와 실행별 고유 문자를 대조하므로 순서를 지킨다. 두 계정의 기존 잔액은 각각 75와 35다. verify_features.py의 마지막 다섯 인수는 각 실행의 결과 폴더명이다. 시험 로그에는 합성 기기 정보가 있어 저장소에 올리지 않는다. 실시간 음성은 판정하지 않는다.
+
+API 시험은 [기존 안내](../README.md)에 따라 실행한다. 모드별 서버의 마지막 경로명은 반드시 api-gated, api-parallel, api-safe로 지정한다. 시험 플러그인이 그 이름으로 게이트와 리전 분리 기대값을 선택한다. 11단계와 같은 blast.yml, threading.yml, commands.yml, worlds.yml을 사용한다. 내장 명령을 켜고 worlds.blastkept에 youer=true, environment=NORMAL, flat=true를 지정한다. 기본 설정만으로 실행하면 SettingsChecks 또는 월드 로드 항목이 빠진다.

@@ -141,6 +141,11 @@ try:
     for key in ["Inventory", "Pos", "Dimension"]:
         cmd("minecraft:data get entity Bot00 " + key)
     cmd("list")
+    if sys.argv[4] in ("persist", "drive", "phone", "cut", "resume"):
+        if case != "D":
+            raise ValueError("Project features require the D clone")
+        from features import exercise
+        exercise(cmd, out, sys.argv[4])
     if case == "D" and sys.argv[4] == "seed":
         cmd("1 /pos1 641,200,641")
         cmd("1 /pos2 642,205,643")

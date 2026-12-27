@@ -1,0 +1,7 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "GPL-3.0"
+[[mods]]
+modId = "craftprobe"
+version = "1.0"
+displayName = "CraftProbe"
