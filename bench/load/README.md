@@ -74,3 +74,44 @@ python -B bench/load/export.py "$dir/load" "$dir/report"
 - 계측은 서버 JVM의 `-Dblast.bench.traceChunkWaits=true`와 [waits.jfc](waits.jfc)를 함께 사용한다. 데이터를 수집하지 않을 때는 두 옵션을 모두 뺀다. JFR 원본은 공유하지 않는다.
 - 활동 구간 안에서 시작·완료된 플레이어별 청크 요청만 집계한다. load는 로드 요청부터 로드 확인까지, stored와 generate는 다음 단계 요청부터 완전한 청크 확인까지다. 두 번째 단계 요청 시 저장 상태가 FULL이면 stored, 나머지는 generate다. 실제 계산, 큐 순서와 다음 틱에서의 확인 지연이 포함된다. 요청 전 속도 제한 대기, 취소된 요청, 구간 경계에 걸친 요청은 빠진다. 단계별 p95를 합산하지 않는다.
 - regions.csv는 요청 시점의 리전 ID별 통계와 전체(all)를 포함한다. ID는 회차 간 비교할 수 없고 -1은 리전 미확인이다. routes.csv의 worst100은 해당 단계 요청 100건 이상인 리전별 p95 중 최댓값이다. busy는 LoadProbe 대표 리전으로 요청 리전 ID와 일치한다고 가정하지 않는다.
+
+## 15-4단계 · 이동에 따른 리전 병합과 분리
+
+[15-3단계](#15-3단계--분산-활동용-지형-준비와-청크-대기-계측)와 같은 준비 파일을 사용한다. 이전 단계의 월드와 플러그인을 덮어쓰지 않는다. $jar에 15-4단계 서버 빌드를 지정한다. 검증 대상 설정은 [run.py](run.py)의 ROUTES에 정의한다.
+
+~~~powershell
+$dir = "run/stage15-4"
+New-Item -Type Directory -Force $dir
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$dir/classes" bench/load/terrain/TerrainPrep.java
+jar cf "$dir/terrain.jar" -C "$dir/classes" . -C bench/load/terrain plugin.yml
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$dir/probe" bench/load/probe/LoadProbe.java
+jar cf "$dir/loadprobe.jar" -C "$dir/probe" . -C bench/load/probe plugin.yml
+python -B bench/load/prepare.py $jar --crossing
+python -B bench/load/prepare.py $jar --crossing --separate
+python -B bench/load/prepare.py $jar --crossing --close
+python -B bench/load/study.py $jar wide:24:bridge:spreadT25-1 wide:24:recheck:spreadT25-1
+python -B bench/load/study.py $jar wide:24:near:spreadT25-1 wide:24:adaptive:spreadT25-1
+javac -d "$dir/jfrtool" bench/load/JfrSummary.java bench/load/ChunkWaitSummary.java
+Get-ChildItem "$dir/load/*/metrics.json" | ForEach-Object {
+    java -cp "$dir/jfrtool" ChunkWaitSummary $_.Directory.FullName
+}
+python -B bench/load/crossing_report.py
+python -B bench/load/export.py "$dir/load" "$dir/report"
+~~~
+
+모든 조건에서 시야 거리 10, 구획 지수 2를 유지한다. 배치에 따라 거점 간 이동 구간을 포함한 원본을 별도로 준비한다. 부하 시험 인원은 25, 50, 60, 100 순서로 이전 회차의 중단 기준을 확인하고 늘린다. 동일 조건 재실행 시 회차 번호를 변경한다.
+
+| 이름 | 거점 간격 | 시뮬레이션 거리 | 플레이어당 초당 / 동시 로드 | 시험 옵션 |
+|---|---:|---:|---:|---|
+| cross | 640 | 10 | 35 / 6 | 없음 |
+| near | 640 | 3 | 35 / 6 | 없음 |
+| limited | 640 | 3 | 25 / 2 | 없음 |
+| adaptive | 640 | 3 | 35 / 6 | paceDistantLoads |
+| close | 320 | 3 | 35 / 6 | paceDistantLoads |
+| bridge | 1,280 | 10 | 35 / 6 | 없음 |
+| recheck | 1,280 | 10 | 35 / 6 | recheckLinks |
+
+- 지형 준비 시 각각 320, 640, 1,280블록에 해당하는 20, 40, 80청크 간격을 사용한다. 이동 봇은 첫 거점의 Z축에서 6블록 떨어진 곳에서 출발한다. 5~37초 동안 +X 방향으로 초당 20블록 이동을 요청하고 39초에 원점 근처로 돌아온다. 1,280블록 배치에서는 중간 지점까지 이동한다.
+- LoadProbe는 5초마다 플레이어 스케줄러에서 서버 좌표와 두 거점 ID를 조회한다. 두 ID는 원자적 스냅샷이 아니므로 JFR 기록과 대조한다. 서버 표본 10개 이상, 경로 표본 5개 이상, 시작점 부근·500블록 이상 이동·원점 복귀를 검사한다.
+- [crossing_report.py](crossing_report.py)는 positions.csv와 crossings.csv를 만든다. changes.csv는 회차별 폴더에 둔다. 분리 한 번에 대상별 여러 행이 생기므로 원본 리전 ID별로 묶는다. 전체 병합 횟수에는 플레이어가 없는 임시 리전도 포함된다. pair_merge_ms와 pair_split_ms는 최초 관측한 두 거점의 ID 변화를 추적한다. 분리 후 별개 ID를 관측하지 못한 경우 분리 시각을 비워 둔다.
+- 대기 시간 표의 paced는 load 중 한 번에 한 건으로 제한한 경우를 따로 집계한 부분집합이다. 합산하지 않는다. [crossing.jfc](crossing.jfc)는 20ms 간격의 실행 표본도 기록한다. JfrSummary에 두 번째 인자로 waits.jfr을 주면 분석할 수 있다. 이 설정에서 GC와 객체 할당은 기록하지 않으므로 GC는 gc.log에서 확인한다.

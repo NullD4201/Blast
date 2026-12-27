@@ -21,16 +21,28 @@ public final class ChunkWaitSummary {
             var start = JfrSummary.boundary(lines, "START");
             var end = JfrSummary.boundary(lines, "END");
             var groups = new TreeMap<String, List<Long>>();
-            try (var file = new RecordingFile(dir.resolve("waits.jfr"))) {
+            try (var file = new RecordingFile(dir.resolve("waits.jfr"));
+                 var changes = Files.newBufferedWriter(dir.resolve("changes.csv"))) {
+                changes.write("time_ms,action,source,target\n");
                 while (file.hasMoreEvents()) {
                     var event = file.readEvent();
-                    if (!event.getEventType().getName().equals("blast.ChunkWait")
-                            || event.getStartTime().isBefore(start) || event.getEndTime().isAfter(end)) continue;
+                    if (event.getStartTime().isBefore(start) || event.getEndTime().isAfter(end)) continue;
+                    if (event.getEventType().getName().equals("blast.RegionChange")) {
+                        changes.write(java.time.Duration.between(start, event.getStartTime()).toMillis() + ","
+                            + (event.getBoolean("split") ? "split" : "merge") + ","
+                            + event.getLong("source") + "," + event.getLong("target") + "\n");
+                        continue;
+                    }
+                    if (!event.getEventType().getName().equals("blast.ChunkWait")) continue;
                     String phase = event.getString("phase");
                     long region = event.getLong("region");
                     long nanos = event.getDuration().toNanos();
                     groups.computeIfAbsent(phase + "," + region, k -> new ArrayList<>()).add(nanos);
                     groups.computeIfAbsent(phase + ",all", k -> new ArrayList<>()).add(nanos);
+                    if (event.hasField("paced") && event.getBoolean("paced")) {
+                        groups.computeIfAbsent("paced," + region, k -> new ArrayList<>()).add(nanos);
+                        groups.computeIfAbsent("paced,all", k -> new ArrayList<>()).add(nanos);
+                    }
                 }
             }
             if (groups.isEmpty()) throw new IllegalStateException("No chunk waits in " + dir);

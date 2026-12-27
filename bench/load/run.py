@@ -13,6 +13,7 @@ import psutil
 
 ROOT = Path("run/stage15")
 ROUTE = Path("run/stage15-3")
+CROSSING = Path("run/stage15-4")
 
 
 class Route(NamedTuple):
@@ -21,7 +22,10 @@ class Route(NamedTuple):
     grid: int = 4
     load_rate: int = 100
     concurrent: int = 0
-    separate: bool = False
+    stride: int = 40
+    simulation: int | None = None
+    pace: bool = False
+    recheck: bool = False
 
     def settings(self):
         return ("_version: 31\n"
@@ -41,8 +45,15 @@ ROUTES = {
     "balanced": Route(True, 7, 2, 35, 6),
     "short": Route(True, 5, 2, 35, 6),
     "steady": Route(True, 5, 2, 25, 2),
-    "apart": Route(True, 5, 2, 25, 2, separate=True),
-    "fullview": Route(True, 10, 2, 35, 6, separate=True),
+    "apart": Route(True, 5, 2, 25, 2, stride=80),
+    "fullview": Route(True, 10, 2, 35, 6, stride=80),
+    "cross": Route(True, 10, 2, 35, 6, simulation=10),
+    "bridge": Route(True, 10, 2, 35, 6, stride=80, simulation=10),
+    "near": Route(True, 10, 2, 35, 6, simulation=3),
+    "limited": Route(True, 10, 2, 25, 2, simulation=3),
+    "recheck": Route(True, 10, 2, 35, 6, stride=80, simulation=10, recheck=True),
+    "adaptive": Route(True, 10, 2, 35, 6, simulation=3, pace=True),
+    "close": Route(True, 10, 2, 35, 6, stride=20, simulation=3, pace=True),
 }
 
 SEED = Path("run/bench/api-gated")
@@ -58,6 +69,17 @@ def slow(data):
             readings = data[scope]
             series.append([(a[0]+b[0])/2 for a, b in zip(readings[::2], readings[1::2])])
     return any(max(values[i:i+3]) < 15 for values in series for i in range(len(values)-2))
+
+
+def crossing_samples(log, spacing, row):
+    samples = []
+    for stamp, x, z, region, left, right in re.findall(
+            r"CROSS (\S+Z) x=(-?\d+) z=(-?\d+) region=(-?\d+) left=(-?\d+) right=(-?\d+)", log):
+        samples.append(dict(time=stamp, x=int(x), z=int(z), region=int(region), left=int(left), right=int(right)))
+    path = [s["x"] - spacing for s in samples if abs(s["z"] - (row * spacing + 6)) <= 2]
+    returned = bool(samples and abs(samples[-1]["x"] - 8) <= 2 and abs(samples[-1]["z"]) <= 2)
+    return dict(samples=samples, distance=max(path, default=0), returned=returned,
+                valid=len(samples) >= 10 and len(path) >= 5 and min(path) <= 60 and max(path) >= 500 and returned)
 
 
 def reconnect_ms(console, expected_mode=None):
@@ -94,6 +116,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     extra = []
     root = ROOT
     route = None
+    crossing = False
     if study:
         layout, heap, tag = study
         route = ROUTES.get(tag)
@@ -110,21 +133,31 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
         if tag in ("fin", "reset"):
             options.append("-Dblast.bench.disconnect=" + tag)
         if route:
+            crossing = route.simulation is not None
+            stride = route.stride
+            options.append(f"-Dblast.bench.stride={stride}")
+            if crossing:
+                options.extend(["-Dblast.bench.crossing=true", f"-Dblast.bench.simulation={route.simulation}"])
+                extra.extend(["-Dblast.bench.traceRegionChanges=true", f"-Dblast.bench.stride={stride}",
+                              f"-Dblast.bench.row={1 + (count * 3 + 99) // 100}"])
+                if route.pace:
+                    extra.append("-Dblast.region.paceDistantLoads=true")
+                if route.recheck:
+                    extra.append("-Dblast.region.recheckLinks=true")
             options.append(f"-Dblast.bench.view={route.view}")
-            if route.separate:
-                options.append("-Dblast.bench.separate=true")
             extra += ["-Dblast.bench.traceChunkWaits=true",
                       "-XX:StartFlightRecording=filename=waits.jfr,settings=waits.jfc,dumponexit=true"]
-        root = ROUTE / "load" if route else study_root
+        root = (CROSSING if crossing else ROUTE) / "load" if route else study_root
         name = f"{layout}{heap}-{tag}-{name}"
     if psutil.virtual_memory().available < (heap + 6) * 2**30 or shutil.disk_usage(".").free < 20 * 2**30:
         raise RuntimeError("Insufficient free memory or disk")
     folder = root / name
     folder.mkdir(parents=True, exist_ok=False)
     if route:
-        shutil.copy2(Path(__file__).with_name("waits.jfc"), folder)
+        settings_file = "crossing.jfc" if crossing else "waits.jfc"
+        shutil.copy2(Path(__file__).with_name(settings_file), folder / "waits.jfc")
         if route.prepared:
-            source = ROUTE / ("separate" if route.separate else "terrain")
+            source = root.parent / {20: "close", 40: "terrain", 80: "separate"}[stride]
             if (source / "complete").read_text().strip() != "20261222":
                 raise ValueError("Run prepare.py first")
             shutil.copytree(source / "world", folder / "world", ignore=shutil.ignore_patterns("players", "session.lock"))
@@ -139,7 +172,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     cmd = ["java", "--enable-native-access=ALL-UNNAMED", *options]
     if scenario == "T":
         (folder / "plugins").mkdir()
-        shutil.copy2(ROOT / "loadprobe.jar", folder / "plugins")
+        shutil.copy2((CROSSING if crossing else ROOT) / "loadprobe.jar", folder / "plugins")
         if terrain in ("spread", "saved"):
             cmd.append("-Dblast.bench.distributed=true")
     if terrain in ("replay", "replay12", "saved"):
@@ -203,9 +236,12 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     data["connection_errors"] = log.count("Exception caught in connection")
     if study:
         data["reconnect_ms"] = reconnect_ms(console, tag if tag in ("fin", "reset") else "close")
+    if crossing:
+        data["crossing"] = crossing_samples(log, stride * 16, 1 + (count * 3 + 99) // 100)
     data["review"] = bool(not data["alive"] or data["joined"] != count or data["lost"] or data["playing"] != count
             or data["entries"] != count + (3 if scenario in ("S", "T") else 0)
             or data["log_errors"] or b"Bot shutdown" in console
+            or (crossing and not data["crossing"]["valid"])
             or (study is not None and len(data["reconnect_ms"]) != data["entries"] - count)
             or re.search("OutOfMemoryError|Exception caught in connection|Failed to save", log)
             or data.get("mismatch", [0]) != [0] or len(windows) < 6)

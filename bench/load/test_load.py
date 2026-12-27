@@ -3,11 +3,32 @@ import json
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
-from run import ROUTES, reconnect_ms, run, slow
+from run import ROUTES, crossing_samples, reconnect_ms, run, slow
 from route_report import summarize
+from crossing_report import link_times
 
 
 class GuardTests(unittest.TestCase):
+    def test_split_needs_distinct_hub_observations(self):
+        points = [dict(seconds=5, left=1, right=2), dict(seconds=20, left=3, right=3)]
+        events = [dict(time_ms=t, action=action, source=a, target=b)
+                  for t, action, a, b in [(5100, "merge", 1, 3), (15000, "merge", 2, 3),
+                                          (16000, "split", 5, 6), (54000, "split", 3, 7),
+                                          (54000, "split", 3, 8)]]
+        self.assertEqual(link_times(points, events), (15000, ""))
+        points.append(dict(seconds=55, left=7, right=8))
+        self.assertEqual(link_times(points, events), (15000, 54000))
+
+    def test_crossing_requires_progress_and_return(self):
+        def position(x, z):
+            return f"CROSS 2026-12-27T10:00:00Z x={x} z={z} region=0 left=1 right=2\n"
+        path = "".join(position(640 + x, 1286) for x in range(0, 601, 100))
+        returned = position(8, 0) * 4
+        self.assertTrue(crossing_samples(path + returned, 640, 2)["valid"])
+        for log in (path, "", position(640, 1286) * 7 + returned, path * 2):
+            self.assertFalse(crossing_samples(log, 640, 2)["valid"])
+        self.assertFalse(crossing_samples(path + returned, 640, 3)["valid"])
+
     def test_route_scope(self):
         for name in ("newS60-1", "savedT25-1", "denseT25-1", "spreadT10-1"):
             with self.subTest(name=name), self.assertRaises(ValueError):
@@ -16,7 +37,8 @@ class GuardTests(unittest.TestCase):
         self.assertFalse(ROUTES["fresh"].prepared)
         self.assertTrue(ROUTES["prepared"].prepared)
         for left, right in (("steady", "apart"), ("fine", "fullview")):
-            self.assertEqual(ROUTES[left]._replace(separate=True), ROUTES[right])
+            self.assertEqual(ROUTES[left]._replace(stride=80), ROUTES[right])
+        self.assertEqual(ROUTES["adaptive"]._replace(stride=20), ROUTES["close"])
 
     def test_request_region_totals(self):
         with TemporaryDirectory() as temp:

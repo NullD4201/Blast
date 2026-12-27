@@ -56,7 +56,7 @@ public final class JfrSummary {
         var leaves = new HashMap<String, Long>();
         var allocation = new HashMap<String, Long>();
         var storageSites = new HashMap<String, Long>();
-        try (var recording = new RecordingFile(dir.resolve("server.jfr"))) {
+        try (var recording = new RecordingFile(dir.resolve(args.length > 1 ? args[1] : "server.jfr"))) {
             while (recording.hasMoreEvents()) {
                 var event = recording.readEvent();
                 if (event.getStartTime().isBefore(start) || !event.getStartTime().isBefore(end)) continue;

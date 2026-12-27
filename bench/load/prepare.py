@@ -11,9 +11,17 @@ from run import SEED, FLAGS, ROUTE
 root = ROUTE
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("jar", type=Path)
-parser.add_argument("--separate", action="store_true")
+spacing = parser.add_mutually_exclusive_group()
+spacing.add_argument("--separate", action="store_true")
+spacing.add_argument("--close", action="store_true")
+parser.add_argument("--crossing", action="store_true")
 args = parser.parse_args()
-folder = root / ("separate" if args.separate else "terrain")
+if args.close and not args.crossing:
+    parser.error("--close requires --crossing")
+if args.crossing:
+    root = Path("run/stage15-4")
+stride = 20 if args.close else 80 if args.separate else 40
+folder = root / {20: "close", 40: "terrain", 80: "separate"}[stride]
 jar = args.jar.resolve(strict=True)
 if psutil.virtual_memory().available < 22 * 2**30 or shutil.disk_usage(".").free < 30 * 2**30:
     raise RuntimeError("Insufficient memory or disk")
@@ -28,7 +36,8 @@ shutil.copy2(root / "terrain.jar", folder / "plugins")
 ready = False
 with (folder / "console.txt").open("wb") as log, subprocess.Popen(
     ["java", "-Xms1G", "-Xmx16G", "-XX:ActiveProcessorCount=24", *FLAGS,
-     "-Dblast.bench.prepare=true", f"-Dblast.bench.separate={str(args.separate).lower()}",
+     "-Dblast.bench.prepare=true", f"-Dblast.bench.stride={stride}",
+     f"-Dblast.bench.crossing={str(args.crossing).lower()}",
      "-jar", str(jar), "nogui"], cwd=folder,
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
 ) as proc:

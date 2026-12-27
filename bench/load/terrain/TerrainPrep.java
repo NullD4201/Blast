@@ -34,7 +34,11 @@ public final class TerrainPrep extends JavaPlugin {
             var cells = new LinkedHashSet<Cell>();
             // Flight starts within 8 blocks of origin, then 60 seconds at 5.6 blocks/s.
             square(cells, 0, 0, 34);
-            int stride = Boolean.getBoolean("blast.bench.separate") ? 80 : 40;
+            int stride = Integer.getInteger("blast.bench.stride", 40);
+            if (Boolean.getBoolean("blast.bench.crossing")) {
+                for (int row = 2; row <= 4; row++)
+                    for (int x = stride; x <= stride * 2; x++) square(cells, x, stride * row, 12);
+            }
             for (int n : new int[] {25, 50, 60, 100}) {
                 for (int i = 0; i < n; i++) {
                     int group = i * 100 / n;

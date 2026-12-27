@@ -585,7 +585,8 @@ public final class BlastBench {
         }
         Files.writeString(o.dir.resolve("server.properties"), String.join("\n",
             "online-mode=false", "server-ip=127.0.0.1", "server-port=" + o.port, "level-seed=20261222",
-            "view-distance=" + VIEW, "simulation-distance=" + VIEW, "gamemode=creative", "force-gamemode=true",
+            "view-distance=" + VIEW, "simulation-distance=" + Integer.getInteger("blast.bench.simulation", VIEW),
+            "gamemode=creative", "force-gamemode=true",
             "max-players=200", "white-list=false", "enforce-whitelist=false", "spawn-protection=0", "allow-flight=true", "enforce-secure-profile=false",
             "difficulty=easy", "pause-when-empty-seconds=-1", "") );
         // 봇이 한꺼번에 접속하므로 접속 간격 제한만 해제하고 나머지는 각 서버의 기본값을 사용한다.
@@ -699,14 +700,17 @@ public final class BlastBench {
         switch (o.scenario) {
             case "I", "M" -> { }
             case "T" -> {
+                double spacing = Boolean.getBoolean("blast.bench.distributed")
+                    ? 16 * Integer.getInteger("blast.bench.stride", Boolean.getBoolean("blast.bench.separate") ? 80 : 40) : 12;
                 for (Bot b : bots) {
                     double a = 2 * Math.PI * b.index / o.bots;
-                    if (group(b, o.bots) < 30) {
+                    if (b.index == 0 && Boolean.getBoolean("blast.bench.crossing")) {
+                        int row = 1 + (o.bots * 3 + 99) / 100;
+                        teleport(console, b, spacing, spacing * row + 6);
+                    } else if (group(b, o.bots) < 30) {
                         b.velX = 5.6 * Math.cos(a);
                         b.velZ = 5.6 * Math.sin(a);
                     } else if (group(b, o.bots) < 90) {
-                        double spacing = Boolean.getBoolean("blast.bench.distributed")
-                            ? (Boolean.getBoolean("blast.bench.separate") ? 1280 : 640) : 12;
                         teleport(console, b, spacing * (1 + b.index % 10), spacing * (1 + b.index / 10));
                     }
                 }
@@ -928,6 +932,12 @@ public final class BlastBench {
 
     // Local vanilla workload only. It does not exercise plugin protection, trades or mod recipes.
     static void mix(OutputStream console, List<Bot> bots, int second) throws IOException {
+        if (Boolean.getBoolean("blast.bench.crossing")) {
+            Bot traveller = bots.getFirst();
+            if (second == 5) traveller.velX = 20;
+            if (second == 37) traveller.velX = 0;
+            if (second == 39) teleport(console, traveller, 8, 0);
+        }
         var random = new java.util.Random(second);
         StringBuilder commands = new StringBuilder();
         for (Bot bot : bots) {
