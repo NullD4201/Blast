@@ -481,6 +481,11 @@ public final class TickRegionScheduler {
         public final boolean isFallingBehind() {
             return this.recentTickNanos > TIME_BETWEEN_TICKS;
         }
+
+        /** Reserve 40% of the tick for spikes while loading distant chunks. Region thread only. */
+        public final boolean hasLimitedLoadHeadroom() {
+            return this.recentTickNanos > TIME_BETWEEN_TICKS * 0.6;
+        }
         // Blast end
 
         @Override

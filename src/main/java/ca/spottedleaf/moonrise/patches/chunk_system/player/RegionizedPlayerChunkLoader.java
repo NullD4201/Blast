@@ -415,6 +415,7 @@ public final class RegionizedPlayerChunkLoader {
         // Blast - opt-in diagnostics. Each player owns its pending tickets on the region thread.
         private static final boolean TRACE_WAITS = Boolean.getBoolean("blast.bench.traceChunkWaits");
         private static final boolean PACE_DISTANT_LOADS = Boolean.getBoolean("blast.region.paceDistantLoads");
+        private static final boolean EARLY_PACING = Boolean.getBoolean("blast.region.earlyPacing");
         private final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<ChunkWait> waits =
             TRACE_WAITS ? new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>() : null;
 
@@ -705,6 +706,12 @@ public final class RegionizedPlayerChunkLoader {
         }
         // Blast end
 
+        private static boolean shouldPaceLoads() {
+            if (!EARLY_PACING) return PACE_DISTANT_LOADS && isRegionBehind();
+            final var region = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion();
+            return region != null && region.getData().getRegionSchedulingHandle().hasLimitedLoadHeadroom();
+        }
+
         void updateQueues(final long time) {
             TickThread.ensureTickThread(this.player, "Cannot tick player chunk loader async");
             if (this.removed) {
@@ -749,7 +756,7 @@ public final class RegionizedPlayerChunkLoader {
             // Avoid a catch-up burst on an already late region. The queue is distance ordered.
             int maxLoadsThisTick = (int)this.chunkLoadTicketLimiter.takeAllocation(maxLoads);
             boolean paced = false;
-            if (PACE_DISTANT_LOADS && maxLoadsThisTick > 1 && isRegionBehind()) {
+            if (maxLoadsThisTick > 1 && shouldPaceLoads()) {
                 final long first = this.loadQueue.firstLong();
                 final int dx = CoordinateUtils.getChunkX(first) - this.lastChunkX;
                 final int dz = CoordinateUtils.getChunkZ(first) - this.lastChunkZ;
