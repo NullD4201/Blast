@@ -3,13 +3,20 @@ import json
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
-from run import ROUTES, crossing_samples, repeat_samples, reconnect_ms, run, slow
+from run import ROUTES, crossing_samples, hopper_results, repeat_samples, reconnect_ms, run, slow
 from repeat_report import timing
 from route_report import summarize
 from crossing_report import link_times
 
 
 class GuardTests(unittest.TestCase):
+    def test_hopper_coverage(self):
+        for count, first, last in [(25, 19, 22), (50, 38, 44), (60, 45, 53), (100, 75, 89)]:
+            lines = [f"HOPPER_OK {s} {i}" for s in range(7, 120, 10) for i in range(first, last+1)]
+            self.assertFalse(hopper_results("\n".join(reversed(lines)), count)["hopper_failed"])
+            for bad in [lines[:-1], lines[:-1] + lines[:1], lines + ["not a container"]]:
+                self.assertTrue(hopper_results("\n".join(bad), count)["hopper_failed"])
+
     def test_scheduling_overlap(self):
         ticks = [dict(end=end, work=1000000, late=late, intermediate=0, periods=periods)
                  for end, late, periods in [(11000000, 10000000, 1), (90000000, 9999999, 1),

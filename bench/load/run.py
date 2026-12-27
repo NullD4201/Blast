@@ -29,6 +29,7 @@ class Route(NamedTuple):
     recheck: bool = False
     repeat: bool = False
     workers: int = -1
+    local_hoppers: bool = False
 
     def settings(self):
         return ("_version: 31\n"
@@ -65,6 +66,10 @@ for key, stride, simulation in (("city", 20, 3), ("town", 40, 3), ("far", 80, 10
     ROUTES[key + "split"] = base._replace(recheck=True)
     ROUTES[key + "both"] = base._replace(pace=True, recheck=True)
     ROUTES[key + "pool"] = ROUTES[key + "both"]._replace(workers=12)
+    for suffix in ("", "pace", "split", "both", "pool"):
+        ROUTES[key + "local" + suffix] = ROUTES[key + suffix]._replace(local_hoppers=True)
+    if simulation == 3:
+        ROUTES[key + "short"] = ROUTES[key + "localboth"]._replace(view=5)
 
 SEED = Path("run/bench/api-gated")
 FLAGS = ["-XX:+UnlockExperimentalVMOptions", "-XX:G1ReservePercent=20",
@@ -134,6 +139,13 @@ def reconnect_ms(console, expected_mode=None):
     return delays
 
 
+def hopper_results(log, count):
+    expected = [(second, i) for second in range(7, 120, 10)
+                for i in range(count) if 75 <= i * 100 // count < 90]
+    completed = sorted((int(s), int(i)) for s, i in re.findall(r"HOPPER_OK (\d+) (\d+)", log))
+    return dict(hopper_done=len(completed), hopper_failed=completed != expected or "not a container" in log)
+
+
 def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     match = re.fullmatch(r"(new|replay|verify|dense|spread|saved|heap12|replay12)([IRLMST])(10|25|50|60|100)-[1-9]", name)
     if not match:
@@ -179,6 +191,8 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
                 if route.recheck:
                     extra.append("-Dblast.region.recheckLinks=true")
                 if repeat:
+                    if route.local_hoppers:
+                        options.append("-Dblast.bench.localHoppers=true")
                     options.append("-Dblast.bench.travellers=3")
                     extra.extend(["-Dblast.bench.travellers=3", "-Dblast.bench.traceGlobal=true"])
             options.append(f"-Dblast.bench.view={route.view}")
@@ -276,7 +290,11 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     if crossing:
         data["crossing"] = (repeat_samples if repeat else crossing_samples)(log, stride * 16, 1 + (count * 3 + 99) // 100)
     data["windows"] = 12 if repeat else 6
-    data["review"] = bool(not data["alive"] or data["joined"] != count or data["lost"] or data["playing"] != count
+    if repeat:
+        data["container_errors"] = log.count("not a container")
+        if route.local_hoppers:
+            data.update(hopper_results(log, count))
+    data["review"] = bool(data.get("hopper_failed") or not data["alive"] or data["joined"] != count or data["lost"] or data["playing"] != count
             or data["entries"] != count + (6 if repeat else 3 if scenario in ("S", "T") else 0)
             or data["log_errors"] or b"Bot shutdown" in console
             or (crossing and not data["crossing"]["valid"])

@@ -957,6 +957,10 @@ public final class BlastBench {
             } else if (group < 75 && second % 10 == 6) {
                 commands.append("summon zombie %d %d %d%n".formatted(x,FLY_Y,z));
             } else if (group >= 75 && second % 10 == 7) {
+                if (Boolean.getBoolean("blast.bench.localHoppers")) {
+                    commands.append("loadsample hopper %d %d %d %d %d%n".formatted(x,y+1,z+3,second,bot.index));
+                    continue;
+                }
                 commands.append("setblock %d %d %d chest%n".formatted(x,y+1,z+3));
                 commands.append("setblock %d %d %d hopper[facing=east]%n".formatted(x-1,y+1,z+3));
                 commands.append("item replace block %d %d %d container.0 with stone 16%n".formatted(x-1,y+1,z+3));

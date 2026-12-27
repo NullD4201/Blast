@@ -37,6 +37,13 @@ def report(folder):
     with (folder / "pauses.csv").open() as stream:
         pauses = [(int(r["start"]), int(r["end"])) for r in csv.DictReader(stream)]
     summary.update(timing(ticks, pauses))
+    log = (folder / f"bench-T-{data['cpu']}.log").read_text(errors="replace")
+    summary["container_errors"] = log.count("not a container")
+    summary["hopper_done"] = data.get("hopper_done", "")
+    summary["review"] |= bool(summary["container_errors"])
+    summary["long_work"] = sum(r["work"] > 50_000_000 for r in ticks)
+    summary["start_missed"] = sum(r["periods"] - 1 for r in ticks if r["end"] < 20_000_000_000)
+    summary["reconnect_max_ms"] = max(data["reconnect_ms"], default="")
     summary["paced"] = sum(int(w["count"]) for w in waits if w["phase"] == "paced" and w["region"] == "all")
     summary["travel"] = data["crossing"]["valid"]
     previous = None

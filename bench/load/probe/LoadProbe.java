@@ -4,6 +4,11 @@ import io.papermc.paper.threadedregions.RegionizedServer;
 import io.papermc.paper.threadedregions.TickRegionScheduler.RegionScheduleHandle;
 import java.util.Arrays;
 import java.util.Locale;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.type.Hopper;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
@@ -14,6 +19,26 @@ public final class LoadProbe extends JavaPlugin {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof ConsoleCommandSender)) return false;
+        if (args.length > 0) {
+            if (args.length != 6 || !args[0].equals("hopper")) return false;
+            int x = Integer.parseInt(args[1]), y = Integer.parseInt(args[2]), z = Integer.parseInt(args[3]);
+            var world = Bukkit.getWorlds().getFirst();
+            Bukkit.getRegionScheduler().execute(this, world, x >> 4, z >> 4, () -> {
+                if (!Bukkit.isOwnedByCurrentRegion(world, (x - 1) >> 4, z >> 4)) return;
+                var chest = world.getBlockAt(x, y, z);
+                var block = world.getBlockAt(x - 1, y, z);
+                if (chest.getType() != Material.CHEST) chest.setType(Material.CHEST);
+                Hopper hopper = (Hopper) Material.HOPPER.createBlockData();
+                hopper.setFacing(BlockFace.EAST);
+                if (!block.getBlockData().equals(hopper)) block.setBlockData(hopper);
+                var inventory = ((org.bukkit.block.Hopper) block.getState()).getInventory();
+                inventory.setItem(0, new ItemStack(Material.STONE, 16));
+                var item = inventory.getItem(0);
+                if (chest.getType() == Material.CHEST && item != null && item.getType() == Material.STONE
+                        && item.getAmount() == 16) getLogger().info("HOPPER_OK " + args[4] + " " + args[5]);
+            });
+            return true;
+        }
         long now = System.nanoTime();
         sample("global", RegionizedServer.getGlobalTickData(), now);
         sample("busy", blast.region.RegionStats.current(), now);
