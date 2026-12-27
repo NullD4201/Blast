@@ -70,6 +70,9 @@ for key, stride, simulation in (("city", 20, 3), ("town", 40, 3), ("far", 80, 10
         ROUTES[key + "local" + suffix] = ROUTES[key + suffix]._replace(local_hoppers=True)
     if simulation == 3:
         ROUTES[key + "short"] = ROUTES[key + "localboth"]._replace(view=5)
+        ROUTES[key + "smooth"] = ROUTES[key + "localboth"]._replace(load_rate=12, concurrent=1)
+        ROUTES[key + "light"] = ROUTES[key + "smooth"]._replace(view=7, load_rate=8)
+        ROUTES[key + "small"] = ROUTES[key + "localboth"]._replace(grid=1)
 
 SEED = Path("run/bench/api-gated")
 FLAGS = ["-XX:+UnlockExperimentalVMOptions", "-XX:G1ReservePercent=20",

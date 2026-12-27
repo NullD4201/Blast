@@ -6,7 +6,7 @@ import re
 
 from crossing_report import instant, link_times
 from route_report import summarize
-from run import REPEAT
+from run import REPEAT, ROUTES, hopper_results, repeat_samples
 
 
 def timing(rows, pauses):
@@ -38,16 +38,24 @@ def report(folder):
         pauses = [(int(r["start"]), int(r["end"])) for r in csv.DictReader(stream)]
     summary.update(timing(ticks, pauses))
     log = (folder / f"bench-T-{data['cpu']}.log").read_text(errors="replace")
+    route = ROUTES[data["label"].split("-")[1]]
+    count = data["bots"]
+    for key in ("bots", "joined", "lost", "connection_errors", "log_errors"):
+        summary[key] = data[key]
+    summary["reconnects"] = len(data["reconnect_ms"])
     summary["container_errors"] = log.count("not a container")
-    summary["hopper_done"] = data.get("hopper_done", "")
-    summary["review"] |= bool(summary["container_errors"])
+    check = hopper_results(log, count) if route.local_hoppers else {}
+    summary["hopper_done"] = check.get("hopper_done", "")
+    summary["review"] |= bool(summary["container_errors"] or check.get("hopper_failed"))
     summary["long_work"] = sum(r["work"] > 50_000_000 for r in ticks)
     summary["start_missed"] = sum(r["periods"] - 1 for r in ticks if r["end"] < 20_000_000_000)
     summary["reconnect_max_ms"] = max(data["reconnect_ms"], default="")
     summary["paced"] = sum(int(w["count"]) for w in waits if w["phase"] == "paced" and w["region"] == "all")
-    summary["travel"] = data["crossing"]["valid"]
+    travel = repeat_samples(log, route.stride * 16, 1 + (count * 3 + 99) // 100)
+    summary["travel"] = travel["valid"]
+    summary["review"] |= not travel["valid"]
     previous = None
-    for path in data["crossing"]["paths"]:
+    for path in travel["paths"]:
         if path["traveller"] != 0:
             continue
         lap = path["lap"]
