@@ -3,10 +3,11 @@ import csv
 import json
 import math
 import re
+import argparse
 
 from crossing_report import instant, link_times
 from route_report import summarize
-from run import REPEAT, ROUTES, hopper_results, repeat_samples
+from run import DENSE, REPEAT, ROUTES, hopper_results, repeat_samples
 
 
 def timing(rows, pauses):
@@ -43,6 +44,11 @@ def report(folder):
     for key in ("bots", "joined", "lost", "connection_errors", "log_errors"):
         summary[key] = data[key]
     summary["reconnects"] = len(data["reconnect_ms"])
+    if "socket_trace" in data:
+        summary["fault_matches"] = len(data["socket_trace"]["matches"])
+        summary["mode"] = route.disconnect
+        summary["early"] = route.early
+        summary["phases"] = route.phases
     summary["container_errors"] = log.count("not a container")
     check = hopper_results(log, count) if route.local_hoppers else {}
     summary["hopper_done"] = check.get("hopper_done", "")
@@ -79,12 +85,15 @@ def report(folder):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dense", action="store_true")
+    root = DENSE if parser.parse_args().dense else REPEAT
     summaries, windows = [], []
-    for f in sorted((REPEAT / "load").glob("*/metrics.json")):
+    for f in sorted((root / "load").glob("*/metrics.json")):
         row, parts = report(f.parent)
         summaries.append(row)
         windows.extend(parts)
-    dest = REPEAT / "report"
+    dest = root / "report"
     dest.mkdir(parents=True, exist_ok=True)
     for name, rows in (("repeat", summaries), ("scheduler", windows)):
         if not rows:

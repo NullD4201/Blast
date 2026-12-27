@@ -156,3 +156,39 @@ city와 town에서 아래 접미사는 모두 localboth 기준으로 호퍼 검�
 | light | 7 | 2 | 8 / 1 |
 
 [15-5 결과](../../docs/benchmarks/stage15-5-global.md)에서 100명 회차별 비교와 시험 한계를 확인할 수 있다.
+
+## 15-6 고밀도와 재접속
+
+15-5와 동일한 지형·CPU 배치·JDK를 사용한다. 아래 명령은 새 시험 폴더에서 실행한다. 기존 폴더는 덮어쓰지 않는다. $jar에는 15-6 서버 경로를 지정한다.
+
+```powershell
+$b = "run/stage15-6"
+New-Item -ItemType Directory "$b/probe" -Force
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$b/probe" bench/load/probe/LoadProbe.java
+jar cf "$b/loadprobe.jar" -C "$b/probe" . -C bench/load/probe plugin.yml
+python -B bench/load/study.py $jar wide:24:cityfin:spreadT100-1 wide:24:citydual:spreadT100-1
+javac -d "$b/jfrtool" bench/load/JfrSummary.java bench/load/GlobalSummary.java bench/load/ChunkWaitSummary.java bench/load/DenseSamples.java
+Get-ChildItem "$b/load/*/metrics.json" | ForEach-Object {
+    java -cp "$b/jfrtool" ChunkWaitSummary $_.Directory.FullName
+    java -cp "$b/jfrtool" GlobalSummary $_.Directory.FullName
+    java -cp "$b/jfrtool" DenseSamples $_.Directory.FullName
+}
+python -B bench/load/repeat_report.py --dense
+python -B -m unittest discover -s bench/load
+javac -d "$b/jfrtool" src/main/java/blast/region/SpawnPhases.java bench/load/SpawnPhasesTest.java
+java -cp "$b/jfrtool" SpawnPhasesTest false
+java "-Dblast.region.phaseSpawns=true" -cp "$b/jfrtool" SpawnPhasesTest true
+```
+
+city·town은 15-5 localboth, far는 localpool을 기반으로 한다. fin은 FIN 후 EOF까지 읽는 대조군이다. early는 earlyPacing, phase는 phaseSpawns, dual은 둘 다 켠다. 아래 변경도 FIN으로 종료한다.
+
+| 접미사 | 시야 | 시뮬레이션 | 로드 / 동시 | 새 옵션 |
+|---|---:|---:|---:|---|
+| nearby | 10 | 2 | 35 / 6 | 둘 다 |
+| balanced | 7 | 3 | 18 / 2 | 둘 다 |
+| reduced | 7 | 2 | 18 / 2 | 둘 다 |
+| steady | 7 | 2 | 10 / 1 | 둘 다 |
+| steadybase | 7 | 2 | 10 / 1 | 끔 |
+| wide | 10 | 2 | 10 / 1 | 둘 다 |
+
+cyclefin·cycleclose는 4~114초 사이 2초마다 한 명씩 56번 재접속한다. farreset은 강제 리셋을 6번 요청하는 계측 검사용이다. 별도로 실행하고 오류 중단 및 포트 대조를 확인한다. traceDisconnect는 로컬 시험용으로만 사용한다. fault_matches는 동일 루프백 포트에서 종료 요청 후 2초 내 발생한 예외 건수다. DenseSamples는 측정 첫 30초와 나머지를 구분하며 호출 경로가 중첩되므로 항목을 합산하지 않는다.

@@ -3,13 +3,27 @@ import json
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
-from run import ROUTES, crossing_samples, hopper_results, repeat_samples, reconnect_ms, run, slow
+from run import ROUTES, crossing_samples, fault_summary, hopper_results, repeat_samples, reconnect_ms, run, slow
 from repeat_report import timing
 from route_report import summarize
 from crossing_report import link_times
 
 
 class GuardTests(unittest.TestCase):
+    def test_fault_correlation(self):
+        cuts = b"BENCH_CUT 1133 2026-12-25T10:00:01.250Z"
+        faults = "\n".join(f"BENCH_FAULT {port} 2026-12-25T10:00:{time}Z java.io.IOException"
+                           for port, time in [(1133, "01.251"), (1134, "01.251"), (1133, "03.251"), (1133, "01.249")])
+        self.assertEqual(fault_summary(cuts, faults), dict(cuts=1, faults=4, matches=[["java.io.IOException", 1.0]]))
+
+    def test_dense_controls(self):
+        for name in ("city", "town", "far"):
+            base = ROUTES[name + "fin"]
+            self.assertEqual(base._replace(disconnect="close"), ROUTES[name + "close"])
+            self.assertEqual(base._replace(early=True), ROUTES[name + "early"])
+            self.assertEqual(base._replace(phases=True), ROUTES[name + "phase"])
+            self.assertEqual(base._replace(early=True, phases=True), ROUTES[name + "dual"])
+
     def test_hopper_coverage(self):
         for count, first, last in [(25, 19, 22), (50, 38, 44), (60, 45, 53), (100, 75, 89)]:
             lines = [f"HOPPER_OK {s} {i}" for s in range(7, 120, 10) for i in range(first, last+1)]

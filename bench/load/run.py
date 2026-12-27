@@ -15,6 +15,7 @@ ROOT = Path("run/stage15")
 ROUTE = Path("run/stage15-3")
 CROSSING = Path("run/stage15-4")
 REPEAT = Path("run/stage15-5")
+DENSE = Path("run/stage15-6")
 
 
 class Route(NamedTuple):
@@ -30,6 +31,10 @@ class Route(NamedTuple):
     repeat: bool = False
     workers: int = -1
     local_hoppers: bool = False
+    disconnect: str = ""
+    early: bool = False
+    phases: bool = False
+    frequent: bool = False
 
     def settings(self):
         return ("_version: 31\n"
@@ -73,6 +78,24 @@ for key, stride, simulation in (("city", 20, 3), ("town", 40, 3), ("far", 80, 10
         ROUTES[key + "smooth"] = ROUTES[key + "localboth"]._replace(load_rate=12, concurrent=1)
         ROUTES[key + "light"] = ROUTES[key + "smooth"]._replace(view=7, load_rate=8)
         ROUTES[key + "small"] = ROUTES[key + "localboth"]._replace(grid=1)
+    control = ROUTES[key + ("localpool" if key == "far" else "localboth")]
+    ROUTES[key + "close"] = control._replace(disconnect="close")
+    ROUTES[key + "fin"] = control._replace(disconnect="fin")
+    ROUTES[key + "early"] = control._replace(disconnect="fin", early=True)
+    ROUTES[key + "phase"] = control._replace(disconnect="fin", phases=True)
+    ROUTES[key + "dual"] = control._replace(disconnect="fin", early=True, phases=True)
+    for mode in ("close", "fin"):
+        ROUTES[key + "cycle" + mode] = control._replace(disconnect=mode, frequent=True)
+    if key == "far":
+        # Positive control for the loopback fault probe. Run alone, expect a review stop.
+        ROUTES["farreset"] = control._replace(disconnect="reset")
+    if simulation == 3:
+        ROUTES[key + "nearby"] = ROUTES[key + "dual"]._replace(simulation=2)
+        ROUTES[key + "balanced"] = ROUTES[key + "dual"]._replace(view=7, load_rate=18, concurrent=2)
+        ROUTES[key + "reduced"] = ROUTES[key + "balanced"]._replace(simulation=2)
+        ROUTES[key + "steady"] = ROUTES[key + "reduced"]._replace(load_rate=10, concurrent=1)
+        ROUTES[key + "steadybase"] = ROUTES[key + "steady"]._replace(early=False, phases=False)
+        ROUTES[key + "wide"] = ROUTES[key + "steady"]._replace(view=10)
 
 SEED = Path("run/bench/api-gated")
 FLAGS = ["-XX:+UnlockExperimentalVMOptions", "-XX:G1ReservePercent=20",
@@ -142,6 +165,22 @@ def reconnect_ms(console, expected_mode=None):
     return delays
 
 
+def fault_summary(console, log):
+    def stamp(value):
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+    cuts = re.findall(r"BENCH_CUT (\d+) (\S+Z)", console.decode(errors="replace"))
+    faults = re.findall(r"BENCH_FAULT (\d+) (\S+Z) ([\w.$]+)", log)
+    matches = []
+    for port, when, kind in faults:
+        delays = [(stamp(when) - stamp(t)).total_seconds() for p, t in cuts if port == p]
+        for delay in delays:
+            if 0 <= delay <= 2:
+                matches.append([kind, round(delay * 1000, 3)])
+                break
+    return dict(cuts=len(cuts), faults=len(faults), matches=matches)
+
+
 def hopper_results(log, count):
     expected = [(second, i) for second in range(7, 120, 10)
                 for i in range(count) if 75 <= i * 100 // count < 90]
@@ -194,6 +233,15 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
                 if route.recheck:
                     extra.append("-Dblast.region.recheckLinks=true")
                 if repeat:
+                    if route.disconnect:
+                        if route.frequent:
+                            options.append("-Dblast.bench.frequentReconnect=true")
+                        options.extend(["-Dblast.bench.traceDisconnect=true", "-Dblast.bench.disconnect=" + route.disconnect])
+                        extra.append("-Dblast.bench.traceDisconnect=true")
+                        if route.early:
+                            extra.append("-Dblast.region.earlyPacing=true")
+                        if route.phases:
+                            extra.append("-Dblast.region.phaseSpawns=true")
                     if route.local_hoppers:
                         options.append("-Dblast.bench.localHoppers=true")
                     options.append("-Dblast.bench.travellers=3")
@@ -202,6 +250,8 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
             extra += ["-Dblast.bench.traceChunkWaits=true",
                       "-XX:StartFlightRecording=filename=waits.jfr,settings=waits.jfc,dumponexit=true"]
         root = (REPEAT if repeat else CROSSING if crossing else ROUTE) / "load" if route else study_root
+        if route and route.disconnect:
+            root = DENSE / "load"
         name = f"{layout}{heap}-{tag}-{name}"
     if psutil.virtual_memory().available < (heap + 6) * 2**30 or shutil.disk_usage(".").free < 20 * 2**30:
         raise RuntimeError("Insufficient free memory or disk")
@@ -226,7 +276,8 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     cmd = ["java", "--enable-native-access=ALL-UNNAMED", *options]
     if scenario == "T":
         (folder / "plugins").mkdir()
-        shutil.copy2((REPEAT if repeat else CROSSING if crossing else ROOT) / "loadprobe.jar", folder / "plugins")
+        probe_root = DENSE if route and route.disconnect else REPEAT if repeat else CROSSING if crossing else ROOT
+        shutil.copy2(probe_root / "loadprobe.jar", folder / "plugins")
         if terrain in ("spread", "saved"):
             cmd.append("-Dblast.bench.distributed=true")
     if terrain in ("replay", "replay12", "saved"):
@@ -288,8 +339,14 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     data["slow"] = slow(data)
     print(name, data["tps"], windows, data["lost"], data["log_errors"], flush=True)
     data["connection_errors"] = log.count("Exception caught in connection")
+    expected_cuts = 56 if route and route.frequent else 6 if repeat else 3 if scenario in ("S", "T") else 0
     if study:
-        data["reconnect_ms"] = reconnect_ms(console, tag if tag in ("fin", "reset") else "close")
+        mode = route.disconnect if route and route.disconnect else tag if tag in ("fin", "reset") else "close"
+        data["reconnect_ms"] = reconnect_ms(console, mode)
+        if route and route.disconnect:
+            data["socket_trace"] = fault_summary(console, log)
+            if data["socket_trace"]["cuts"] != expected_cuts:
+                raise ValueError("Incomplete disconnect trace")
     if crossing:
         data["crossing"] = (repeat_samples if repeat else crossing_samples)(log, stride * 16, 1 + (count * 3 + 99) // 100)
     data["windows"] = 12 if repeat else 6
@@ -298,7 +355,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
         if route.local_hoppers:
             data.update(hopper_results(log, count))
     data["review"] = bool(data.get("hopper_failed") or not data["alive"] or data["joined"] != count or data["lost"] or data["playing"] != count
-            or data["entries"] != count + (6 if repeat else 3 if scenario in ("S", "T") else 0)
+            or data["entries"] != count + expected_cuts
             or data["log_errors"] or b"Bot shutdown" in console
             or (crossing and not data["crossing"]["valid"])
             or (study is not None and len(data["reconnect_ms"]) != data["entries"] - count)
