@@ -1,5 +1,5 @@
 """Stage 15-1. Use only after verifying the CPU layout and stage 15 fixtures."""
-import sys
+import argparse
 from pathlib import Path
 import psutil
 from run import run
@@ -7,7 +7,13 @@ from run import run
 if __name__ == "__main__":
     if psutil.cpu_count() != 32:
         raise ValueError("Check CPU topology")
-    jar = Path(sys.argv[1]).resolve(strict=True)
-    for spec in sys.argv[2:]:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--regression", action="store_true", help="Keep 15-2 runs separate from 15-1")
+    parser.add_argument("jar", type=Path)
+    parser.add_argument("runs", nargs="+")
+    args = parser.parse_args()
+    root = Path("run/stage15-2/load" if args.regression else "run/stage15-1")
+    jar = args.jar.resolve(strict=True)
+    for spec in args.runs:
         layout, heap, tag, name = spec.split(":")
-        run(jar, name, study=(layout, int(heap), tag))
+        run(jar, name, study=(layout, int(heap), tag), study_root=root)

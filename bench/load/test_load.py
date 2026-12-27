@@ -8,7 +8,9 @@ class GuardTests(unittest.TestCase):
     def test_reconnect_timing(self):
         cut = b"[STDOUT]: CUT Bot21 fin 2026-12-27T06:43:05.583168200Z\n"
         back = b"[STDOUT]: BACK Bot21 2026-12-27T06:43:07.020538200Z\n"
-        self.assertEqual(reconnect_ms(cut + back), [1437])
+        self.assertEqual(reconnect_ms(cut + back, "fin"), [1437])
+        with self.assertRaises(ValueError):
+            reconnect_ms(cut + back, "reset")
         for invalid in (cut, back, cut + cut, cut + back.replace(b"21", b"22")):
             with self.assertRaises(ValueError):
                 reconnect_ms(invalid)

@@ -26,12 +26,14 @@ def slow(data):
     return any(max(values[i:i+3]) < 15 for values in series for i in range(len(values)-2))
 
 
-def reconnect_ms(console):
+def reconnect_ms(console, expected_mode=None):
     pending = {}
     delays = []
-    for action, bot, stamp in re.findall(rb"\b(CUT|BACK) (Bot\d+) (?:\w+ )?(\S+Z)", console):
+    for action, bot, mode, stamp in re.findall(rb"\b(CUT|BACK) (Bot\d+) (?:(\w+) )?(\S+Z)", console):
         instant = datetime.fromisoformat(stamp.decode("ascii").replace("Z", "+00:00"))
         if action == b"CUT":
+            if expected_mode is not None and mode != expected_mode.encode("ascii"):
+                raise ValueError("Unexpected disconnect mode")
             if bot in pending:
                 raise ValueError("Duplicate disconnect")
             pending[bot] = instant
@@ -44,7 +46,7 @@ def reconnect_ms(console):
     return delays
 
 
-def run(jar, name, *, study=None):
+def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     match = re.fullmatch(r"(new|replay|verify|dense|spread|saved|heap12|replay12)([IRLMST])(10|25|50|60|100)-[1-9]", name)
     if not match:
         raise ValueError(name)
@@ -70,7 +72,7 @@ def run(jar, name, *, study=None):
             extra.append("-XX:StartFlightRecording=filename=server.jfr,settings=profile,dumponexit=true")
         if tag in ("fin", "reset"):
             options.append("-Dblast.bench.disconnect=" + tag)
-        root = Path("run/stage15-1")
+        root = study_root
         name = f"{layout}{heap}-{tag}-{name}"
     if psutil.virtual_memory().available < (heap + 6) * 2**30 or shutil.disk_usage(".").free < 20 * 2**30:
         raise RuntimeError("Insufficient free memory or disk")
@@ -146,7 +148,7 @@ def run(jar, name, *, study=None):
     print(name, data["tps"], windows, data["lost"], data["log_errors"], flush=True)
     data["connection_errors"] = log.count("Exception caught in connection")
     if study:
-        data["reconnect_ms"] = reconnect_ms(console)
+        data["reconnect_ms"] = reconnect_ms(console, tag if tag in ("fin", "reset") else "close")
     data["review"] = bool(not data["alive"] or data["joined"] != count or data["lost"] or data["playing"] != count
             or data["entries"] != count + (3 if scenario in ("S", "T") else 0)
             or data["log_errors"] or b"Bot shutdown" in console
