@@ -60,7 +60,7 @@ import net.minecraft.world.phys.Vec3;
  * 클래스패스에 바닐라 서버와 라이브러리가 있어야 한다.
  */
 public final class BlastBench {
-    static final int VIEW = 10;
+    static final int VIEW = Integer.getInteger("blast.bench.view", 10);
     static final int FLY_Y = 200;
 
     static final Map<String, Integer> LOGIN_IN = new HashMap<>(), LOGIN_OUT = new HashMap<>();
@@ -705,7 +705,8 @@ public final class BlastBench {
                         b.velX = 5.6 * Math.cos(a);
                         b.velZ = 5.6 * Math.sin(a);
                     } else if (group(b, o.bots) < 90) {
-                        double spacing = Boolean.getBoolean("blast.bench.distributed") ? 640 : 12;
+                        double spacing = Boolean.getBoolean("blast.bench.distributed")
+                            ? (Boolean.getBoolean("blast.bench.separate") ? 1280 : 640) : 12;
                         teleport(console, b, spacing * (1 + b.index % 10), spacing * (1 + b.index / 10));
                     }
                 }

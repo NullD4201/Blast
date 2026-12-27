@@ -47,3 +47,30 @@ python -B bench/load/export.py $study "$study/report"
 ~~~
 
 배치는 cache, plain, wide를 쓴다. 힙은 8·12·16·24·32 중 하나이며 실행 전 가용 RAM이 힙보다 6GiB 이상 많아야 한다. base는 기본 종료, profile은 서버 JFR 기록이다. S·T에서만 fin으로 송신 종료 후 EOF 수신, reset으로 로컬 시험 소켓 강제 리셋을 선택할 수 있다. reset에서 연결 오류가 나면 정상적으로 검토 대기 상태로 중단한다. CUT부터 동일 봇 BACK까지의 경과 시간은 재접속 대기를 포함한다. 분석용 로그와 JFR은 외부에 올리지 않는다.
+
+## 15-3단계 · 분산 활동용 지형 준비와 청크 대기 계측
+
+이 절은 위와 같은 JDK 25, 32개 논리 CPU 배치, LoadProbe와 라이브러리를 쓴다. $jar는 blast.ChunkWait 이벤트를 포함한 시험용 빌드로 지정한다. 격리된 서버를 한 번에 하나씩 실행한다. 640블록과 1,280블록 배치의 월드를 따로 생성한다. 두 월드는 모두 시드 20261222에서 시작한다.
+
+~~~powershell
+$dir = "run/stage15-3"
+New-Item -Type Directory -Force $dir
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$dir/classes" bench/load/terrain/TerrainPrep.java
+jar cf "$dir/terrain.jar" -C "$dir/classes" . -C bench/load/terrain plugin.yml
+python -B bench/load/prepare.py $jar
+python -B bench/load/prepare.py $jar --separate
+python -B bench/load/study.py $jar wide:24:fresh:spreadT25-1 wide:24:prepared:spreadT25-1
+python -B bench/load/study.py $jar wide:24:steady:spreadT25-1 wide:24:apart:spreadT25-1
+javac -d "$dir/jfrtool" bench/load/JfrSummary.java bench/load/ChunkWaitSummary.java
+Get-ChildItem "$dir/load/*/metrics.json" | ForEach-Object {
+    java -cp "$dir/jfrtool" ChunkWaitSummary $_.Directory.FullName
+}
+python -B bench/load/route_report.py
+python -B bench/load/export.py "$dir/load" "$dir/report"
+~~~
+
+- 준비 서버는 127.0.0.1:29718에서 비동기로 최대 256개씩 요청한다. 원점 반경 34청크의 정사각형과 25·50·60·100명 시나리오의 거점별 반경 12청크 정사각형을 합친다. 정상 종료와 로그 검사를 거친 복제 원본만 사용한다. 실제 부하 서버에는 준비 플러그인을 설치하지 않는다.
+- [run.py](run.py)의 ROUTES에 배치별 시야·시뮬레이션 거리, 구획 크기, 로드 한도가 있다. fresh는 신규, prepared는 사전 생성 후 기본 설정, steady와 apart는 동일한 설정으로 거점 간격을 달리한다. 25→50→60→100명 순서로 이전 회차의 중단 여부를 확인하고 확대한다. 같은 조건을 반복하려면 끝 번호를 바꾼다.
+- 계측은 서버 JVM의 `-Dblast.bench.traceChunkWaits=true`와 [waits.jfc](waits.jfc)를 함께 사용한다. 데이터를 수집하지 않을 때는 두 옵션을 모두 뺀다. JFR 원본은 공유하지 않는다.
+- 활동 구간 안에서 시작·완료된 플레이어별 청크 요청만 집계한다. load는 로드 요청부터 로드 확인까지, stored와 generate는 다음 단계 요청부터 완전한 청크 확인까지다. 두 번째 단계 요청 시 저장 상태가 FULL이면 stored, 나머지는 generate다. 실제 계산, 큐 순서와 다음 틱에서의 확인 지연이 포함된다. 요청 전 속도 제한 대기, 취소된 요청, 구간 경계에 걸친 요청은 빠진다. 단계별 p95를 합산하지 않는다.
+- regions.csv는 요청 시점의 리전 ID별 통계와 전체(all)를 포함한다. ID는 회차 간 비교할 수 없고 -1은 리전 미확인이다. routes.csv의 worst100은 해당 단계 요청 100건 이상인 리전별 p95 중 최댓값이다. busy는 LoadProbe 대표 리전으로 요청 리전 ID와 일치한다고 가정하지 않는다.

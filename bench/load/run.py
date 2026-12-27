@@ -7,10 +7,44 @@ import re
 import shutil
 import subprocess
 import time
+from typing import NamedTuple
 
 import psutil
 
 ROOT = Path("run/stage15")
+ROUTE = Path("run/stage15-3")
+
+
+class Route(NamedTuple):
+    prepared: bool = True
+    view: int = 10
+    grid: int = 4
+    load_rate: int = 100
+    concurrent: int = 0
+    separate: bool = False
+
+    def settings(self):
+        return ("_version: 31\n"
+                f"chunk-loading-basic:\n  player-max-chunk-load-rate: {self.load_rate}.0\n"
+                f"chunk-loading-advanced:\n  player-max-concurrent-chunk-loads: {self.concurrent}\n"
+                f"threaded-regions:\n  grid-exponent: {self.grid}\n")
+
+
+ROUTES = {
+    "fresh": Route(prepared=False),
+    "prepared": Route(),
+    "paced": Route(True, 10, 4, 35, 6),
+    "grid": Route(grid=3),
+    "combined": Route(True, 10, 3, 35, 6),
+    "fine": Route(True, 10, 2, 35, 6),
+    "compact": Route(view=7, grid=2),
+    "balanced": Route(True, 7, 2, 35, 6),
+    "short": Route(True, 5, 2, 35, 6),
+    "steady": Route(True, 5, 2, 25, 2),
+    "apart": Route(True, 5, 2, 25, 2, separate=True),
+    "fullview": Route(True, 10, 2, 35, 6, separate=True),
+}
+
 SEED = Path("run/bench/api-gated")
 FLAGS = ["-XX:+UnlockExperimentalVMOptions", "-XX:G1ReservePercent=20",
          "-XX:InitiatingHeapOccupancyPercent=15", "-XX:G1MixedGCLiveThresholdPercent=90",
@@ -59,10 +93,13 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     options = []
     extra = []
     root = ROOT
+    route = None
     if study:
         layout, heap, tag = study
+        route = ROUTES.get(tag)
         if (layout not in ("cache", "wide", "plain") or heap not in (8, 12, 16, 24, 32)
-                or tag not in ("base", "profile", "fin", "reset") or terrain.endswith("12")
+                or (not route and tag not in ("base", "profile", "fin", "reset")) or terrain.endswith("12")
+                or (route and (terrain != "spread" or count not in (25, 50, 60, 100)))
                 or (tag in ("fin", "reset") and scenario not in ("S", "T"))):
             raise ValueError(study)
         cpu, bot_mask = {"cache": ("16", "0xffff0000"), "plain": ("0xffff0000", "0xffff"),
@@ -72,12 +109,29 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
             extra.append("-XX:StartFlightRecording=filename=server.jfr,settings=profile,dumponexit=true")
         if tag in ("fin", "reset"):
             options.append("-Dblast.bench.disconnect=" + tag)
-        root = study_root
+        if route:
+            options.append(f"-Dblast.bench.view={route.view}")
+            if route.separate:
+                options.append("-Dblast.bench.separate=true")
+            extra += ["-Dblast.bench.traceChunkWaits=true",
+                      "-XX:StartFlightRecording=filename=waits.jfr,settings=waits.jfc,dumponexit=true"]
+        root = ROUTE / "load" if route else study_root
         name = f"{layout}{heap}-{tag}-{name}"
     if psutil.virtual_memory().available < (heap + 6) * 2**30 or shutil.disk_usage(".").free < 20 * 2**30:
         raise RuntimeError("Insufficient free memory or disk")
     folder = root / name
     folder.mkdir(parents=True, exist_ok=False)
+    if route:
+        shutil.copy2(Path(__file__).with_name("waits.jfc"), folder)
+        if route.prepared:
+            source = ROUTE / ("separate" if route.separate else "terrain")
+            if (source / "complete").read_text().strip() != "20261222":
+                raise ValueError("Run prepare.py first")
+            shutil.copytree(source / "world", folder / "world", ignore=shutil.ignore_patterns("players", "session.lock"))
+            options.append("-Dblast.bench.replay=true")
+        if route.settings() != Route().settings():
+            (folder / "config").mkdir()
+            (folder / "config/paper-global.yml").write_text(route.settings())
     print(time.strftime("%H:%M:%S"), name, flush=True)
     shutil.copy2(SEED / "eula.txt", folder)
     shutil.copytree(SEED / "libraries", folder / "libraries")

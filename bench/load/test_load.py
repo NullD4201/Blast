@@ -1,10 +1,42 @@
 import unittest
+import json
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
-from run import reconnect_ms, run, slow
+from run import ROUTES, reconnect_ms, run, slow
+from route_report import summarize
 
 
 class GuardTests(unittest.TestCase):
+    def test_route_scope(self):
+        for name in ("newS60-1", "savedT25-1", "denseT25-1", "spreadT10-1"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                run(Path("unused"), name, study=("wide", 24, "prepared"))
+        self.assertEqual(ROUTES["fresh"].settings(), ROUTES["prepared"].settings())
+        self.assertFalse(ROUTES["fresh"].prepared)
+        self.assertTrue(ROUTES["prepared"].prepared)
+        for left, right in (("steady", "apart"), ("fine", "fullview")):
+            self.assertEqual(ROUTES[left]._replace(separate=True), ROUTES[right])
+
+    def test_request_region_totals(self):
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            data = dict(label="fixture", tps=20, view_fill=1, foot_fill=1, max_gc_ms=5,
+                        full_gc=0, entries=28, playing=25, slow=False, review=False)
+            data["busy"] = data["global"] = [[20, 20, 100]] * 12
+            (folder / "metrics.json").write_text(json.dumps(data))
+            waits = folder / "waits.csv"
+            sample = ("phase,region,count,p50_ms,p95_ms,max_ms\n"
+                      "load,1,100,10,40,60\nload,2,1,200,200,200\nload,all,101,10,42,200\n")
+            waits.write_text(sample)
+            result, _ = summarize(folder)
+            self.assertEqual(result["busy_pass10"], 6)
+            self.assertEqual(result["load_worst100"], 40)
+            self.assertEqual(result["generate_count"], 0)
+            waits.write_text(sample.replace("all,101", "all,110"))
+            with self.assertRaises(ValueError):
+                summarize(folder)
+
     def test_reconnect_timing(self):
         cut = b"[STDOUT]: CUT Bot21 fin 2026-12-27T06:43:05.583168200Z\n"
         back = b"[STDOUT]: BACK Bot21 2026-12-27T06:43:07.020538200Z\n"

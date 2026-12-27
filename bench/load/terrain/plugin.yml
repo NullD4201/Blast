@@ -1,0 +1,8 @@
+name: TerrainPrep
+main: terrain.TerrainPrep
+version: '1'
+api-version: '1.21'
+folia-supported: true
+commands:
+  prepareterrain:
+    description: Generate the fixed distributed benchmark route on a disposable world
