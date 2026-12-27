@@ -1,5 +1,6 @@
 """Windows 9950X3D local comparison. Use only disposable, newly created directories."""
 import argparse
+from datetime import datetime
 import json
 from pathlib import Path
 import re
@@ -25,7 +26,25 @@ def slow(data):
     return any(max(values[i:i+3]) < 15 for values in series for i in range(len(values)-2))
 
 
-def run(jar, name):
+def reconnect_ms(console):
+    pending = {}
+    delays = []
+    for action, bot, stamp in re.findall(rb"\b(CUT|BACK) (Bot\d+) (?:\w+ )?(\S+Z)", console):
+        instant = datetime.fromisoformat(stamp.decode("ascii").replace("Z", "+00:00"))
+        if action == b"CUT":
+            if bot in pending:
+                raise ValueError("Duplicate disconnect")
+            pending[bot] = instant
+        elif bot not in pending or instant < pending[bot]:
+            raise ValueError("Unexpected reconnect")
+        else:
+            delays.append(round((instant - pending.pop(bot)).total_seconds() * 1000))
+    if pending:
+        raise ValueError("Missing reconnect")
+    return delays
+
+
+def run(jar, name, *, study=None):
     match = re.fullmatch(r"(new|replay|verify|dense|spread|saved|heap12|replay12)([IRLMST])(10|25|50|60|100)-[1-9]", name)
     if not match:
         raise ValueError(name)
@@ -34,15 +53,34 @@ def run(jar, name):
         raise ValueError(name)
     count = int(count)
     heap = 12 if terrain.endswith("12") else 8
+    cpu = "16"
+    options = []
+    extra = []
+    root = ROOT
+    if study:
+        layout, heap, tag = study
+        if (layout not in ("cache", "wide", "plain") or heap not in (8, 12, 16, 24, 32)
+                or tag not in ("base", "profile", "fin", "reset") or terrain.endswith("12")
+                or (tag in ("fin", "reset") and scenario not in ("S", "T"))):
+            raise ValueError(study)
+        cpu, bot_mask = {"cache": ("16", "0xffff0000"), "plain": ("0xffff0000", "0xffff"),
+                         "wide": ("0xfffffff0", "0xf")}[layout]
+        options.append("-Dblast.bench.botMask=" + bot_mask)
+        if tag == "profile":
+            extra.append("-XX:StartFlightRecording=filename=server.jfr,settings=profile,dumponexit=true")
+        if tag in ("fin", "reset"):
+            options.append("-Dblast.bench.disconnect=" + tag)
+        root = Path("run/stage15-1")
+        name = f"{layout}{heap}-{tag}-{name}"
     if psutil.virtual_memory().available < (heap + 6) * 2**30 or shutil.disk_usage(".").free < 20 * 2**30:
         raise RuntimeError("Insufficient free memory or disk")
-    folder = ROOT / name
+    folder = root / name
     folder.mkdir(parents=True, exist_ok=False)
     print(time.strftime("%H:%M:%S"), name, flush=True)
     shutil.copy2(SEED / "eula.txt", folder)
     shutil.copytree(SEED / "libraries", folder / "libraries")
     result = folder / "sample.json"
-    cmd = ["java", "--enable-native-access=ALL-UNNAMED"]
+    cmd = ["java", "--enable-native-access=ALL-UNNAMED", *options]
     if scenario == "T":
         (folder / "plugins").mkdir()
         shutil.copy2(ROOT / "loadprobe.jar", folder / "plugins")
@@ -57,9 +95,9 @@ def run(jar, name):
         cmd.append("-Dblast.bench.replay=true")
     cmd += ["-cp", Path("run/gen/cp.txt").read_text().strip(), "bench/BlastBench.java",
             "--label=" + name, "--dir=" + str(folder), "--jar=" + str(jar),
-            "--scenario=" + scenario, "--bots=" + str(count), "--cpu=16",
+            "--scenario=" + scenario, "--bots=" + str(count), "--cpu=" + cpu,
             f"--heap={heap}G", "--seconds=60", "--port=29715", "--result=" + str(result)]
-    cmd += ["--jvm=" + flag for flag in FLAGS]
+    cmd += ["--jvm=" + flag for flag in FLAGS + extra]
     if terrain == "verify":
         cmd += ["--jvm=-Dblast.verifyChunkPackets=true", "--end-command=blast chunks"]
     start = time.monotonic()
@@ -86,7 +124,7 @@ def run(jar, name):
             if proc.wait():
                 raise RuntimeError(f"{name} exit {proc.returncode}")
     data = json.loads(result.read_text())
-    log = (folder / f"bench-{scenario}-16.log").read_text(encoding="utf8", errors="replace")
+    log = (folder / f"bench-{scenario}-{cpu}.log").read_text(encoding="utf8", errors="replace")
     log = re.sub(r"\x1b\[[\d;]*m", "", log)
     data["log_errors"] = len(re.findall(r"(?: ERROR\]|/ERROR\])", log))
     console = (folder / "console.txt").read_bytes()
@@ -107,9 +145,12 @@ def run(jar, name):
     data["slow"] = slow(data)
     print(name, data["tps"], windows, data["lost"], data["log_errors"], flush=True)
     data["connection_errors"] = log.count("Exception caught in connection")
+    if study:
+        data["reconnect_ms"] = reconnect_ms(console)
     data["review"] = bool(not data["alive"] or data["joined"] != count or data["lost"] or data["playing"] != count
             or data["entries"] != count + (3 if scenario in ("S", "T") else 0)
             or data["log_errors"] or b"Bot shutdown" in console
+            or (study is not None and len(data["reconnect_ms"]) != data["entries"] - count)
             or re.search("OutOfMemoryError|Exception caught in connection|Failed to save", log)
             or data.get("mismatch", [0]) != [0] or len(windows) < 6)
     (folder / "metrics.json").write_text(json.dumps(data, indent=2))

@@ -25,7 +25,7 @@ def export(root, dest):
             data.update(driver_peak_mb="", max_gc_ms=max(map(float, pauses), default=0),
                         heap_mb=max(map(int, re.findall(r"->(\d+)M", gc)), default=0),
                         full_gc=gc.count("Pause Full"), review=True)
-        log = file.with_name(f"bench-{data['scenario']}-16.log").read_text(encoding="utf8", errors="replace")
+        log = file.with_name(f"bench-{data['scenario']}-{data['cpu']}.log").read_text(encoding="utf8", errors="replace")
         log = re.sub(r"\x1b\[[\d;]*m", "", log)
         data["log_errors"] = len(re.findall(r"(?: ERROR\]|/ERROR\])", log))
         data["slow"] = slow(data)

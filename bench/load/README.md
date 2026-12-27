@@ -32,3 +32,18 @@ T는 100명 기준 30명이 초당 5.6블록씩 방사형으로 이동하고 25�
 T에서만 LoadProbe가 콘솔 명령으로 5초마다 전역 스케줄러와 Blast의 대표 리전 통계를 읽는다. 같은 리전을 고정 추적하지 않는다. 각 표본은 직전 약 5초의 TPS, 틱 시간 p95(ms), 틱 수다. 봇 기준 10초 구간과 별도로 인접한 두 5초 TPS의 산술평균도 중단 판단에 사용한다. 어느 한 지표든 15 미만이 세 구간 연속이면 해당 회차를 저장하고 다음 자동 실행을 중단한다. 접속·복귀 불일치, 서버 오류, 비정상 종료 및 패킷 불일치도 확인한다. 새로 실행할 때 이전 회차의 중단 이력을 직접 검토한다.
 
 `disk.ps1 -Samples 55`는 별도 PowerShell에서 시험 중 실행하는 선택 계측이다. 10초 간격으로 호스트 볼륨의 읽기·쓰기 평균 지연(ms)을 수집한다. 작업이 없던 구간은 빈칸이다. latest_gc는 가장 최근 갱신된 GC 로그로, 해당 구간의 전속 작업을 보장하지 않는다. 원본 로그와 월드는 로컬에만 둔다.
+
+## 15-1단계 · 힙과 프로파일 비교
+
+[결과와 시험 배치](../../docs/benchmarks/stage15-1-profile.md)를 먼저 확인한다. 32개 논리 CPU의 번호와 캐시 배치가 같은 호스트용이다. 위와 같은 준비 파일에 더해 저장 시험에는 15단계 newL60-1, newS60-1, spreadT25-1 중 해당하는 원본 월드와 metrics.json이 필요하다. 실행 형식은 `배치:힙GiB:방식:회차`다. 새 회차 번호를 사용하고 동시에 실행하지 않는다.
+
+~~~powershell
+python -B bench/load/study.py $jar wide:16:base:replayL60-1 wide:16:base:replayS60-1
+python -B bench/load/study.py $jar wide:16:profile:spreadT25-1 wide:16:profile:savedT25-1
+$study = "run/stage15-1"
+javac -d "$study/jfrtool" bench/load/JfrSummary.java
+java -cp "$study/jfrtool" JfrSummary "$study/wide16-profile-spreadT25-1"
+python -B bench/load/export.py $study "$study/report"
+~~~
+
+배치는 cache, plain, wide를 쓴다. 힙은 8·12·16·24·32 중 하나이며 실행 전 가용 RAM이 힙보다 6GiB 이상 많아야 한다. base는 기본 종료, profile은 서버 JFR 기록이다. S·T에서만 fin으로 송신 종료 후 EOF 수신, reset으로 로컬 시험 소켓 강제 리셋을 선택할 수 있다. reset에서 연결 오류가 나면 정상적으로 검토 대기 상태로 중단한다. CUT부터 동일 봇 BACK까지의 경과 시간은 재접속 대기를 포함한다. 분석용 로그와 JFR은 외부에 올리지 않는다.

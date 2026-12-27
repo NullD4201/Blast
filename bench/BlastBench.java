@@ -118,6 +118,12 @@ public final class BlastBench {
                 this.reconnect = false;
                 this.connect();
                 if (this.reconnect) {
+                    if (this.draining && !this.drained) {
+                        System.err.println("Bot shutdown failed during reconnect: " + this.name);
+                        return;
+                    }
+                    this.draining = false;
+                    this.drained = false;
                     this.loaded.clear();
                     this.threshold = -1;
                     this.inPlay = false;
@@ -164,6 +170,21 @@ public final class BlastBench {
                 if (!this.inPlay || this.closed || this.draining) throw new IOException("Bot is not in play: " + this.name);
                 this.draining = true;
                 this.socket.shutdownOutput();
+            }
+        }
+
+        void reconnectForTest() throws IOException {
+            String mode = System.getProperty("blast.bench.disconnect", "close");
+            System.out.println("CUT " + this.name + " " + mode + " " + Instant.now());
+            this.reconnect = true;
+            switch (mode) {
+                case "close" -> this.close();
+                case "fin" -> this.finishSending();
+                case "reset" -> {
+                    this.socket.setSoLinger(true, 0);
+                    this.close();
+                }
+                default -> throw new IllegalArgumentException(mode);
             }
         }
 
@@ -303,7 +324,8 @@ public final class BlastBench {
                 abilities.mayfly = true;
                 this.send(PLAY_OUT.get("player_abilities"), b -> ServerboundPlayerAbilitiesPacket.STREAM_CODEC.encode(b, new ServerboundPlayerAbilitiesPacket(abilities)));
                 this.inPlay = true;
-                this.playEntries.incrementAndGet();
+                if (this.playEntries.incrementAndGet() > 1)
+                    System.out.println("BACK " + this.name + " " + Instant.now());
                 this.joined.countDown();
             }
         }
@@ -591,7 +613,9 @@ public final class BlastBench {
             case "16" -> 0xFFFFL;
             default -> Long.decode(o.cpu);
         };
-        long botMask = 0xFFFF0000L;
+        long botMask = Long.getLong("blast.bench.botMask", 0xFFFF0000L);
+        if (System.getProperty("blast.bench.botMask") != null && (botMask & serverMask) != 0)
+            throw new IllegalArgumentException("Overlapping CPU masks");
         List<String> command = new ArrayList<>(List.of(ProcessHandle.current().info().command().orElse("java"), "-Xms1G", "-Xmx" + o.heap));
         // JVM 이 이 프로세서 제한을 반영하지 않고 32개로 인식하므로 사용할 수 있는 수를 직접 알려 준다.
         if (serverMask != 0) command.add("-XX:ActiveProcessorCount=" + Long.bitCount(serverMask));
@@ -670,6 +694,7 @@ public final class BlastBench {
         long driver0 = ProcessHandle.current().info().totalCpuDuration().orElseThrow().toNanos();
         long cpu0 = server.info().totalCpuDuration().orElseThrow().toNanos();
         long t0 = System.nanoTime();
+        System.out.println("MEASURE START " + Instant.now());
         int expectedTeleports = 0;
         switch (o.scenario) {
             case "I", "M" -> { }
@@ -724,6 +749,7 @@ public final class BlastBench {
             }
         }
         long t1 = System.nanoTime();
+        System.out.println("MEASURE END " + Instant.now());
         double seconds = (t1 - t0) / 1e9;
         double driverCpu = (ProcessHandle.current().info().totalCpuDuration().orElseThrow().toNanos() - driver0) / 1e7 / seconds;
         long rx = bots.stream().mapToLong(b -> b.bytes.get()).sum() - rx0;
@@ -879,10 +905,7 @@ public final class BlastBench {
                 case 0 -> text.append("minecraft:tp ").append(one.name).append(' ').append(bots.get((one.index + 23) % bots.size()).name).append('\n');
                 case 1 -> text.append(String.format("fill %d %d %d %d %d %d nether_portal%n", (int) one.x - 6, FLY_Y, (int) one.z - 6, (int) one.x + 6, FLY_Y + 1, (int) one.z + 6));
                 case 2 -> text.append("kill ").append(one.name).append('\n');
-                default -> {
-                    one.reconnect = true;
-                    one.close();
-                }
+                default -> one.reconnectForTest();
             }
             if (turn >= 2) {
                 Bot back = bots.get((turn - 2) * 7 % bots.size());
@@ -925,8 +948,7 @@ public final class BlastBench {
         }
         if (second % 20 == 10) {
             Bot one = bots.get(bots.size() - 1 - (second / 20) % Math.max(1, bots.size() / 10));
-            one.reconnect = true;
-            one.close();
+            one.reconnectForTest();
         }
         console.write(commands.toString().getBytes(StandardCharsets.UTF_8));
         console.flush();
