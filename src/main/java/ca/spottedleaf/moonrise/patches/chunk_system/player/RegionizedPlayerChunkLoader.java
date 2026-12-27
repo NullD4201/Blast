@@ -412,6 +412,34 @@ public final class RegionizedPlayerChunkLoader {
         private final LongHeapPriorityQueue loadingQueue = new LongHeapPriorityQueue(this.queueComparator);
         private final LongHeapPriorityQueue loadQueue = new LongHeapPriorityQueue(this.queueComparator);
 
+        // Blast - opt-in diagnostics. Each player owns its pending tickets on the region thread.
+        private static final boolean TRACE_WAITS = Boolean.getBoolean("blast.bench.traceChunkWaits");
+        private final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<ChunkWait> waits =
+            TRACE_WAITS ? new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>() : null;
+
+        @jdk.jfr.Name("blast.ChunkWait")
+        @jdk.jfr.StackTrace(false)
+        @jdk.jfr.Enabled(false)
+        static final class ChunkWait extends jdk.jfr.Event {
+            public long region;
+            public String phase;
+        }
+
+        private void startWait(long key, String phase) {
+            final ChunkWait event = new ChunkWait();
+            if (!event.isEnabled()) return;
+            final var region = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion();
+            event.region = region == null ? -1L : region.id;
+            event.phase = phase;
+            event.begin();
+            this.waits.put(key, event);
+        }
+
+        private void finishWait(long key) {
+            final ChunkWait event = this.waits.remove(key);
+            if (event != null) event.commit();
+        }
+
         private volatile boolean removed;
 
         public PlayerChunkLoaderData(final ServerLevel world, final ServerPlayer player) {
@@ -487,6 +515,7 @@ public final class RegionizedPlayerChunkLoader {
             protected void removeCallback(final PlayerChunkLoaderData parameter, final int chunkX, final int chunkZ) {
                 final long chunk = CoordinateUtils.getChunkKey(chunkX, chunkZ);
                 final byte ticketStage = parameter.chunkTicketStage.remove(chunk);
+                if (TRACE_WAITS) parameter.waits.remove(chunk);
                 final int level = TICKET_STAGE_TO_LEVEL[ticketStage];
                 if (level > ChunkHolderManager.MAX_TICKET_LEVEL) {
                     return;
@@ -699,6 +728,7 @@ public final class RegionizedPlayerChunkLoader {
                 }
                 // chunk has loaded, so we can take it out of the queue
                 this.loadingQueue.dequeueLong();
+                if (TRACE_WAITS) this.finishWait(pendingLoadChunk);
 
                 // try to move to generate queue
                 final byte prev = this.chunkTicketStage.put(pendingLoadChunk, CHUNK_TICKET_STAGE_LOADED);
@@ -729,6 +759,7 @@ public final class RegionizedPlayerChunkLoader {
                     );
                     chunks.add(chunk);
                     this.loadingQueue.enqueue(chunk);
+                    if (TRACE_WAITS) this.startWait(chunk, "load");
                 }
 
                 // here we need to flush tickets, as scheduleChunkLoad requires tickets to be propagated with addTicket = false
@@ -770,6 +801,7 @@ public final class RegionizedPlayerChunkLoader {
 
                 // chunk has generated, so we can take it out of queue
                 this.generatingQueue.dequeueLong();
+                if (TRACE_WAITS) this.finishWait(pendingGenChunk);
 
                 final byte prev = this.chunkTicketStage.put(pendingGenChunk, CHUNK_TICKET_STAGE_GENERATED);
                 if (prev != CHUNK_TICKET_STAGE_GENERATING) {
@@ -830,6 +862,7 @@ public final class RegionizedPlayerChunkLoader {
                     )
                 );
                 this.generatingQueue.enqueue(chunkKey);
+                if (TRACE_WAITS) this.startWait(chunkKey, chunk.getPersistedStatus() == ChunkStatus.FULL ? "stored" : "generate");
             }
             // take the allocations we actually used
             this.chunkGenerateTicketLimiter.returnUnused(maxGensThisTick - ratedGensThisTick);
