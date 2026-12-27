@@ -30,6 +30,27 @@ public final class ThreadedRegionizer<R extends ThreadedRegionizer.ThreadedRegio
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
+    private static final boolean TRACE_CHANGES = Boolean.getBoolean("blast.bench.traceRegionChanges");
+    // Opt in to revisiting transient links after the last player leaves a crossing.
+    private static final boolean RECHECK_LINKS = Boolean.getBoolean("blast.region.recheckLinks");
+
+    @jdk.jfr.Name("blast.RegionChange")
+    @jdk.jfr.StackTrace(false)
+    @jdk.jfr.Enabled(false)
+    static final class RegionChange extends jdk.jfr.Event {
+        public boolean split;
+        public long source;
+        public long target;
+
+        static void record(boolean split, long source, long target) {
+            var event = new RegionChange();
+            event.split = split;
+            event.source = source;
+            event.target = target;
+            event.commit();
+        }
+    }
+
     public final int regionSectionChunkSize;
     public final int sectionChunkShift;
     public final int minSectionRecalcCount;
@@ -595,8 +616,18 @@ public final class ThreadedRegionizer<R extends ThreadedRegionizer.ThreadedRegio
         }
 
         // now check whether we need to recalculate regions
-        final boolean removeDeadSections = hasExpectingMerges || region.hasNoAliveSections()
-            || (region.sectionByKey.size() >= this.minSectionRecalcCount && region.getDeadSectionPercent() >= this.maxDeadRegionPercent);
+        final boolean large = region.sectionByKey.size() >= this.minSectionRecalcCount;
+        boolean removeDeadSections = hasExpectingMerges || region.hasNoAliveSections()
+            || (large && region.getDeadSectionPercent() >= this.maxDeadRegionPercent);
+        if (RECHECK_LINKS && !this.singleRegion) {
+            // Under the normal write lock. Never change the merge radius or split through live sections.
+            if (removeDeadSections || !large || region.deadSections.isEmpty()) {
+                region.recheckTicks = 0;
+            } else if (++region.recheckTicks >= 100) {
+                region.recheckTicks = 0;
+                removeDeadSections = true;
+            }
+        }
         final boolean removedDeadSections = removeDeadSections && !region.deadSections.isEmpty();
         if (removeDeadSections) {
             // kill dead sections
@@ -735,6 +766,7 @@ public final class ThreadedRegionizer<R extends ThreadedRegionizer.ThreadedRegio
             }
             newRegion.onCreate();
             this.callbacks.onRegionActive(newRegion);
+            if (TRACE_CHANGES) RegionChange.record(true, region.id, newRegion.id);
         }
     }
 
@@ -753,6 +785,7 @@ public final class ThreadedRegionizer<R extends ThreadedRegionizer.ThreadedRegio
 
         private final Long2ReferenceOpenHashMap<ThreadedRegionSection<R, S>> sectionByKey = new Long2ReferenceOpenHashMap<>();
         private final ReferenceOpenHashSet<ThreadedRegionSection<R, S>> deadSections = new ReferenceOpenHashSet<>();
+        private int recheckTicks;
 
         public final ThreadedRegionizer<R, S> regioniser;
 
@@ -957,6 +990,7 @@ public final class ThreadedRegionizer<R extends ThreadedRegionizer.ThreadedRegio
             if (this.data != null) {
                 this.data.mergeInto(mergeTarget);
             }
+            if (TRACE_CHANGES) RegionChange.record(false, this.id, mergeTarget.id);
         }
 
         private void mergeIntoLater(final ThreadedRegion<R, S> region) {
