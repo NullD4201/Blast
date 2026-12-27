@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration version="2.0" label="Blast repeated crossings" description="Global scheduler and region changes" provider="Blast">
+  <event name="blast.ChunkWait">
+    <setting name="enabled">true</setting>
+    <setting name="threshold">0 ns</setting>
+    <setting name="stackTrace">false</setting>
+  </event>
+  <event name="blast.RegionChange">
+    <setting name="enabled">true</setting>
+  </event>
+  <event name="blast.GlobalTick">
+    <setting name="enabled">true</setting>
+  </event>
+  <event name="jdk.GCPhasePause">
+    <setting name="enabled">true</setting>
+    <setting name="threshold">0 ns</setting>
+  </event>
+  <event name="jdk.ExecutionSample">
+    <setting name="enabled">true</setting>
+    <setting name="period">20 ms</setting>
+  </event>
+</configuration>

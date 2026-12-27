@@ -7,7 +7,7 @@ from run import ROUTE
 
 def summarize(directory):
     metrics = json.loads((directory / "metrics.json").read_text())
-    if len(metrics["busy"]) != 12 or len(metrics["global"]) != 12:
+    if any(len(metrics[k]) != 2 * metrics.get("windows", 6) for k in ("busy", "global")):
         raise ValueError("Missing tick samples")
     result = {key: metrics[key] for key in ("label", "tps", "view_fill", "foot_fill", "max_gc_ms",
                                             "full_gc", "entries", "playing", "slow", "review")}

@@ -704,9 +704,9 @@ public final class BlastBench {
                     ? 16 * Integer.getInteger("blast.bench.stride", Boolean.getBoolean("blast.bench.separate") ? 80 : 40) : 12;
                 for (Bot b : bots) {
                     double a = 2 * Math.PI * b.index / o.bots;
-                    if (b.index == 0 && Boolean.getBoolean("blast.bench.crossing")) {
+                    if (b.index < Integer.getInteger("blast.bench.travellers", 1) && Boolean.getBoolean("blast.bench.crossing")) {
                         int row = 1 + (o.bots * 3 + 99) / 100;
-                        teleport(console, b, spacing, spacing * row + 6);
+                        teleport(console, b, spacing, spacing * row + 6 + b.index);
                     } else if (group(b, o.bots) < 30) {
                         b.velX = 5.6 * Math.cos(a);
                         b.velZ = 5.6 * Math.sin(a);
@@ -933,10 +933,15 @@ public final class BlastBench {
     // Local vanilla workload only. It does not exercise plugin protection, trades or mod recipes.
     static void mix(OutputStream console, List<Bot> bots, int second) throws IOException {
         if (Boolean.getBoolean("blast.bench.crossing")) {
-            Bot traveller = bots.getFirst();
-            if (second == 5) traveller.velX = 20;
-            if (second == 37) traveller.velX = 0;
-            if (second == 39) teleport(console, traveller, 8, 0);
+            int spacing = 16 * Integer.getInteger("blast.bench.stride", 40);
+            int row = 1 + (bots.size() * 3 + 99) / 100;
+            for (int i = 0; i < Integer.getInteger("blast.bench.travellers", 1); i++) {
+                Bot traveller = bots.get(i);
+                if (second == 60) teleport(console, traveller, spacing + 640, spacing * row + 6 + i);
+                if (second == 5 || second == 65) traveller.velX = second == 5 ? 20 : -20;
+                if (second == 37 || second == 97) traveller.velX = 0;
+                if (second == 39 || second == 99) teleport(console, traveller, 8, i);
+            }
         }
         var random = new java.util.Random(second);
         StringBuilder commands = new StringBuilder();

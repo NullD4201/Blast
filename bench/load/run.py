@@ -14,6 +14,7 @@ import psutil
 ROOT = Path("run/stage15")
 ROUTE = Path("run/stage15-3")
 CROSSING = Path("run/stage15-4")
+REPEAT = Path("run/stage15-5")
 
 
 class Route(NamedTuple):
@@ -26,12 +27,14 @@ class Route(NamedTuple):
     simulation: int | None = None
     pace: bool = False
     recheck: bool = False
+    repeat: bool = False
+    workers: int = -1
 
     def settings(self):
         return ("_version: 31\n"
                 f"chunk-loading-basic:\n  player-max-chunk-load-rate: {self.load_rate}.0\n"
                 f"chunk-loading-advanced:\n  player-max-concurrent-chunk-loads: {self.concurrent}\n"
-                f"threaded-regions:\n  grid-exponent: {self.grid}\n")
+                f"threaded-regions:\n  grid-exponent: {self.grid}\n  threads: {self.workers}\n")
 
 
 ROUTES = {
@@ -55,6 +58,13 @@ ROUTES = {
     "adaptive": Route(True, 10, 2, 35, 6, simulation=3, pace=True),
     "close": Route(True, 10, 2, 35, 6, stride=20, simulation=3, pace=True),
 }
+for key, stride, simulation in (("city", 20, 3), ("town", 40, 3), ("far", 80, 10)):
+    base = Route(True, 10, 2, 35, 6, stride=stride, simulation=simulation, repeat=True)
+    ROUTES[key] = base
+    ROUTES[key + "pace"] = base._replace(pace=True)
+    ROUTES[key + "split"] = base._replace(recheck=True)
+    ROUTES[key + "both"] = base._replace(pace=True, recheck=True)
+    ROUTES[key + "pool"] = ROUTES[key + "both"]._replace(workers=12)
 
 SEED = Path("run/bench/api-gated")
 FLAGS = ["-XX:+UnlockExperimentalVMOptions", "-XX:G1ReservePercent=20",
@@ -80,6 +90,28 @@ def crossing_samples(log, spacing, row):
     returned = bool(samples and abs(samples[-1]["x"] - 8) <= 2 and abs(samples[-1]["z"]) <= 2)
     return dict(samples=samples, distance=max(path, default=0), returned=returned,
                 valid=len(samples) >= 10 and len(path) >= 5 and min(path) <= 60 and max(path) >= 500 and returned)
+
+
+def repeat_samples(log, spacing, row):
+    paths = []
+    for index in range(3):
+        for lap in range(2):
+            samples = []
+            for stamp, x, z, region, left, right, tick in re.findall(
+                    rf"CROSS (\S+Z) x=(-?\d+) z=(-?\d+) region=(-?\d+) left=(-?\d+) right=(-?\d+) traveller={index} sample=(\d+)", log):
+                n = int(tick) - lap * 12
+                if 1 <= n <= 12:
+                    samples.append(dict(time=stamp, n=n, x=int(x), z=int(z), region=int(region),
+                                        left=int(left), right=int(right)))
+            samples.sort(key=lambda s: s["n"])
+            progress = [s["x"] - spacing if not lap else spacing + 640 - s["x"] for s in samples
+                        if s["n"] <= 7 and abs(s["z"] - row * spacing - 6 - index) <= 2]
+            returned = any(s["n"] >= 8 and abs(s["x"] - 8) <= 2 and abs(s["z"] - index) <= 2 for s in samples)
+            valid = (len(samples) == len({s["n"] for s in samples}) >= 10 and len(progress) >= 5
+                     and abs(progress[0]) <= 60 and 500 <= progress[-1] <= 642
+                     and progress == sorted(progress) and returned)
+            paths.append(dict(traveller=index, lap=lap, samples=samples, valid=valid))
+    return dict(paths=paths, valid=all(p["valid"] for p in paths))
 
 
 def reconnect_ms(console, expected_mode=None):
@@ -117,6 +149,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     root = ROOT
     route = None
     crossing = False
+    repeat = False
     if study:
         layout, heap, tag = study
         route = ROUTES.get(tag)
@@ -133,6 +166,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
         if tag in ("fin", "reset"):
             options.append("-Dblast.bench.disconnect=" + tag)
         if route:
+            repeat = route.repeat
             crossing = route.simulation is not None
             stride = route.stride
             options.append(f"-Dblast.bench.stride={stride}")
@@ -144,20 +178,23 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
                     extra.append("-Dblast.region.paceDistantLoads=true")
                 if route.recheck:
                     extra.append("-Dblast.region.recheckLinks=true")
+                if repeat:
+                    options.append("-Dblast.bench.travellers=3")
+                    extra.extend(["-Dblast.bench.travellers=3", "-Dblast.bench.traceGlobal=true"])
             options.append(f"-Dblast.bench.view={route.view}")
             extra += ["-Dblast.bench.traceChunkWaits=true",
                       "-XX:StartFlightRecording=filename=waits.jfr,settings=waits.jfc,dumponexit=true"]
-        root = (CROSSING if crossing else ROUTE) / "load" if route else study_root
+        root = (REPEAT if repeat else CROSSING if crossing else ROUTE) / "load" if route else study_root
         name = f"{layout}{heap}-{tag}-{name}"
     if psutil.virtual_memory().available < (heap + 6) * 2**30 or shutil.disk_usage(".").free < 20 * 2**30:
         raise RuntimeError("Insufficient free memory or disk")
     folder = root / name
     folder.mkdir(parents=True, exist_ok=False)
     if route:
-        settings_file = "crossing.jfc" if crossing else "waits.jfc"
+        settings_file = "repeat.jfc" if repeat else "crossing.jfc" if crossing else "waits.jfc"
         shutil.copy2(Path(__file__).with_name(settings_file), folder / "waits.jfc")
         if route.prepared:
-            source = root.parent / {20: "close", 40: "terrain", 80: "separate"}[stride]
+            source = (CROSSING if crossing else ROUTE) / {20: "close", 40: "terrain", 80: "separate"}[stride]
             if (source / "complete").read_text().strip() != "20261222":
                 raise ValueError("Run prepare.py first")
             shutil.copytree(source / "world", folder / "world", ignore=shutil.ignore_patterns("players", "session.lock"))
@@ -172,7 +209,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     cmd = ["java", "--enable-native-access=ALL-UNNAMED", *options]
     if scenario == "T":
         (folder / "plugins").mkdir()
-        shutil.copy2((CROSSING if crossing else ROOT) / "loadprobe.jar", folder / "plugins")
+        shutil.copy2((REPEAT if repeat else CROSSING if crossing else ROOT) / "loadprobe.jar", folder / "plugins")
         if terrain in ("spread", "saved"):
             cmd.append("-Dblast.bench.distributed=true")
     if terrain in ("replay", "replay12", "saved"):
@@ -185,7 +222,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     cmd += ["-cp", Path("run/gen/cp.txt").read_text().strip(), "bench/BlastBench.java",
             "--label=" + name, "--dir=" + str(folder), "--jar=" + str(jar),
             "--scenario=" + scenario, "--bots=" + str(count), "--cpu=" + cpu,
-            f"--heap={heap}G", "--seconds=60", "--port=29715", "--result=" + str(result)]
+            f"--heap={heap}G", f"--seconds={120 if repeat else 60}", "--port=29715", "--result=" + str(result)]
     cmd += ["--jvm=" + flag for flag in FLAGS + extra]
     if terrain == "verify":
         cmd += ["--jvm=-Dblast.verifyChunkPackets=true", "--end-command=blast chunks"]
@@ -227,7 +264,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     if scenario == "T":
         for kind in ("global", "busy"):
             samples = re.findall(rf"LOAD {kind} tps=([\d.]+) p95=([\d.]+) ticks=(\d+)", log)
-            if len(samples) != 12:
+            if len(samples) != (24 if repeat else 12):
                 raise RuntimeError(f"{name} missing {kind} tick reports")
             data[kind] = [[float(tps), float(ms), int(n)] for tps, ms, n in samples]
     windows = data["tps_by_10s"]
@@ -237,14 +274,15 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     if study:
         data["reconnect_ms"] = reconnect_ms(console, tag if tag in ("fin", "reset") else "close")
     if crossing:
-        data["crossing"] = crossing_samples(log, stride * 16, 1 + (count * 3 + 99) // 100)
+        data["crossing"] = (repeat_samples if repeat else crossing_samples)(log, stride * 16, 1 + (count * 3 + 99) // 100)
+    data["windows"] = 12 if repeat else 6
     data["review"] = bool(not data["alive"] or data["joined"] != count or data["lost"] or data["playing"] != count
-            or data["entries"] != count + (3 if scenario in ("S", "T") else 0)
+            or data["entries"] != count + (6 if repeat else 3 if scenario in ("S", "T") else 0)
             or data["log_errors"] or b"Bot shutdown" in console
             or (crossing and not data["crossing"]["valid"])
             or (study is not None and len(data["reconnect_ms"]) != data["entries"] - count)
             or re.search("OutOfMemoryError|Exception caught in connection|Failed to save", log)
-            or data.get("mismatch", [0]) != [0] or len(windows) < 6)
+            or data.get("mismatch", [0]) != [0] or len(windows) != data["windows"])
     (folder / "metrics.json").write_text(json.dumps(data, indent=2))
     if data["review"]:
         raise RuntimeError(f"Review {name}")

@@ -3,12 +3,37 @@ import json
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
-from run import ROUTES, crossing_samples, reconnect_ms, run, slow
+from run import ROUTES, crossing_samples, repeat_samples, reconnect_ms, run, slow
+from repeat_report import timing
 from route_report import summarize
 from crossing_report import link_times
 
 
 class GuardTests(unittest.TestCase):
+    def test_scheduling_overlap(self):
+        ticks = [dict(end=end, work=1000000, late=late, intermediate=0, periods=periods)
+                 for end, late, periods in [(11000000, 10000000, 1), (90000000, 9999999, 1),
+                                            (160000000, 55000000, 2)]]
+        stats = timing(ticks, [(1, 10), (9999999, 12000000), (159000000, 161000000)])
+        self.assertEqual((stats["late10"], stats["gc_overlap"], stats["missed"]), (2, 1, 1))
+        with self.assertRaises(ValueError):
+            timing([], [])
+
+    def test_reverse_and_return(self):
+        for gap in (320, 640, 1280):
+            lines = []
+            for bot in range(3):
+                for i in range(24):
+                    n = i % 12
+                    x = gap + (100*n if i < 12 else 640-100*n) if n < 7 else 8
+                    z = 2*gap+6+bot if n < 7 else bot
+                    lines.append(f"CROSS tZ x={x} z={z} region=1 left=1 right=2 traveller={bot} sample={i+1}")
+            log = "\n".join(lines)
+            self.assertTrue(repeat_samples(log, gap, 2)["valid"])
+            for bad in (log + "\n" + lines[-1], "\n".join(lines[:-5]), log.replace("traveller=1", "other"),
+                        log.replace(f"x={gap+40} ", "x=8 ")):
+                self.assertFalse(repeat_samples(bad, gap, 2)["valid"])
+
     def test_split_needs_distinct_hub_observations(self):
         points = [dict(seconds=5, left=1, right=2), dict(seconds=20, left=3, right=3)]
         events = [dict(time_ms=t, action=action, source=a, target=b)

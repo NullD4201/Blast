@@ -115,3 +115,23 @@ python -B bench/load/export.py "$dir/load" "$dir/report"
 - LoadProbe는 5초마다 플레이어 스케줄러에서 서버 좌표와 두 거점 ID를 조회한다. 두 ID는 원자적 스냅샷이 아니므로 JFR 기록과 대조한다. 서버 표본 10개 이상, 경로 표본 5개 이상, 시작점 부근·500블록 이상 이동·원점 복귀를 검사한다.
 - [crossing_report.py](crossing_report.py)는 positions.csv와 crossings.csv를 만든다. changes.csv는 회차별 폴더에 둔다. 분리 한 번에 대상별 여러 행이 생기므로 원본 리전 ID별로 묶는다. 전체 병합 횟수에는 플레이어가 없는 임시 리전도 포함된다. pair_merge_ms와 pair_split_ms는 최초 관측한 두 거점의 ID 변화를 추적한다. 분리 후 별개 ID를 관측하지 못한 경우 분리 시각을 비워 둔다.
 - 대기 시간 표의 paced는 load 중 한 번에 한 건으로 제한한 경우를 따로 집계한 부분집합이다. 합산하지 않는다. [crossing.jfc](crossing.jfc)는 20ms 간격의 실행 표본도 기록한다. JfrSummary에 두 번째 인자로 waits.jfr을 주면 분석할 수 있다. 이 설정에서 GC와 객체 할당은 기록하지 않으므로 GC는 gc.log에서 확인한다.
+
+## 15-5 전역 틱과 반복 이동
+
+15-4의 준비 지형 3종과 동일한 CPU 배치를 사용한다. 변경된 LoadProbe를 다시 빌드해 run/stage15-5/loadprobe.jar에 두고 JDK 25로 실행한다. 서버의 traceGlobal 계측은 기본으로 꺼져 있다.
+
+```powershell
+$b = "run/stage15-5"
+python -B bench/load/study.py $jar wide:24:farboth:spreadT25-1
+javac -d "$b/jfrtool" bench/load/JfrSummary.java bench/load/ChunkWaitSummary.java bench/load/GlobalSummary.java
+Get-ChildItem "$b/load/*/metrics.json" | ForEach-Object {
+    java -cp "$b/jfrtool" ChunkWaitSummary $_.Directory.FullName
+    java -cp "$b/jfrtool" GlobalSummary $_.Directory.FullName
+}
+python -B bench/load/repeat_report.py
+python -B bench/load/export.py "$b/load" "$b/report"
+```
+
+- city, town, far는 각각 320/3, 640/3, 1280/10(블록 간격/시뮬레이션 거리)이다. 시야 10, 리전 격자 지수 2, 로드 35/6이다. 접미사 없음은 두 옵션을 끈 상태, pace는 원거리 로드 제한만, split은 연결 재검사만, both는 둘 다 적용한다. pool은 both에서 리전 틱 스레드를 12개로 지정한다.
+- 세 명이 15-4 이동을 함께 수행하고 60초에 반대편 출발점으로 순간이동한 뒤 65~97초에 역방향으로 움직인다. 99초에 다시 원점으로 복귀한다. 두 이동 모두 세 명의 위치를 검사한다. 대표 거점 쌍은 첫 이동자의 표본을 사용한다. 첫 표본부터 합쳐져 있거나 분리를 확인할 수 없으면 해당 시각은 빈칸이다.
+- repeat.csv는 회차별, scheduler.csv는 10초별 통계다. late는 예정 시각 대비 전역 틱 시작 지연, work는 틱 내 경과 시간, missed는 한 번에 추가로 넘긴 주기 수다. gc_overlap은 시작 지연 10ms 이상인 틱 중 추정 대기 구간과 GC 정지가 겹친 수다. JFR 이벤트 기록 시점을 틱 종료로 근사하므로 인과관계를 단정할 수 없다.

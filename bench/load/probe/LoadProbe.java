@@ -10,6 +10,7 @@ import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class LoadProbe extends JavaPlugin {
+    private int samples;
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof ConsoleCommandSender)) return false;
@@ -17,8 +18,10 @@ public final class LoadProbe extends JavaPlugin {
         sample("global", RegionizedServer.getGlobalTickData(), now);
         sample("busy", blast.region.RegionStats.current(), now);
         int stride = Integer.getInteger("blast.bench.stride", 0);
-        if (stride > 0) {
-            var player = org.bukkit.Bukkit.getPlayerExact("Bot00");
+        int sample = ++samples;
+        if (stride > 0) for (int i = 0; i < Integer.getInteger("blast.bench.travellers", 1); i++) {
+            int index = i;
+            var player = org.bukkit.Bukkit.getPlayerExact("Bot0" + i);
             if (player != null) {
                 int row = Integer.getInteger("blast.bench.row");
                 player.getScheduler().run(this, task -> {
@@ -29,7 +32,8 @@ public final class LoadProbe extends JavaPlugin {
                     var current = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion();
                     getLogger().info("CROSS " + java.time.Instant.now() + " x=" + pos.getBlockX()
                         + " z=" + pos.getBlockZ() + " region=" + (current == null ? -1 : current.id)
-                        + " left=" + (left == null ? -1 : left.id) + " right=" + (right == null ? -1 : right.id));
+                        + " left=" + (left == null ? -1 : left.id) + " right=" + (right == null ? -1 : right.id)
+                        + " traveller=" + index + " sample=" + sample);
                 }, null);
             }
         }

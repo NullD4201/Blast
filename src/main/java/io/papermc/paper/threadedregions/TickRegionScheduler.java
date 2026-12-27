@@ -333,6 +333,18 @@ public final class TickRegionScheduler {
 
     public static abstract class RegionScheduleHandle extends SchedulableTick {
 
+        private static final boolean TRACE_GLOBAL = Boolean.getBoolean("blast.bench.traceGlobal");
+
+        @jdk.jfr.Name("blast.GlobalTick")
+        @jdk.jfr.Enabled(false)
+        @jdk.jfr.StackTrace(false)
+        static final class GlobalTick extends jdk.jfr.Event {
+            public long lateNanos;
+            public long workNanos;
+            public long intermediateNanos;
+            public long periods;
+        }
+
         protected long currentTick;
         protected long lastTickStart;
 
@@ -555,6 +567,14 @@ public final class TickRegionScheduler {
                 );
 
                 this.addTickTime(time);
+                if (TRACE_GLOBAL && this.region == null) {
+                    final GlobalTick event = new GlobalTick();
+                    event.lateNanos = Math.max(0L, tickStart - scheduledStart);
+                    event.workNanos = tickEnd - tickStart;
+                    event.intermediateNanos = intermediateTaskTime;
+                    event.periods = tickCount;
+                    event.commit();
+                }
                 this.recentTickNanos += (tickEnd - tickStart - this.recentTickNanos) * 0.1; // Blast
                 TickRegionScheduler.setTickTask(null);
                 if (this.region != null) {

@@ -30,7 +30,7 @@ def export(root, dest):
         data["log_errors"] = len(re.findall(r"(?: ERROR\]|/ERROR\])", log))
         data["slow"] = slow(data)
         name = data["label"]
-        if file.parent.name != name or len(data["tps_by_10s"]) != 6:
+        if file.parent.name != name or len(data["tps_by_10s"]) != data.get("windows", 6):
             raise ValueError(name)
         row = {key: data[key] for key in fields}
         row["connection_errors"] = log.count("Exception caught in connection")
