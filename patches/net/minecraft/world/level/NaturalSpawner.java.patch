@@ -104,7 +104,7 @@
                  spawningCategories.add(mobCategory);
              }
          }
-@@ -114,20 +_,68 @@
+@@ -114,20 +_,76 @@
          profiler.push("spawner");
  
          for (MobCategory mobCategory : spawningCategories) {
@@ -112,6 +112,14 @@
 -                spawnCategoryForChunk(mobCategory, level, chunk, state::canSpawn, state::afterSpawn);
 -            }
 +            // Paper start - Optional per player mob spawns
++            if (blast.region.SpawnPhases.ENABLED && !mobCategory.isPersistent()) {
++                final var category = org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(mobCategory);
++                if (org.bukkit.craftbukkit.util.CraftSpawnCategory.isValidForLimits(category)
++                        && level.ticksPerSpawnCategory.getLong(category) == 1L
++                        && !blast.region.SpawnPhases.due(level.getRedstoneGameTime(), chunk.getPos().x(), chunk.getPos().z(), mobCategory.ordinal())) {
++                    continue;
++                }
++            }
 +            final boolean canSpawn;
 +            int maxSpawns = Integer.MAX_VALUE;
 +            if (level.paperConfig().entities.spawning.perPlayerMobSpawns) {
