@@ -1087,7 +1087,7 @@
          if (!this.isInValidBounds(pos)) {
              return false;
          }
-@@ -226,11 +_,58 @@
+@@ -226,11 +_,60 @@
  
          LevelChunk chunk = this.getChunkAt(pos);
          Block block = blockState.getBlock();
@@ -1146,6 +1146,8 @@
 +        Block block = blockState.getBlock();
          BlockState newState = this.getBlockState(pos);
          if (newState == blockState) {
++            // Blast - publish the POI before neighbours or physics listeners can replace this block.
++            this.updatePOIOnBlockStateChange(pos, oldState, newState);
              if (oldState != newState) {
 @@ -239,7 +_,7 @@
  
@@ -1177,7 +1179,7 @@
 +                } // Paper - Fix block place logic
              }
  
-             this.updatePOIOnBlockStateChange(pos, oldState, newState);
+-            this.updatePOIOnBlockStateChange(pos, oldState, newState);
 -        }
 -
 -        return true;
@@ -1190,6 +1192,10 @@
 +    // CraftBukkit start - Split off from above in order to directly send client and physic updates
 +    public void notifyAndUpdatePhysics(BlockPos pos, LevelChunk chunk, BlockState oldState, BlockState blockState, BlockState newState, @Block.UpdateFlags int updateFlags, int updateLimit) {
 +        if (newState == blockState) {
++            // Blast - keep the same ordering for deferred CraftBukkit updates.
++            if ((updateFlags & Block.UPDATE_SKIP_POI) == 0) {
++                this.updatePOIOnBlockStateChange(pos, oldState, newState);
++            }
 +            if (oldState != newState) {
 +                this.setBlocksDirty(pos, oldState, newState);
 +            }
@@ -1221,9 +1227,6 @@
 +                    blockState.updateIndirectNeighbourShapes(this, pos, neighbourUpdateFlags, updateLimit - 1);
 +                } // Paper - Fix block place logic
 +            }
-+
-+            if ((updateFlags & Block.UPDATE_SKIP_POI) == 0) // Paper - temporary flag
-+                this.updatePOIOnBlockStateChange(pos, oldState, newState);
 +        }
 +    }
 +    // CraftBukkit end
