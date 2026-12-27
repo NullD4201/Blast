@@ -176,6 +176,9 @@ public final class BlastBench {
         void reconnectForTest() throws IOException {
             String mode = System.getProperty("blast.bench.disconnect", "close");
             System.out.println("CUT " + this.name + " " + mode + " " + Instant.now());
+            if (Boolean.getBoolean("blast.bench.traceDisconnect")) {
+                System.out.println("BENCH_CUT " + this.socket.getLocalPort() + " " + Instant.now());
+            }
             this.reconnect = true;
             switch (mode) {
                 case "close" -> this.close();
@@ -966,8 +969,10 @@ public final class BlastBench {
                 commands.append("item replace block %d %d %d container.0 with stone 16%n".formatted(x-1,y+1,z+3));
             }
         }
-        if (second % 20 == 10) {
-            Bot one = bots.get(bots.size() - 1 - (second / 20) % Math.max(1, bots.size() / 10));
+        boolean frequent = Boolean.getBoolean("blast.bench.frequentReconnect");
+        if (frequent ? second >= 4 && second <= 114 && second % 2 == 0 : second % 20 == 10) {
+            int turn = frequent ? (second - 4) / 2 : second / 20;
+            Bot one = bots.get(bots.size() - 1 - turn % Math.max(1, bots.size() / 10));
             one.reconnectForTest();
         }
         console.write(commands.toString().getBytes(StandardCharsets.UTF_8));

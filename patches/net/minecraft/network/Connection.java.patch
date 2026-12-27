@@ -29,7 +29,7 @@
      private int receivedPackets;
      private int sentPackets;
      private float averageReceivedPackets;
-@@ -79,40 +_,160 @@
+@@ -79,40 +_,164 @@
      private boolean handlingFault;
      private volatile @Nullable DisconnectionDetails delayedDisconnect;
      private @Nullable BandwidthDebugMonitor bandwidthDebugMonitor;
@@ -184,6 +184,10 @@
 +                        ConnectionProtocol protocol = listener.protocol();
 +                        if (protocol == ConnectionProtocol.CONFIGURATION || protocol == ConnectionProtocol.PLAY) {
 +                            // Neo: Always log critical network exceptions for config and play packets
++                            if (Boolean.getBoolean("blast.bench.traceDisconnect") && ctx.channel().remoteAddress() instanceof java.net.InetSocketAddress peer
++                                    && peer.getAddress() != null && peer.getAddress().isLoopbackAddress()) {
++                                LOGGER.info("BENCH_FAULT {} {} {}", peer.getPort(), java.time.Instant.now(), cause.getClass().getName());
++                            }
 +                            LOGGER.error("Exception caught in connection", cause);
 +                        }
 +                    }
