@@ -414,6 +414,7 @@ public final class RegionizedPlayerChunkLoader {
 
         // Blast - opt-in diagnostics. Each player owns its pending tickets on the region thread.
         private static final boolean TRACE_WAITS = Boolean.getBoolean("blast.bench.traceChunkWaits");
+        private static final boolean PACE_DISTANT_LOADS = Boolean.getBoolean("blast.region.paceDistantLoads");
         private final it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<ChunkWait> waits =
             TRACE_WAITS ? new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>() : null;
 
@@ -423,14 +424,16 @@ public final class RegionizedPlayerChunkLoader {
         static final class ChunkWait extends jdk.jfr.Event {
             public long region;
             public String phase;
+            public boolean paced;
         }
 
-        private void startWait(long key, String phase) {
+        private void startWait(long key, String phase, boolean paced) {
             final ChunkWait event = new ChunkWait();
             if (!event.isEnabled()) return;
             final var region = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion();
             event.region = region == null ? -1L : region.id;
             event.phase = phase;
+            event.paced = paced;
             event.begin();
             this.waits.put(key, event);
         }
@@ -743,7 +746,19 @@ public final class RegionizedPlayerChunkLoader {
 
             // try to push more chunk loads
             final long maxLoads = Math.max(0L, Math.min(MAX_RATE, Math.min(this.loadQueue.size(), this.getMaxChunkLoads())));
-            final int maxLoadsThisTick = (int)this.chunkLoadTicketLimiter.takeAllocation(maxLoads);
+            // Avoid a catch-up burst on an already late region. The queue is distance ordered.
+            int maxLoadsThisTick = (int)this.chunkLoadTicketLimiter.takeAllocation(maxLoads);
+            boolean paced = false;
+            if (PACE_DISTANT_LOADS && maxLoadsThisTick > 1 && isRegionBehind()) {
+                final long first = this.loadQueue.firstLong();
+                final int dx = CoordinateUtils.getChunkX(first) - this.lastChunkX;
+                final int dz = CoordinateUtils.getChunkZ(first) - this.lastChunkZ;
+                // Even the corners of the protected square must already be out of the queue.
+                if (dx * dx + dz * dz > 2 * UNLIMITED_GENERATION_DISTANCE * UNLIMITED_GENERATION_DISTANCE) {
+                    maxLoadsThisTick = 1;
+                    paced = true;
+                }
+            }
             if (maxLoadsThisTick > 0) {
                 final LongArrayList chunks = new LongArrayList(maxLoadsThisTick);
                 for (int i = 0; i < maxLoadsThisTick; ++i) {
@@ -759,7 +774,7 @@ public final class RegionizedPlayerChunkLoader {
                     );
                     chunks.add(chunk);
                     this.loadingQueue.enqueue(chunk);
-                    if (TRACE_WAITS) this.startWait(chunk, "load");
+                    if (TRACE_WAITS) this.startWait(chunk, "load", paced);
                 }
 
                 // here we need to flush tickets, as scheduleChunkLoad requires tickets to be propagated with addTicket = false
@@ -862,7 +877,7 @@ public final class RegionizedPlayerChunkLoader {
                     )
                 );
                 this.generatingQueue.enqueue(chunkKey);
-                if (TRACE_WAITS) this.startWait(chunkKey, chunk.getPersistedStatus() == ChunkStatus.FULL ? "stored" : "generate");
+                if (TRACE_WAITS) this.startWait(chunkKey, chunk.getPersistedStatus() == ChunkStatus.FULL ? "stored" : "generate", false);
             }
             // take the allocations we actually used
             this.chunkGenerateTicketLimiter.returnUnused(maxGensThisTick - ratedGensThisTick);
