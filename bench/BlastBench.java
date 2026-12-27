@@ -85,6 +85,8 @@ public final class BlastBench {
         final Set<Long> loaded = java.util.concurrent.ConcurrentHashMap.newKeySet();
         final AtomicLong chunks = new AtomicLong();
         final AtomicLong bytes = new AtomicLong();
+        final AtomicLong sentBytes = new AtomicLong();
+        final AtomicLong playEntries = new AtomicLong();
         final AtomicLong corrections = new AtomicLong();
         volatile boolean climbs;
         volatile int climbTicks;
@@ -301,6 +303,7 @@ public final class BlastBench {
                 abilities.mayfly = true;
                 this.send(PLAY_OUT.get("player_abilities"), b -> ServerboundPlayerAbilitiesPacket.STREAM_CODEC.encode(b, new ServerboundPlayerAbilitiesPacket(abilities)));
                 this.inPlay = true;
+                this.playEntries.incrementAndGet();
                 this.joined.countDown();
             }
         }
@@ -453,6 +456,7 @@ public final class BlastBench {
             synchronized (this.writeLock) {
                 if (this.draining) return;
                 this.out.write(data);
+                this.sentBytes.addAndGet(data.length);
             }
         }
 
@@ -552,7 +556,11 @@ public final class BlastBench {
 
     static void prepare(Options o) throws IOException {
         Files.createDirectories(o.dir);
-        for (String world : List.of("world", "world_nether", "world_the_end")) deleteTree(o.dir.resolve(world));
+        if (Boolean.getBoolean("blast.bench.replay")) {
+            if (!Files.isRegularFile(o.dir.resolve("world/level.dat"))) throw new IOException("Missing replay world");
+        } else {
+            for (String world : List.of("world", "world_nether", "world_the_end")) deleteTree(o.dir.resolve(world));
+        }
         Files.writeString(o.dir.resolve("server.properties"), String.join("\n",
             "online-mode=false", "server-ip=127.0.0.1", "server-port=" + o.port, "level-seed=20261222",
             "view-distance=" + VIEW, "simulation-distance=" + VIEW, "gamemode=creative", "force-gamemode=true",
@@ -657,11 +665,26 @@ public final class BlastBench {
 
         long[] chunks0 = bots.stream().mapToLong(b -> b.chunks.get()).toArray();
         long[] corrections0 = bots.stream().mapToLong(b -> b.corrections.get()).toArray();
+        long rx0 = bots.stream().mapToLong(b -> b.bytes.get()).sum();
+        long tx0 = bots.stream().mapToLong(b -> b.sentBytes.get()).sum();
+        long driver0 = ProcessHandle.current().info().totalCpuDuration().orElseThrow().toNanos();
         long cpu0 = server.info().totalCpuDuration().orElseThrow().toNanos();
         long t0 = System.nanoTime();
         int expectedTeleports = 0;
         switch (o.scenario) {
             case "I", "M" -> { }
+            case "T" -> {
+                for (Bot b : bots) {
+                    double a = 2 * Math.PI * b.index / o.bots;
+                    if (group(b, o.bots) < 30) {
+                        b.velX = 5.6 * Math.cos(a);
+                        b.velZ = 5.6 * Math.sin(a);
+                    } else if (group(b, o.bots) < 90) {
+                        double spacing = Boolean.getBoolean("blast.bench.distributed") ? 640 : 12;
+                        teleport(console, b, spacing * (1 + b.index % 10), spacing * (1 + b.index / 10));
+                    }
+                }
+            }
             case "R" -> { // 한곳에서 출발해 사방으로 초당 20블록씩 퍼진다.
                 for (Bot b : bots) {
                     double a = 2 * Math.PI * b.index / o.bots;
@@ -687,16 +710,26 @@ public final class BlastBench {
                     b.climbs = true;
                 }
             }
-            default -> throw new IllegalArgumentException("시나리오는 I, R, L, M, S 중 하나입니다");
+            default -> throw new IllegalArgumentException("시나리오는 I, R, L, M, S, T 중 하나입니다");
         }
         for (int s = 0; s < o.seconds && server.isAlive(); s++) {
             if (o.scenario.equals("M")) mutate(console, bots, s);
             if (o.scenario.equals("S")) scatter(console, bots, s);
+            if (o.scenario.equals("T")) mix(console, bots, s);
             Thread.sleep(1000);
             bots.forEach(Bot::sample);
+            if (o.scenario.equals("T") && s % 5 == 4) {
+                console.write("loadsample\n".getBytes(StandardCharsets.UTF_8));
+                console.flush();
+            }
         }
         long t1 = System.nanoTime();
         double seconds = (t1 - t0) / 1e9;
+        double driverCpu = (ProcessHandle.current().info().totalCpuDuration().orElseThrow().toNanos() - driver0) / 1e7 / seconds;
+        long rx = bots.stream().mapToLong(b -> b.bytes.get()).sum() - rx0;
+        long tx = bots.stream().mapToLong(b -> b.sentBytes.get()).sum() - tx0;
+        long entries = bots.stream().mapToLong(b -> b.playEntries.get()).sum();
+        long playing = bots.stream().filter(b -> b.inPlay && !b.closed).count();
         boolean alive = server.isAlive();
         double cpu = alive ? (server.info().totalCpuDuration().orElseThrow().toNanos() - cpu0) / 1e7 / seconds : Double.NaN;
         long memory = alive ? peakMemory(server.pid()) : 0;
@@ -737,6 +770,9 @@ public final class BlastBench {
             Instant.now(), o.label, o.scenario, o.cpu, o.bots, o.bots - joined.getCount(), seconds, startSeconds, meanTps, Math.min(20, worst), gap,
             chunks / seconds, fill / o.bots, foot / o.bots, corrections, lost, alive ? String.format(Locale.ROOT, "%.0f", cpu) : "null",
             memory / 1073741824.0, errors.get(), alive, byWindow);
+        json = json.substring(0, json.length() - 1) + String.format(Locale.ROOT,
+            ",\"driver_cpu_pct\":%.1f,\"rx_bytes\":%d,\"tx_bytes\":%d,\"entries\":%d,\"playing\":%d}",
+            driverCpu, rx, tx, entries, playing);
         System.out.println(json);
         System.out.printf("  사망 %d회%n", bots.stream().mapToLong(b -> b.deaths.get()).sum());
         for (Bot b : bots) if (b.closed) System.out.println("  " + b.name + ": " + b.closeReason);
@@ -751,7 +787,7 @@ public final class BlastBench {
             console.flush();
             if (!server.waitFor(60, TimeUnit.SECONDS)) server.destroyForcibly().waitFor();
         }
-        System.exit(0);
+        System.exit(server.exitValue());
     }
 
     /** 스폰 주변을 바꾸면서 봇 절반을 번갈아 내보냈다가 불러들여, 바뀐 청크를 다시 받게 한다. */
@@ -859,6 +895,40 @@ public final class BlastBench {
             for (Bot b : bots) if (b.index >= 10 && b.index % 2 == 0) teleport(console, b, hubX(b), hubZ(b));
         }
         console.write(text.toString().getBytes(StandardCharsets.UTF_8));
+        console.flush();
+    }
+
+    static int group(Bot bot, int count) {
+        return bot.index * 100 / count;
+    }
+
+    // Local vanilla workload only. It does not exercise plugin protection, trades or mod recipes.
+    static void mix(OutputStream console, List<Bot> bots, int second) throws IOException {
+        var random = new java.util.Random(second);
+        StringBuilder commands = new StringBuilder();
+        for (Bot bot : bots) {
+            int group = group(bot, bots.size());
+            if (group < 30 || group >= 90 || second < 5) continue;
+            int x = (int) bot.x, z = (int) bot.z, y = FLY_Y - 1;
+            if (second == 5) {
+                commands.append("fill %d %d %d %d %d %d stone%n".formatted(x-4,y,z-4,x+4,y,z+4));
+                commands.append("give ").append(bot.name).append(" stone 64\n");
+            } else if (group < 55) {
+                bot.act(random);
+            } else if (group < 75 && second % 10 == 6) {
+                commands.append("summon zombie %d %d %d%n".formatted(x,FLY_Y,z));
+            } else if (group >= 75 && second % 10 == 7) {
+                commands.append("setblock %d %d %d chest%n".formatted(x,y+1,z+3));
+                commands.append("setblock %d %d %d hopper[facing=east]%n".formatted(x-1,y+1,z+3));
+                commands.append("item replace block %d %d %d container.0 with stone 16%n".formatted(x-1,y+1,z+3));
+            }
+        }
+        if (second % 20 == 10) {
+            Bot one = bots.get(bots.size() - 1 - (second / 20) % Math.max(1, bots.size() / 10));
+            one.reconnect = true;
+            one.close();
+        }
+        console.write(commands.toString().getBytes(StandardCharsets.UTF_8));
         console.flush();
     }
 

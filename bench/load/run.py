@@ -1,0 +1,130 @@
+"""Windows 9950X3D local comparison. Use only disposable, newly created directories."""
+import argparse
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import time
+
+import psutil
+
+ROOT = Path("run/stage15")
+SEED = Path("run/bench/api-gated")
+FLAGS = ["-XX:+UnlockExperimentalVMOptions", "-XX:G1ReservePercent=20",
+         "-XX:InitiatingHeapOccupancyPercent=15", "-XX:G1MixedGCLiveThresholdPercent=90",
+         "-Xlog:gc:file=gc.log"]
+
+
+def slow(data):
+    series = [data["tps_by_10s"]]
+    for scope in ("global", "busy"):
+        if scope in data:
+            readings = data[scope]
+            series.append([(a[0]+b[0])/2 for a, b in zip(readings[::2], readings[1::2])])
+    return any(max(values[i:i+3]) < 15 for values in series for i in range(len(values)-2))
+
+
+def run(jar, name):
+    match = re.fullmatch(r"(new|replay|verify|dense|spread|saved|heap12|replay12)([IRLMST])(10|25|50|60|100)-[1-9]", name)
+    if not match:
+        raise ValueError(name)
+    terrain, scenario, count = match.groups()
+    if (scenario == "T") != (terrain in ("dense", "spread", "saved")) or (terrain == "verify" and scenario != "M"):
+        raise ValueError(name)
+    count = int(count)
+    heap = 12 if terrain.endswith("12") else 8
+    if psutil.virtual_memory().available < (heap + 6) * 2**30 or shutil.disk_usage(".").free < 20 * 2**30:
+        raise RuntimeError("Insufficient free memory or disk")
+    folder = ROOT / name
+    folder.mkdir(parents=True, exist_ok=False)
+    print(time.strftime("%H:%M:%S"), name, flush=True)
+    shutil.copy2(SEED / "eula.txt", folder)
+    shutil.copytree(SEED / "libraries", folder / "libraries")
+    result = folder / "sample.json"
+    cmd = ["java", "--enable-native-access=ALL-UNNAMED"]
+    if scenario == "T":
+        (folder / "plugins").mkdir()
+        shutil.copy2(ROOT / "loadprobe.jar", folder / "plugins")
+        if terrain in ("spread", "saved"):
+            cmd.append("-Dblast.bench.distributed=true")
+    if terrain in ("replay", "replay12", "saved"):
+        prefix = "spread" if terrain == "saved" else "new"
+        source = ROOT / f"{prefix}{scenario}{count}-1"
+        if not (source / "metrics.json").exists():
+            raise ValueError("Finish the fresh run first")
+        shutil.copytree(source / "world", folder / "world", ignore=shutil.ignore_patterns("players", "session.lock"))
+        cmd.append("-Dblast.bench.replay=true")
+    cmd += ["-cp", Path("run/gen/cp.txt").read_text().strip(), "bench/BlastBench.java",
+            "--label=" + name, "--dir=" + str(folder), "--jar=" + str(jar),
+            "--scenario=" + scenario, "--bots=" + str(count), "--cpu=16",
+            f"--heap={heap}G", "--seconds=60", "--port=29715", "--result=" + str(result)]
+    cmd += ["--jvm=" + flag for flag in FLAGS]
+    if terrain == "verify":
+        cmd += ["--jvm=-Dblast.verifyChunkPackets=true", "--end-command=blast chunks"]
+    start = time.monotonic()
+    with (folder / "console.txt").open("xb") as out:
+        with subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT) as proc:
+            driver = psutil.Process(proc.pid)
+            peak = 0
+            samples = []
+            driver.cpu_percent()
+            while proc.poll() is None:
+                time.sleep(1)
+                try:
+                    peak = max(peak, driver.memory_info().rss)
+                    samples.append(driver.cpu_percent())
+                except psutil.NoSuchProcess:
+                    break
+                if time.monotonic() - start > 420 and proc.poll() is None:
+                    children = driver.children()
+                    proc.kill()
+                    for child in children:
+                        if child.is_running():
+                            child.kill()
+                    raise TimeoutError(name)
+            if proc.wait():
+                raise RuntimeError(f"{name} exit {proc.returncode}")
+    data = json.loads(result.read_text())
+    log = (folder / f"bench-{scenario}-16.log").read_text(encoding="utf8", errors="replace")
+    log = re.sub(r"\x1b\[[\d;]*m", "", log)
+    data["log_errors"] = len(re.findall(r"(?: ERROR\]|/ERROR\])", log))
+    console = (folder / "console.txt").read_bytes()
+    gc = (folder / "gc.log").read_text()
+    pauses = [float(v) for v in re.findall(r"Pause .*? ([\d.]+)ms", gc)]
+    data.update(driver_peak_mb=round(peak / 2**20), driver_peak_pct=max(samples, default=0),
+                max_gc_ms=max(pauses, default=0), full_gc=gc.count("Pause Full"),
+                heap_mb=max(map(int, re.findall(r"->(\d+)M", gc)), default=0))
+    if terrain == "verify":
+        data["mismatch"] = [int(x) for x in re.findall(r"mismatched=(\d+)", log)]
+    if scenario == "T":
+        for kind in ("global", "busy"):
+            samples = re.findall(rf"LOAD {kind} tps=([\d.]+) p95=([\d.]+) ticks=(\d+)", log)
+            if len(samples) != 12:
+                raise RuntimeError(f"{name} missing {kind} tick reports")
+            data[kind] = [[float(tps), float(ms), int(n)] for tps, ms, n in samples]
+    windows = data["tps_by_10s"]
+    data["slow"] = slow(data)
+    print(name, data["tps"], windows, data["lost"], data["log_errors"], flush=True)
+    data["connection_errors"] = log.count("Exception caught in connection")
+    data["review"] = bool(not data["alive"] or data["joined"] != count or data["lost"] or data["playing"] != count
+            or data["entries"] != count + (3 if scenario in ("S", "T") else 0)
+            or data["log_errors"] or b"Bot shutdown" in console
+            or re.search("OutOfMemoryError|Exception caught in connection|Failed to save", log)
+            or data.get("mismatch", [0]) != [0] or len(windows) < 6)
+    (folder / "metrics.json").write_text(json.dumps(data, indent=2))
+    if data["review"]:
+        raise RuntimeError(f"Review {name}")
+    if data["slow"]:
+        raise RuntimeError(f"Do not increase load after {name}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("jar", type=Path)
+    parser.add_argument("runs", nargs="+")
+    args = parser.parse_args()
+    if psutil.cpu_count() != 32:
+        raise ValueError("Check CPU masks for this host")
+    for label in args.runs:
+        run(args.jar.resolve(strict=True), label)

@@ -1,0 +1,8 @@
+name: LoadProbe
+main: loadprobe.LoadProbe
+version: '1'
+api-version: '1.21'
+folia-supported: true
+commands:
+  loadsample:
+    description: Record the latest five seconds of tick statistics on an isolated benchmark server
