@@ -11,6 +11,18 @@ from soak_report import instant, gc_rows, ground, farms, recovery
 
 
 class GuardTests(unittest.TestCase):
+    def test_hub_owners(self):
+        from cluster_report import snapshots
+        log = "\n".join(f"HUB {s} {h} {int(h == 89)} 100 60 43000000"
+                        for s in range(60, 181) for h in range(30, 90))
+        rows = list(snapshots(log))
+        self.assertEqual(len(rows), 120)
+        self.assertEqual(rows[0], dict(sample=61, regions=2, largest=59,
+                                       entities=100, players=60, p95_ms=43))
+        for bad in (log.rsplit("\n", 1)[0], log + "\nHUB 61 30 0 1 1 1"):
+            with self.assertRaises(ValueError):
+                list(snapshots(bad))
+
     def test_hub_pairs(self):
         for prefix, stride in (("city", 20), ("town", 40)):
             baseline = ROUTES["spreadload"]._replace(stride=stride)

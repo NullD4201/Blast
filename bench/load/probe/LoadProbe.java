@@ -93,6 +93,25 @@ public final class LoadProbe extends JavaPlugin {
         sample("busy", blast.region.RegionStats.current(), now);
         int stride = Integer.getInteger("blast.bench.stride", 0);
         int sample = ++samples;
+        if (Boolean.getBoolean("blast.bench.traceHubs")) {
+            var world = Bukkit.getWorlds().getFirst();
+            for (int i = 30; i < 90; i++) {
+                int hub = i;
+                Bukkit.getRegionScheduler().execute(this, world, stride * (1 + i % 10), stride * (1 + i / 10), () -> {
+                    var region = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion();
+                    var data = region.getData().getWorldData();
+                    var mspt = region.getData().getRegionSchedulingHandle().getMSPTData5s();
+                    long p95 = -1;
+                    if (mspt != null && mspt.rawData().length > 0) {
+                        long[] ticks = mspt.rawData().clone();
+                        Arrays.sort(ticks);
+                        p95 = ticks[(int)Math.ceil(ticks.length * .95) - 1];
+                    }
+                    getLogger().info("HUB " + sample + " " + hub + " " + region.id + " "
+                        + data.getEntityCount() + " " + data.getLocalPlayers().size() + " " + p95);
+                });
+            }
+        }
         if (Boolean.getBoolean("blast.bench.plaza")) {
             var world = Bukkit.getWorlds().getFirst();
             Bukkit.getRegionScheduler().execute(this, world, 0, 0, () -> {
