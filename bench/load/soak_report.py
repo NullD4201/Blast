@@ -91,7 +91,11 @@ def trial(folder, *, include_costs=False):
                after_last=median(r[2] for r in events if r[0]>=(end-start).total_seconds()-120))
     if include_costs:
         row.update(pause_total_ms=round(sum(pauses), 3), reconnects=len(data["reconnect_ms"]),
-                   hopper_failed=data["hopper_failed"])
+                   hopper_failed=data["hopper_failed"], rx_mib=round(data["rx_bytes"] / 2**20, 1))
+        pairs = [(s["left"], s["right"]) for path in data["crossing"]["paths"]
+                 if path["traveller"] == 0 and path["lap"] >= 5 for s in path["samples"]
+                 if min(s["left"], s["right"]) >= 0]
+        row.update(endpoint_samples=len(pairs), same_region=sum(a == b for a, b in pairs))
     return row, [] if "plaza" in data else list(farms(log, data["label"]))
 
 

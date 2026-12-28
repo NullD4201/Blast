@@ -16,6 +16,24 @@ class GuardTests(unittest.TestCase):
             baseline = ROUTES["spreadload"]._replace(stride=stride)
             self.assertEqual(ROUTES[prefix + "hub"], baseline)
             self.assertEqual(ROUTES[prefix + "stagger"], baseline._replace(phases=True))
+            self.assertEqual(ROUTES[prefix + "finehub"], baseline._replace(phases=True, grid=1))
+            self.assertEqual(ROUTES[prefix + "hubfour"], baseline._replace(phases=True, simulation=4))
+            self.assertEqual(ROUTES[prefix + "compact"], baseline._replace(phases=True, simulation=4, view=5))
+            self.assertEqual(ROUTES[prefix + "compactthree"], baseline._replace(phases=True, simulation=3, view=5))
+            self.assertEqual(ROUTES[prefix + "minview"], baseline._replace(phases=True, simulation=4, view=4))
+
+    def test_hub_profile(self):
+        from hub_report import add_profile
+        with TemporaryDirectory() as tmp:
+            profile = Path(tmp) / "profile.txt"
+            row = dict(label="run1")
+            add_profile(row, profile)
+            self.assertEqual(row["samples_first"], "")
+            profile.write_text("run1\nall 101 102\nNaturalSpawner.spawnForChunk 21 23\n")
+            add_profile(row, profile)
+            self.assertEqual((row["samples_first"], row["spawn_last"]), (101, 23))
+            with self.assertRaises(ValueError):
+                add_profile(dict(label="run2"), profile)
 
     def test_hub_thresholds(self):
         from hub_report import tick_pass

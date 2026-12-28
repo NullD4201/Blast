@@ -16,13 +16,25 @@ def summarize(folder):
     row, farms = trial(folder, include_costs=True)
     label = row["label"]
     layout, tag, scenario, _ = label.split("-")
-    route = ROUTES[tag]
+    route = ROUTES.get(tag)
     if (label != folder.name or not re.fullmatch("wide(8|12|16|24|32)", layout)
-            or scenario != "spreadT100" or not re.fullmatch("(city|town)(hub|stagger)", tag)):
+            or scenario != "spreadT100" or not route or not route.profile or route.stride not in (20, 40)):
         raise ValueError(label)
-    row.update(spacing=route.stride * 16, heap_gib=int(layout[4:]), phases=route.phases,
+    row.update(spacing=route.stride * 16, heap_gib=int(layout[4:]), grid=route.grid, view=route.view,
+               simulation=route.simulation, phases=route.phases,
                tick_pass=tick_pass(row))
+    add_profile(row, folder / "profile.txt")
     return row, farms
+
+
+def add_profile(row, profile):
+    text = profile.read_text(encoding="utf-8-sig") if profile.exists() else ""
+    if text and text.splitlines()[0] != row["label"]:
+        raise ValueError("Mismatched JFR profile")
+    for key, method in (("samples", "all"), ("spawn", "NaturalSpawner.spawnForChunk"),
+                        ("entity", "ServerLevel.tickNonPassenger")):
+        match = re.search(rf"^{re.escape(method)} (\d+) (\d+)$", text, re.M)
+        row[key + "_first"], row[key + "_last"] = map(int, match.groups()) if match else ("", "")
 
 
 if __name__ == "__main__":

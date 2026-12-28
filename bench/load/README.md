@@ -232,3 +232,37 @@ Get-ChildItem "$b/load/*/metrics.json" | ForEach-Object {
 ```
 
 plaza는 중앙 광장, spread는 1,280블록 분산이다. 두 배치 모두 이름 끝에 base(96블록·로드 10/1), track(48·10/1), load(96·16/2), tuned(48·16/2)를 붙인다. 광장은 이동 경로 대신 서버의 광장 인원 표본을 검증하고 재접속을 매 20초의 12초 지점에 진행한다. [결과](../../docs/benchmarks/stage15-8-plaza.md)와 [설정 예시](../../docs/benchmarks/stage15-8-settings.md)를 참고한다.
+
+## 15-9 다중 거점
+
+15-8과 같은 15-6 서버 JAR 및 15-4 준비 월드를 쓴다. 루프백 시험 복제본에서만 실행한다. 각 회차마다 가용 RAM은 최대 힙보다 6GiB 이상 많고 디스크는 20GiB 이상 남아 있어야 한다. 성능 보호 조건으로 멈추면 해당 회차의 metrics.json과 로그를 검토하고 부하를 늘리지 않는다.
+
+~~~powershell
+$b = "run/stage15-9"
+$jar = "projects/youer/build/libs/blast-26.3-4d959d70-server.jar"
+New-Item -ItemType Directory "$b/probe" -Force
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$b/probe" bench/load/probe/LoadProbe.java
+jar cf "$b/loadprobe.jar" -C "$b/probe" . -C bench/load/probe plugin.yml
+python -B -m unittest discover -s bench/load
+python -B bench/load/study.py $jar wide:12:townstagger:spreadT100-1
+javac -d "$b/jfrtool" bench/load/JfrSummary.java bench/load/PlazaSamples.java
+Get-ChildItem "$b/load/*/metrics.json" | ForEach-Object {
+    $d = $_.Directory.FullName
+    java -cp "$b/jfrtool" PlazaSamples $d | Set-Content "$d/profile.txt" -Encoding utf8
+}
+python -B bench/load/hub_report.py
+~~~
+
+회차 이름의 city는 320블록, town은 640블록이다. wide 다음 숫자는 최대 힙(GiB), 마지막 숫자는 반복 번호다. 같은 폴더를 재사용할 수 없다. 시야/시뮬레이션 거리 7/5, 격자 지수 2, 리전 스레드 12개, 로드 16/2가 기준이다.
+
+| 접미사 | 변경점 |
+|---|---|
+| hub | 15-8 spreadload에서 간격만 변경 |
+| stagger | hub에서 phaseSpawns 켬 |
+| finehub | stagger에서 격자 지수 1 |
+| hubfour | stagger에서 거리 7/4 |
+| compact | stagger에서 거리 5/4 |
+| compactthree | stagger에서 거리 5/3 |
+| minview | stagger에서 거리 4/4 |
+
+report/trials.csv에는 측정 중 GC 정지 합계(ms), 첫 번째 이동 봇이 관측한 두 지점의 유효 표본 수와 리전 ID 일치 횟수, JFR 전·후반 실행 표본 수가 들어간다. profile.txt가 없으면 JFR 열이 빈다. report/farms.csv에는 1·4청크 장치 결과를 기록한다. 이전 단계와 같은 판정 기준을 사용한다.

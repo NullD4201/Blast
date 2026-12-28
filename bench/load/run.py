@@ -109,6 +109,11 @@ for key, stride, simulation in (("city", 20, 3), ("town", 40, 3), ("far", 80, 10
         ROUTES[key + "hub"] = ROUTES[key + "fin"]._replace(
             workers=12, soak=True, profile=True, view=7, simulation=5, load_rate=16, concurrent=2)
         ROUTES[key + "stagger"] = ROUTES[key + "hub"]._replace(phases=True)
+        ROUTES[key + "finehub"] = ROUTES[key + "stagger"]._replace(grid=1)
+        ROUTES[key + "hubfour"] = ROUTES[key + "stagger"]._replace(simulation=4)
+        ROUTES[key + "compact"] = ROUTES[key + "hubfour"]._replace(view=5)
+        ROUTES[key + "compactthree"] = ROUTES[key + "compact"]._replace(simulation=3)
+        ROUTES[key + "minview"] = ROUTES[key + "hubfour"]._replace(view=4)
         ROUTES[key + "nearby"] = ROUTES[key + "dual"]._replace(simulation=2)
         ROUTES[key + "balanced"] = ROUTES[key + "dual"]._replace(view=7, load_rate=18, concurrent=2)
         ROUTES[key + "reduced"] = ROUTES[key + "balanced"]._replace(simulation=2)
