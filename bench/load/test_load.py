@@ -7,9 +7,32 @@ from run import ROUTES, crossing_samples, fault_summary, hopper_results, repeat_
 from repeat_report import timing
 from route_report import summarize
 from crossing_report import link_times
+from soak_report import instant, gc_rows, ground, farms, recovery
 
 
 class GuardTests(unittest.TestCase):
+    def test_recovery_after_last_gap(self):
+        log = "\n".join(f"SETTLE {n} {int(n in (1,7))} 0 0" for n in range(1,61))
+        self.assertEqual(recovery(log)["settle_s"], 8)
+        self.assertEqual(recovery(log.replace("60 0 0 0", "60 0 0 1"))["settle_s"], ">60")
+        with self.assertRaises(ValueError):
+            recovery(log.split("\n", 1)[1])
+
+    def test_soak_boundaries(self):
+        start, end = (instant(f"2026-12-28T00:{m}:00Z") for m in ("00", "10"))
+        log = "\n".join(f"[2026-12-28T09:{m}:00.000+0900][info][gc] GC(1) Pause Young 456M->123M(1024M) 1.25ms"
+                        for m in ("00", "10"))
+        self.assertEqual(gc_rows(log, start, end), [(0, 456, 123, 1.25)])
+        rows = "\n".join(f"GROUND {i} 600 1 1 1 0 2 1" for i in range(100))
+        self.assertEqual(ground(rows)["stationary_end_partial"], 60)
+        with self.assertRaises(ValueError):
+            ground(rows + "\n" + rows)
+
+    def test_farm_coverage(self):
+        log = "\n".join(f"FARM {d} {n} 100 16 0 64 {(n-1)%2}" for d in (1,4) for n in range(60,181))
+        self.assertEqual([r["lamp_ok"] for r in farms(log, "test")], [120,120])
+        self.assertFalse(list(farms(log.replace("FARM 4 61 ", "missing "), "test"))[1]["complete"])
+
     def test_fault_correlation(self):
         cuts = b"BENCH_CUT 1133 2026-12-25T10:00:01.250Z"
         faults = "\n".join(f"BENCH_FAULT {port} 2026-12-25T10:00:{time}Z java.io.IOException"

@@ -192,3 +192,24 @@ city·town은 15-5 localboth, far는 localpool을 기반으로 한다. fin은 FI
 | wide | 10 | 2 | 10 / 1 | 둘 다 |
 
 cyclefin·cycleclose는 4~114초 사이 2초마다 한 명씩 56번 재접속한다. farreset은 강제 리셋을 6번 요청하는 계측 검사용이다. 별도로 실행하고 오류 중단 및 포트 대조를 확인한다. traceDisconnect는 로컬 시험용으로만 사용한다. fault_matches는 동일 루프백 포트에서 종료 요청 후 2초 내 발생한 예외 건수다. DenseSamples는 측정 첫 30초와 나머지를 구분하며 호출 경로가 중첩되므로 항목을 합산하지 않는다.
+
+## 15-7 안정화 후 10분 측정
+
+15-6 준비 월드와 동일한 환경에서 시험용 플러그인을 다시 빌드한다. 월드를 변경하는 콘솔 전용 플러그인이므로 복제한 로컬 서버에서만 실행한다. 한 번에 한 서버만 실행하고 이전 실행의 오류나 중단 사유를 먼저 확인한다.
+
+```powershell
+$b = "run/stage15-7"
+New-Item -ItemType Directory "$b/probe" -Force
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$b/probe" bench/load/probe/LoadProbe.java
+jar cf "$b/loadprobe.jar" -C "$b/probe" . -C bench/load/probe plugin.yml
+python -B bench/load/study.py $jar wide:24:citysoak:spreadT100-1 wide:24:townsoak:spreadT100-1
+python -B bench/load/study.py $jar wide:12:farsoak:spreadT100-1 wide:12:farrange:spreadT100-1
+python -B bench/load/soak_report.py
+python -B -m unittest discover -s bench/load
+```
+
+- city·town·far는 320·640·1,280블록 간격이며 틱 스레드는 각각 기본 7·7·지정 12개다. 시야 7, 로드 10/1, 시뮬레이션 거리 2가 기준이다. range는 거리 5로 변경한다. cityrotate와 townrotate는 시뮬레이션 거리 2에서 phaseSpawns를 켠다. 안정화 300초 및 측정 600초 후 이동을 멈춰 60초간 수신 회복을 확인한다. JFR은 사용하지 않는다.
+- 초기 60개 틱 보고를 제외한다. 100명 중 세 명은 60초마다 방향을 바꿔 순간이동과 640블록 이동을 반복하고 일반 이동 봇은 60초마다 속도를 반전한다. 위치 표본으로 15회 이동·복귀를 확인한다. 전체 재접속은 45회, 호퍼 투입 검사는 1,350건이다. 측정 구간의 재접속 최대 시간은 앞의 15회를 제외한다.
+- 접속 중인 봇이 1초마다 받은 청크 좌표로 현재 발밑과 반경 7청크 원판을 확인한다. longest는 발밑 청크가 비었던 최장 연속 표본 수다. settle_s는 정지 후 전원의 시야가 마지막 표본까지 계속 채워진 첫 초다. 서버 전송과 실제 클라이언트 렌더링은 다를 수 있다.
+- Bot80 거점에서 X축으로 1·4청크 떨어진 곳에 양, 밀 16포기, 돌 64개가 든 호퍼와 상자, 램프를 둔다. 5초마다 전원을 전환하기 직전에 직전 요청 상태와 비교한다. 양의 생존 틱, 작물 성장 단계 합, 상자로 옮긴 돌의 누계를 확인한다. 측정 전부터 설치하므로 시작 시점에 이미 이송이 끝날 수 있다.
+- soak.csv의 before_max와 after_first·after_last는 측정 중 GC 직전 최대 힙 및 처음·마지막 120초의 GC 직후 힙 중앙값(MiB)이다. peak_mem_gb는 서버 프로세스의 최대 작업 집합(GiB)이다. farms.csv는 두 거리의 측정 구간 120개 표본을 집계한다.
