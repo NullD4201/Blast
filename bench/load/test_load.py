@@ -11,6 +11,21 @@ from soak_report import instant, gc_rows, ground, farms, recovery
 
 
 class GuardTests(unittest.TestCase):
+    def test_hub_pairs(self):
+        for prefix, stride in (("city", 20), ("town", 40)):
+            baseline = ROUTES["spreadload"]._replace(stride=stride)
+            self.assertEqual(ROUTES[prefix + "hub"], baseline)
+            self.assertEqual(ROUTES[prefix + "stagger"], baseline._replace(phases=True))
+
+    def test_hub_thresholds(self):
+        from hub_report import tick_pass
+        row = dict(global_pass=57, busy_pass=57, global_p95_max=50, busy_p95_max=50,
+                   review=False, slow=False)
+        self.assertTrue(tick_pass(row))
+        for key in row:
+            bad = True if key in ("review", "slow") else 56 if key.endswith("pass") else 50.001
+            self.assertFalse(tick_pass({**row, key: bad}))
+
     def test_plaza_coverage(self):
         from run import plaza_results
         log = "\n".join(f"PLAZA {n} 100 35" for n in range(1,181))

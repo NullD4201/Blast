@@ -59,7 +59,7 @@ def farms(log, label):
                    lamp_ok=sum(r[5] == (r[0]-1) % 2 for r in measured))
 
 
-def trial(folder):
+def trial(folder, *, include_costs=False):
     data = json.loads((folder / "metrics.json").read_text())
     console = (folder / "console.txt").read_text(errors="replace")
     log = (folder / f"bench-T-{data['cpu']}.log").read_text(errors="replace")
@@ -89,6 +89,9 @@ def trial(folder):
                pause_max=max(pauses), before_max=max(r[1] for r in events),
                after_first=median(r[2] for r in events if r[0]<120),
                after_last=median(r[2] for r in events if r[0]>=(end-start).total_seconds()-120))
+    if include_costs:
+        row.update(pause_total_ms=round(sum(pauses), 3), reconnects=len(data["reconnect_ms"]),
+                   hopper_failed=data["hopper_failed"])
     return row, [] if "plaza" in data else list(farms(log, data["label"]))
 
 

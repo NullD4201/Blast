@@ -18,6 +18,7 @@ REPEAT = Path("run/stage15-5")
 DENSE = Path("run/stage15-6")
 SOAK = Path("run/stage15-7")
 SQUARE = Path("run/stage15-8")
+HUBS = Path("run/stage15-9")
 
 
 class Route(NamedTuple):
@@ -105,6 +106,9 @@ for key, stride, simulation in (("city", 20, 3), ("town", 40, 3), ("far", 80, 10
             ROUTES[prefix + "load"] = reference._replace(load_rate=16, concurrent=2)
             ROUTES[prefix + "tuned"] = ROUTES[prefix + "load"]._replace(monsters=48)
     if simulation == 3:
+        ROUTES[key + "hub"] = ROUTES[key + "fin"]._replace(
+            workers=12, soak=True, profile=True, view=7, simulation=5, load_rate=16, concurrent=2)
+        ROUTES[key + "stagger"] = ROUTES[key + "hub"]._replace(phases=True)
         ROUTES[key + "nearby"] = ROUTES[key + "dual"]._replace(simulation=2)
         ROUTES[key + "balanced"] = ROUTES[key + "dual"]._replace(view=7, load_rate=18, concurrent=2)
         ROUTES[key + "reduced"] = ROUTES[key + "balanced"]._replace(simulation=2)
@@ -285,7 +289,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
         options.append("-Dblast.bench.soak=true")
         extra = ["-Dblast.bench.soak=true"] + [flag for flag in extra if not flag.startswith(("-XX:StartFlightRecording", "-Dblast.bench.traceChunk", "-Dblast.bench.traceRegion", "-Dblast.bench.traceGlobal"))]
         if route.profile:
-            root = SQUARE / "load"
+            root = (HUBS if route.stride in (20, 40) else SQUARE) / "load"
             extra.append("-XX:StartFlightRecording=filename=waits.jfr,settings=waits.jfc,dumponexit=true")
             if route.plaza:
                 options.append("-Dblast.bench.plaza=true")
