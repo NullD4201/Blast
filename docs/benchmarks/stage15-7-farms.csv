@@ -1,0 +1,15 @@
+label,distance,samples,complete,sheep_start,sheep_end,sheep_invalid,plants_min,growth_start,growth_end,hopper_start,hopper_end,lamp_ok
+wide12-farrange-spreadT100-1,1,120,True,5609,17535,0,16,4,14,64,64,120
+wide12-farrange-spreadT100-1,4,120,True,5609,17535,0,16,2,8,64,64,120
+wide12-farsoak-spreadT100-1,1,120,True,5609,17537,0,16,3,11,64,64,120
+wide12-farsoak-spreadT100-1,4,120,True,0,0,0,16,0,0,0,0,60
+wide16-cityrotate-spreadT100-1,1,120,True,5608,17504,0,16,4,16,64,64,120
+wide16-cityrotate-spreadT100-1,4,120,True,0,0,0,16,0,0,0,0,60
+wide16-townrotate-spreadT100-1,1,120,True,5608,17532,0,16,6,9,64,64,120
+wide16-townrotate-spreadT100-1,4,120,True,0,0,0,16,0,0,0,0,60
+wide24-citysoak-spreadT100-1,1,120,True,5598,17250,0,16,4,13,64,64,120
+wide24-citysoak-spreadT100-1,4,120,True,0,0,0,16,0,0,0,0,60
+wide24-farrange-spreadT100-1,1,120,True,5609,17537,0,16,5,11,64,64,120
+wide24-farrange-spreadT100-1,4,120,True,5609,17537,0,16,7,16,64,64,120
+wide24-townsoak-spreadT100-1,1,120,True,5609,17352,0,16,6,11,64,64,120
+wide24-townsoak-spreadT100-1,4,120,True,0,0,0,16,0,0,0,0,60
