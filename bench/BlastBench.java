@@ -95,6 +95,7 @@ public final class BlastBench {
         final List<long[]> timePackets = java.util.Collections.synchronizedList(new ArrayList<>());
         double fillSum, footSum;
         int samples;
+        int missing, longest, gaps, incomplete, worstView;
 
         private Socket socket;
         private OutputStream out;
@@ -385,6 +386,10 @@ public final class BlastBench {
         }
 
         void sample() {
+            if (SOAK && (this.closed || !this.inPlay)) {
+                missing = incomplete = 0;
+                return;
+            }
             if (this.closed) { // 끊긴 봇은 아무것도 보지 못한 것으로 계산
                 this.samples++;
                 return;
@@ -398,7 +403,15 @@ public final class BlastBench {
                 }
             }
             this.fillSum += (double) have / want;
-            this.footSum += this.loaded.contains(key(cx, cz)) ? 1 : 0;
+            boolean present = this.loaded.contains(key(cx, cz));
+            this.footSum += present ? 1 : 0;
+            if (SOAK) {
+                if (!present && missing == 0) gaps++;
+                missing = present ? 0 : missing + 1;
+                longest = Math.max(longest, missing);
+                incomplete = have == want ? 0 : incomplete + 1;
+                worstView = Math.max(worstView, incomplete);
+            }
             this.samples++;
         }
 
@@ -579,6 +592,8 @@ public final class BlastBench {
             Integer.parseInt(m.getOrDefault("port", "25599")), Path.of(m.getOrDefault("result", "results.jsonl")).toAbsolutePath(), m.get("end-command"), jvm);
     }
 
+    static final boolean SOAK = Boolean.getBoolean("blast.bench.soak");
+
     static void prepare(Options o) throws IOException {
         Files.createDirectories(o.dir);
         if (Boolean.getBoolean("blast.bench.replay")) {
@@ -698,7 +713,7 @@ public final class BlastBench {
         long driver0 = ProcessHandle.current().info().totalCpuDuration().orElseThrow().toNanos();
         long cpu0 = server.info().totalCpuDuration().orElseThrow().toNanos();
         long t0 = System.nanoTime();
-        System.out.println("MEASURE START " + Instant.now());
+        System.out.println((SOAK ? "WARMUP START " : "MEASURE START ") + Instant.now());
         int expectedTeleports = 0;
         switch (o.scenario) {
             case "I", "M" -> { }
@@ -745,12 +760,28 @@ public final class BlastBench {
             }
             default -> throw new IllegalArgumentException("시나리오는 I, R, L, M, S, T 중 하나입니다");
         }
-        for (int s = 0; s < o.seconds && server.isAlive(); s++) {
+        for (int s = 0; s < o.seconds + (SOAK ? 300 : 0) && server.isAlive(); s++) {
+            if (SOAK && s == 300) {
+                chunks0 = bots.stream().mapToLong(b -> b.chunks.get()).toArray();
+                corrections0 = bots.stream().mapToLong(b -> b.corrections.get()).toArray();
+                rx0 = bots.stream().mapToLong(b -> b.bytes.get()).sum();
+                tx0 = bots.stream().mapToLong(b -> b.sentBytes.get()).sum();
+                driver0 = ProcessHandle.current().info().totalCpuDuration().orElseThrow().toNanos();
+                cpu0 = server.info().totalCpuDuration().orElseThrow().toNanos();
+                t0 = System.nanoTime();
+                System.out.println("MEASURE START " + Instant.now());
+            }
+            if (SOAK && s > 0 && s % 60 == 0) {
+                for (Bot bot : bots) if (bot.index >= 3 && group(bot, bots.size()) < 30) {
+                    bot.velX *= -1;
+                    bot.velZ *= -1;
+                }
+            }
             if (o.scenario.equals("M")) mutate(console, bots, s);
             if (o.scenario.equals("S")) scatter(console, bots, s);
             if (o.scenario.equals("T")) mix(console, bots, s);
             Thread.sleep(1000);
-            bots.forEach(Bot::sample);
+            if (!SOAK || s >= 300) bots.forEach(Bot::sample);
             if (o.scenario.equals("T") && s % 5 == 4) {
                 console.write("loadsample\n".getBytes(StandardCharsets.UTF_8));
                 console.flush();
@@ -758,6 +789,10 @@ public final class BlastBench {
         }
         long t1 = System.nanoTime();
         System.out.println("MEASURE END " + Instant.now());
+        if (SOAK) for (Bot bot : bots) {
+            System.out.printf(Locale.ROOT, "GROUND %d %d %d %d %d %d %d %d%n", bot.index, bot.samples,
+                bot.samples - (int)bot.footSum, bot.gaps, bot.longest, bot.missing, bot.worstView, bot.incomplete);
+        }
         double seconds = (t1 - t0) / 1e9;
         double driverCpu = (ProcessHandle.current().info().totalCpuDuration().orElseThrow().toNanos() - driver0) / 1e7 / seconds;
         long rx = bots.stream().mapToLong(b -> b.bytes.get()).sum() - rx0;
@@ -813,6 +848,26 @@ public final class BlastBench {
         Files.createDirectories(o.result.getParent());
         Files.writeString(o.result, json + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
 
+        if (SOAK) {
+            for (Bot bot : bots) {
+                bot.velX = 0;
+                bot.velZ = 0;
+            }
+            for (int s = 1; s <= 60; ++s) {
+                Thread.sleep(1000);
+                int partial = 0, ground = 0, offline = 0;
+                for (Bot bot : bots) {
+                    if (bot.closed || !bot.inPlay) {
+                        offline++;
+                        continue;
+                    }
+                    bot.sample();
+                    if (bot.incomplete > 0) partial++;
+                    if (bot.missing > 0) ground++;
+                }
+                System.out.println("SETTLE " + s + " " + partial + " " + ground + " " + offline);
+            }
+        }
         ticker.shutdownNow();
         stopBots(bots);
         if (alive) {
@@ -938,12 +993,13 @@ public final class BlastBench {
         if (Boolean.getBoolean("blast.bench.crossing")) {
             int spacing = 16 * Integer.getInteger("blast.bench.stride", 40);
             int row = 1 + (bots.size() * 3 + 99) / 100;
+            int phase = SOAK ? second % 120 : second;
             for (int i = 0; i < Integer.getInteger("blast.bench.travellers", 1); i++) {
                 Bot traveller = bots.get(i);
-                if (second == 60) teleport(console, traveller, spacing + 640, spacing * row + 6 + i);
-                if (second == 5 || second == 65) traveller.velX = second == 5 ? 20 : -20;
-                if (second == 37 || second == 97) traveller.velX = 0;
-                if (second == 39 || second == 99) teleport(console, traveller, 8, i);
+                if (phase == 60 || (phase == 0 && second > 0)) teleport(console, traveller, spacing + (phase == 60 ? 640 : 0), spacing * row + 6 + i);
+                if (phase == 5 || phase == 65) traveller.velX = phase == 5 ? 20 : -20;
+                if (phase == 37 || phase == 97) traveller.velX = 0;
+                if (phase == 39 || phase == 99) teleport(console, traveller, 8, i);
             }
         }
         var random = new java.util.Random(second);

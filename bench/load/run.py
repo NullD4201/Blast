@@ -16,6 +16,7 @@ ROUTE = Path("run/stage15-3")
 CROSSING = Path("run/stage15-4")
 REPEAT = Path("run/stage15-5")
 DENSE = Path("run/stage15-6")
+SOAK = Path("run/stage15-7")
 
 
 class Route(NamedTuple):
@@ -35,6 +36,7 @@ class Route(NamedTuple):
     early: bool = False
     phases: bool = False
     frequent: bool = False
+    soak: bool = False
 
     def settings(self):
         return ("_version: 31\n"
@@ -89,6 +91,8 @@ for key, stride, simulation in (("city", 20, 3), ("town", 40, 3), ("far", 80, 10
     if key == "far":
         # Positive control for the loopback fault probe. Run alone, expect a review stop.
         ROUTES["farreset"] = control._replace(disconnect="reset")
+        ROUTES["farsoak"] = ROUTES["farfin"]._replace(soak=True, view=7, simulation=2, load_rate=10, concurrent=1)
+        ROUTES["farrange"] = ROUTES["farsoak"]._replace(simulation=5)
     if simulation == 3:
         ROUTES[key + "nearby"] = ROUTES[key + "dual"]._replace(simulation=2)
         ROUTES[key + "balanced"] = ROUTES[key + "dual"]._replace(view=7, load_rate=18, concurrent=2)
@@ -96,6 +100,9 @@ for key, stride, simulation in (("city", 20, 3), ("town", 40, 3), ("far", 80, 10
         ROUTES[key + "steady"] = ROUTES[key + "reduced"]._replace(load_rate=10, concurrent=1)
         ROUTES[key + "steadybase"] = ROUTES[key + "steady"]._replace(early=False, phases=False)
         ROUTES[key + "wide"] = ROUTES[key + "steady"]._replace(view=10)
+        ROUTES[key + "soak"] = ROUTES[key + "steadybase"]._replace(soak=True)
+        ROUTES[key + "range"] = ROUTES[key + "soak"]._replace(simulation=5)
+        ROUTES[key + "rotate"] = ROUTES[key + "soak"]._replace(phases=True)
 
 SEED = Path("run/bench/api-gated")
 FLAGS = ["-XX:+UnlockExperimentalVMOptions", "-XX:G1ReservePercent=20",
@@ -123,10 +130,10 @@ def crossing_samples(log, spacing, row):
                 valid=len(samples) >= 10 and len(path) >= 5 and min(path) <= 60 and max(path) >= 500 and returned)
 
 
-def repeat_samples(log, spacing, row):
+def repeat_samples(log, spacing, row, laps=2):
     paths = []
     for index in range(3):
-        for lap in range(2):
+        for lap in range(laps):
             samples = []
             for stamp, x, z, region, left, right, tick in re.findall(
                     rf"CROSS (\S+Z) x=(-?\d+) z=(-?\d+) region=(-?\d+) left=(-?\d+) right=(-?\d+) traveller={index} sample=(\d+)", log):
@@ -135,7 +142,7 @@ def repeat_samples(log, spacing, row):
                     samples.append(dict(time=stamp, n=n, x=int(x), z=int(z), region=int(region),
                                         left=int(left), right=int(right)))
             samples.sort(key=lambda s: s["n"])
-            progress = [s["x"] - spacing if not lap else spacing + 640 - s["x"] for s in samples
+            progress = [s["x"] - spacing if lap % 2 == 0 else spacing + 640 - s["x"] for s in samples
                         if s["n"] <= 7 and abs(s["z"] - row * spacing - 6 - index) <= 2]
             returned = any(s["n"] >= 8 and abs(s["x"] - 8) <= 2 and abs(s["z"] - index) <= 2 for s in samples)
             valid = (len(samples) == len({s["n"] for s in samples}) >= 10 and len(progress) >= 5
@@ -181,8 +188,8 @@ def fault_summary(console, log):
     return dict(cuts=len(cuts), faults=len(faults), matches=matches)
 
 
-def hopper_results(log, count):
-    expected = [(second, i) for second in range(7, 120, 10)
+def hopper_results(log, count, duration=120):
+    expected = [(second, i) for second in range(7, duration, 10)
                 for i in range(count) if 75 <= i * 100 // count < 90]
     completed = sorted((int(s), int(i)) for s, i in re.findall(r"HOPPER_OK (\d+) (\d+)", log))
     return dict(hopper_done=len(completed), hopper_failed=completed != expected or "not a container" in log)
@@ -253,6 +260,13 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
         if route and route.disconnect:
             root = DENSE / "load"
         name = f"{layout}{heap}-{tag}-{name}"
+    soak = bool(route and route.soak)
+    if soak:
+        if count != 100:
+            raise ValueError("Soak fixtures require 100 bots")
+        root = SOAK / "load"
+        options.append("-Dblast.bench.soak=true")
+        extra = ["-Dblast.bench.soak=true"] + [flag for flag in extra if not flag.startswith(("-XX:StartFlightRecording", "-Dblast.bench.traceChunk", "-Dblast.bench.traceRegion", "-Dblast.bench.traceGlobal"))]
     if psutil.virtual_memory().available < (heap + 6) * 2**30 or shutil.disk_usage(".").free < 20 * 2**30:
         raise RuntimeError("Insufficient free memory or disk")
     folder = root / name
@@ -277,7 +291,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     if scenario == "T":
         (folder / "plugins").mkdir()
         probe_root = DENSE if route and route.disconnect else REPEAT if repeat else CROSSING if crossing else ROOT
-        shutil.copy2(probe_root / "loadprobe.jar", folder / "plugins")
+        shutil.copy2((SOAK if soak else probe_root) / "loadprobe.jar", folder / "plugins")
         if terrain in ("spread", "saved"):
             cmd.append("-Dblast.bench.distributed=true")
     if terrain in ("replay", "replay12", "saved"):
@@ -290,8 +304,8 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     cmd += ["-cp", Path("run/gen/cp.txt").read_text().strip(), "bench/BlastBench.java",
             "--label=" + name, "--dir=" + str(folder), "--jar=" + str(jar),
             "--scenario=" + scenario, "--bots=" + str(count), "--cpu=" + cpu,
-            f"--heap={heap}G", f"--seconds={120 if repeat else 60}", "--port=29715", "--result=" + str(result)]
-    cmd += ["--jvm=" + flag for flag in FLAGS + extra]
+            f"--heap={heap}G", f"--seconds={600 if soak else 120 if repeat else 60}", "--port=29715", "--result=" + str(result)]
+    cmd += ["--jvm=" + flag + (":time,uptime,level,tags" if soak and flag.startswith("-Xlog:gc:") else "") for flag in FLAGS + extra]
     if terrain == "verify":
         cmd += ["--jvm=-Dblast.verifyChunkPackets=true", "--end-command=blast chunks"]
     start = time.monotonic()
@@ -308,7 +322,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
                     samples.append(driver.cpu_percent())
                 except psutil.NoSuchProcess:
                     break
-                if time.monotonic() - start > 420 and proc.poll() is None:
+                if time.monotonic() - start > (1200 if soak else 420) and proc.poll() is None:
                     children = driver.children()
                     proc.kill()
                     for child in children:
@@ -332,14 +346,16 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     if scenario == "T":
         for kind in ("global", "busy"):
             samples = re.findall(rf"LOAD {kind} tps=([\d.]+) p95=([\d.]+) ticks=(\d+)", log)
-            if len(samples) != (24 if repeat else 12):
+            if len(samples) != (180 if soak else 24 if repeat else 12):
                 raise RuntimeError(f"{name} missing {kind} tick reports")
+            if soak:
+                samples = samples[60:]
             data[kind] = [[float(tps), float(ms), int(n)] for tps, ms, n in samples]
     windows = data["tps_by_10s"]
     data["slow"] = slow(data)
     print(name, data["tps"], windows, data["lost"], data["log_errors"], flush=True)
     data["connection_errors"] = log.count("Exception caught in connection")
-    expected_cuts = 56 if route and route.frequent else 6 if repeat else 3 if scenario in ("S", "T") else 0
+    expected_cuts = 45 if soak else 56 if route and route.frequent else 6 if repeat else 3 if scenario in ("S", "T") else 0
     if study:
         mode = route.disconnect if route and route.disconnect else tag if tag in ("fin", "reset") else "close"
         data["reconnect_ms"] = reconnect_ms(console, mode)
@@ -348,12 +364,12 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
             if data["socket_trace"]["cuts"] != expected_cuts:
                 raise ValueError("Incomplete disconnect trace")
     if crossing:
-        data["crossing"] = (repeat_samples if repeat else crossing_samples)(log, stride * 16, 1 + (count * 3 + 99) // 100)
-    data["windows"] = 12 if repeat else 6
+        data["crossing"] = (repeat_samples if repeat else crossing_samples)(log, stride * 16, 1 + (count * 3 + 99) // 100, **({"laps": 15} if soak else {}))
+    data["windows"] = 60 if soak else 12 if repeat else 6
     if repeat:
         data["container_errors"] = log.count("not a container")
         if route.local_hoppers:
-            data.update(hopper_results(log, count))
+            data.update(hopper_results(log, count, 900 if soak else 120))
     data["review"] = bool(data.get("hopper_failed") or not data["alive"] or data["joined"] != count or data["lost"] or data["playing"] != count
             or data["entries"] != count + expected_cuts
             or data["log_errors"] or b"Bot shutdown" in console

@@ -16,6 +16,55 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class LoadProbe extends JavaPlugin {
     private int samples;
+    private static final class Farm {
+        org.bukkit.entity.Sheep sheep;
+        void check(org.bukkit.World world, int x, int z, int sample, int distance) {
+            if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+                Bukkit.getLogger().info("UNLOADED " + distance + " " + sample);
+                return;
+            }
+            var lamp = world.getBlockAt(x, 202, z);
+            var source = lamp.getRelative(BlockFace.WEST);
+            var chest = world.getBlockAt(x + 3, 202, z);
+            var hopper = chest.getRelative(BlockFace.UP);
+            if (sheep == null) {
+                lamp.setType(Material.REDSTONE_LAMP);
+                chest.setType(Material.CHEST);
+                hopper.setType(Material.HOPPER);
+                ((org.bukkit.block.Hopper) hopper.getState()).getInventory().setItem(0, new ItemStack(Material.STONE, 64));
+                for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) {
+                    var crop = world.getBlockAt(x + i, 202, z + 4 + j);
+                    crop.getRelative(BlockFace.DOWN).setType(Material.FARMLAND);
+                    crop.setType(Material.WHEAT);
+                    world.getBlockAt(x + i, 204, z + 4 + j).setType(Material.GLOWSTONE);
+                }
+                var pen = world.getBlockAt(x + 6, 202, z);
+                pen.getRelative(BlockFace.DOWN).setType(Material.STONE);
+                for (var face : new BlockFace[]{BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST}) {
+                    pen.getRelative(face).setType(Material.GLASS);
+                    pen.getRelative(face).getRelative(BlockFace.UP).setType(Material.GLASS);
+                }
+                sheep = world.spawn(pen.getLocation().add(.5, 0, .5), org.bukkit.entity.Sheep.class);
+                sheep.setRemoveWhenFarAway(false);
+            }
+            int growth = 0, plants = 0;
+            for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) {
+                if (world.getBlockAt(x+i, 202, z+4+j).getBlockData() instanceof org.bukkit.block.data.Ageable crop) {
+                    growth += crop.getAge();
+                    plants++;
+                }
+            }
+            int transferred = 0;
+            for (var item : ((org.bukkit.block.Chest) chest.getState()).getBlockInventory().getContents())
+                if (item != null && item.getType() == Material.STONE) transferred += item.getAmount();
+            boolean lit = ((org.bukkit.block.data.Lightable)lamp.getBlockData()).isLit();
+            int ticks = Bukkit.isOwnedByCurrentRegion(sheep) && sheep.isValid() ? sheep.getTicksLived() : -1;
+            Bukkit.getLogger().info("FARM " + distance + " " + sample + " " + ticks + " " + plants + " " + growth
+                + " " + transferred + " " + (lit ? 1 : 0));
+            source.setType(sample % 2 == 1 ? Material.REDSTONE_BLOCK : Material.AIR);
+        }
+    }
+    private final Farm[] farms = {new Farm(), new Farm()};
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof ConsoleCommandSender)) return false;
@@ -44,6 +93,16 @@ public final class LoadProbe extends JavaPlugin {
         sample("busy", blast.region.RegionStats.current(), now);
         int stride = Integer.getInteger("blast.bench.stride", 0);
         int sample = ++samples;
+        if (Boolean.getBoolean("blast.bench.soak") && sample >= 5) {
+            var world = Bukkit.getWorlds().getFirst();
+            for (int i = 0; i < 2; i++) {
+                int distance = i == 0 ? 1 : 4;
+                int cx = stride + distance, cz = stride * 9;
+                Farm farm = farms[i];
+                Bukkit.getRegionScheduler().execute(this, world, cx, cz,
+                    () -> farm.check(world, cx * 16 + 3, cz * 16 + 3, sample, distance));
+            }
+        }
         if (stride > 0) for (int i = 0; i < Integer.getInteger("blast.bench.travellers", 1); i++) {
             int index = i;
             var player = org.bukkit.Bukkit.getPlayerExact("Bot0" + i);
