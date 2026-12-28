@@ -93,6 +93,18 @@ public final class LoadProbe extends JavaPlugin {
         sample("busy", blast.region.RegionStats.current(), now);
         int stride = Integer.getInteger("blast.bench.stride", 0);
         int sample = ++samples;
+        if (Boolean.getBoolean("blast.bench.plaza")) {
+            var world = Bukkit.getWorlds().getFirst();
+            Bukkit.getRegionScheduler().execute(this, world, 0, 0, () -> {
+                int players = 0, zombies = 0;
+                for (var entity : world.getNearbyEntities(new org.bukkit.Location(world, 0, 200, 0), 50, 16, 50)) {
+                    if (entity instanceof org.bukkit.entity.Player) players++;
+                    if (entity instanceof org.bukkit.entity.Zombie) zombies++;
+                }
+                getLogger().info("PLAZA " + sample + " " + players + " " + zombies);
+            });
+            return true;
+        }
         if (Boolean.getBoolean("blast.bench.soak") && sample >= 5) {
             var world = Bukkit.getWorlds().getFirst();
             for (int i = 0; i < 2; i++) {

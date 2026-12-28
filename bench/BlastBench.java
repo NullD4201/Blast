@@ -593,6 +593,7 @@ public final class BlastBench {
     }
 
     static final boolean SOAK = Boolean.getBoolean("blast.bench.soak");
+    static final boolean PLAZA = Boolean.getBoolean("blast.bench.plaza");
 
     static void prepare(Options o) throws IOException {
         Files.createDirectories(o.dir);
@@ -722,7 +723,10 @@ public final class BlastBench {
                     ? 16 * Integer.getInteger("blast.bench.stride", Boolean.getBoolean("blast.bench.separate") ? 80 : 40) : 12;
                 for (Bot b : bots) {
                     double a = 2 * Math.PI * b.index / o.bots;
-                    if (b.index < Integer.getInteger("blast.bench.travellers", 1) && Boolean.getBoolean("blast.bench.crossing")) {
+                    if (PLAZA) {
+                        if (b.index < 30) teleport(console, b, 36 * Math.cos(a * 10 / 3), 36 * Math.sin(a * 10 / 3));
+                        else teleport(console, b, b.index % 10 * 10 - 45, b.index / 10 * 10 - 55);
+                    } else if (b.index < Integer.getInteger("blast.bench.travellers", 1) && Boolean.getBoolean("blast.bench.crossing")) {
                         int row = 1 + (o.bots * 3 + 99) / 100;
                         teleport(console, b, spacing, spacing * row + 6 + b.index);
                     } else if (group(b, o.bots) < 30) {
@@ -771,7 +775,7 @@ public final class BlastBench {
                 t0 = System.nanoTime();
                 System.out.println("MEASURE START " + Instant.now());
             }
-            if (SOAK && s > 0 && s % 60 == 0) {
+            if (SOAK && !PLAZA && s > 0 && s % 60 == 0) {
                 for (Bot bot : bots) if (bot.index >= 3 && group(bot, bots.size()) < 30) {
                     bot.velX *= -1;
                     bot.velZ *= -1;
@@ -990,7 +994,14 @@ public final class BlastBench {
 
     // Local vanilla workload only. It does not exercise plugin protection, trades or mod recipes.
     static void mix(OutputStream console, List<Bot> bots, int second) throws IOException {
-        if (Boolean.getBoolean("blast.bench.crossing")) {
+        if (PLAZA) {
+            for (int i = 0; i < 30; i++) {
+                Bot bot = bots.get(i);
+                double angle = 2 * Math.PI * i / 30 + second * .15;
+                bot.velX = Math.clamp(36 * Math.cos(angle) - bot.x, -6, 6);
+                bot.velZ = Math.clamp(36 * Math.sin(angle) - bot.z, -6, 6);
+            }
+        } else if (Boolean.getBoolean("blast.bench.crossing")) {
             int spacing = 16 * Integer.getInteger("blast.bench.stride", 40);
             int row = 1 + (bots.size() * 3 + 99) / 100;
             int phase = SOAK ? second % 120 : second;
@@ -1026,7 +1037,8 @@ public final class BlastBench {
             }
         }
         boolean frequent = Boolean.getBoolean("blast.bench.frequentReconnect");
-        if (frequent ? second >= 4 && second <= 114 && second % 2 == 0 : second % 20 == 10) {
+        // In the plaza allow two seconds between the head count and the scheduled disconnect.
+        if (frequent ? second >= 4 && second <= 114 && second % 2 == 0 : second % 20 == (PLAZA ? 12 : 10)) {
             int turn = frequent ? (second - 4) / 2 : second / 20;
             Bot one = bots.get(bots.size() - 1 - turn % Math.max(1, bots.size() / 10));
             one.reconnectForTest();

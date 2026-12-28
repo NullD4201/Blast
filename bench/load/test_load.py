@@ -11,6 +11,21 @@ from soak_report import instant, gc_rows, ground, farms, recovery
 
 
 class GuardTests(unittest.TestCase):
+    def test_plaza_coverage(self):
+        from run import plaza_results
+        log = "\n".join(f"PLAZA {n} 100 35" for n in range(1,181))
+        self.assertTrue(plaza_results(log)[1])
+        for bad in (log.replace("61 100", "61 99"), log + "\nPLAZA 1 100 35", log.split("\n", 1)[1]):
+            self.assertFalse(plaza_results(bad)[1])
+
+    def test_profile_pairs(self):
+        for prefix in ("plaza", "spread"):
+            base = ROUTES[prefix + "base"]
+            self.assertEqual(base.simulation, 5)
+            self.assertEqual(base._replace(monsters=48), ROUTES[prefix + "track"])
+            self.assertEqual(base._replace(load_rate=16, concurrent=2), ROUTES[prefix + "load"])
+            self.assertEqual(ROUTES[prefix + "load"]._replace(monsters=48), ROUTES[prefix + "tuned"])
+
     def test_recovery_after_last_gap(self):
         log = "\n".join(f"SETTLE {n} {int(n in (1,7))} 0 0" for n in range(1,61))
         self.assertEqual(recovery(log)["settle_s"], 8)

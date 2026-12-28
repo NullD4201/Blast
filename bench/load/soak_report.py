@@ -89,7 +89,7 @@ def trial(folder):
                pause_max=max(pauses), before_max=max(r[1] for r in events),
                after_first=median(r[2] for r in events if r[0]<120),
                after_last=median(r[2] for r in events if r[0]>=(end-start).total_seconds()-120))
-    return row, list(farms(log, data["label"]))
+    return row, [] if "plaza" in data else list(farms(log, data["label"]))
 
 
 if __name__ == "__main__":

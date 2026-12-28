@@ -17,6 +17,7 @@ CROSSING = Path("run/stage15-4")
 REPEAT = Path("run/stage15-5")
 DENSE = Path("run/stage15-6")
 SOAK = Path("run/stage15-7")
+SQUARE = Path("run/stage15-8")
 
 
 class Route(NamedTuple):
@@ -37,6 +38,9 @@ class Route(NamedTuple):
     phases: bool = False
     frequent: bool = False
     soak: bool = False
+    profile: bool = False
+    plaza: bool = False
+    monsters: int = 96
 
     def settings(self):
         return ("_version: 31\n"
@@ -93,6 +97,13 @@ for key, stride, simulation in (("city", 20, 3), ("town", 40, 3), ("far", 80, 10
         ROUTES["farreset"] = control._replace(disconnect="reset")
         ROUTES["farsoak"] = ROUTES["farfin"]._replace(soak=True, view=7, simulation=2, load_rate=10, concurrent=1)
         ROUTES["farrange"] = ROUTES["farsoak"]._replace(simulation=5)
+        ROUTES["spreadbase"] = ROUTES["farrange"]._replace(profile=True)
+        ROUTES["plazabase"] = ROUTES["spreadbase"]._replace(plaza=True)
+        for prefix in ("plaza", "spread"):
+            reference = ROUTES[prefix + "base"]
+            ROUTES[prefix + "track"] = reference._replace(monsters=48)
+            ROUTES[prefix + "load"] = reference._replace(load_rate=16, concurrent=2)
+            ROUTES[prefix + "tuned"] = ROUTES[prefix + "load"]._replace(monsters=48)
     if simulation == 3:
         ROUTES[key + "nearby"] = ROUTES[key + "dual"]._replace(simulation=2)
         ROUTES[key + "balanced"] = ROUTES[key + "dual"]._replace(view=7, load_rate=18, concurrent=2)
@@ -188,6 +199,12 @@ def fault_summary(console, log):
     return dict(cuts=len(cuts), faults=len(faults), matches=matches)
 
 
+def plaza_results(log):
+    points = sorted(tuple(map(int, m)) for m in re.findall(r"PLAZA (\d+) (\d+) (\d+)", log))
+    valid = [n for n, p, z in points] == list(range(1, 181)) and all(p == 100 for n, p, z in points if n > 60)
+    return points, valid
+
+
 def hopper_results(log, count, duration=120):
     expected = [(second, i) for second in range(7, duration, 10)
                 for i in range(count) if 75 <= i * 100 // count < 90]
@@ -267,11 +284,21 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
         root = SOAK / "load"
         options.append("-Dblast.bench.soak=true")
         extra = ["-Dblast.bench.soak=true"] + [flag for flag in extra if not flag.startswith(("-XX:StartFlightRecording", "-Dblast.bench.traceChunk", "-Dblast.bench.traceRegion", "-Dblast.bench.traceGlobal"))]
+        if route.profile:
+            root = SQUARE / "load"
+            extra.append("-XX:StartFlightRecording=filename=waits.jfr,settings=waits.jfc,dumponexit=true")
+            if route.plaza:
+                options.append("-Dblast.bench.plaza=true")
+                extra.append("-Dblast.bench.plaza=true")
     if psutil.virtual_memory().available < (heap + 6) * 2**30 or shutil.disk_usage(".").free < 20 * 2**30:
         raise RuntimeError("Insufficient free memory or disk")
     folder = root / name
     folder.mkdir(parents=True, exist_ok=False)
     if route:
+        if route.monsters != 96:
+            (folder / "spigot.yml").write_text(
+                "config-version: 13\nworld-settings:\n  default:\n    entity-tracking-range:\n"
+                f"      monsters: {route.monsters}\n")
         settings_file = "repeat.jfc" if repeat else "crossing.jfc" if crossing else "waits.jfc"
         shutil.copy2(Path(__file__).with_name(settings_file), folder / "waits.jfc")
         if route.prepared:
@@ -291,7 +318,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
     if scenario == "T":
         (folder / "plugins").mkdir()
         probe_root = DENSE if route and route.disconnect else REPEAT if repeat else CROSSING if crossing else ROOT
-        shutil.copy2((SOAK if soak else probe_root) / "loadprobe.jar", folder / "plugins")
+        shutil.copy2((root.parent if soak else probe_root) / "loadprobe.jar", folder / "plugins")
         if terrain in ("spread", "saved"):
             cmd.append("-Dblast.bench.distributed=true")
     if terrain in ("replay", "replay12", "saved"):
@@ -363,7 +390,10 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1")):
             data["socket_trace"] = fault_summary(console, log)
             if data["socket_trace"]["cuts"] != expected_cuts:
                 raise ValueError("Incomplete disconnect trace")
-    if crossing:
+    if route and route.plaza:
+        data["plaza"], valid = plaza_results(log)
+        data["crossing"] = dict(valid=valid)
+    elif crossing:
         data["crossing"] = (repeat_samples if repeat else crossing_samples)(log, stride * 16, 1 + (count * 3 + 99) // 100, **({"laps": 15} if soak else {}))
     data["windows"] = 60 if soak else 12 if repeat else 6
     if repeat:
