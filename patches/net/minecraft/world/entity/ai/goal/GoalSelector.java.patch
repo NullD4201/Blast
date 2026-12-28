@@ -1,10 +1,11 @@
 --- a/net/minecraft/world/entity/ai/goal/GoalSelector.java
 +++ b/net/minecraft/world/entity/ai/goal/GoalSelector.java
-@@ -23,13 +_,15 @@
+@@ -23,13 +_,16 @@
      };
      private final Map<Goal.Flag, WrappedGoal> lockedFlags = new EnumMap<>(Goal.Flag.class);
      private final Set<WrappedGoal> availableGoals = new ObjectLinkedOpenHashSet<>();
 -    private final EnumSet<Goal.Flag> disabledFlags = EnumSet.noneOf(Goal.Flag.class);
++    private static final boolean BLAST_FAST_CLEANUP = Boolean.getBoolean("blast.region.fastGoalCleanup");
 +    private static final Goal.Flag[] GOAL_FLAG_VALUES = Goal.Flag.values(); // Paper - remove streams from GoalSelector
 +    private final ca.spottedleaf.moonrise.common.set.OptimizedSmallEnumSet<net.minecraft.world.entity.ai.goal.Goal.Flag> goalTypes = new ca.spottedleaf.moonrise.common.set.OptimizedSmallEnumSet<>(Goal.Flag.class); // Paper - remove streams from GoalSelector
 +    private int curRate; // Paper - EAR 2
@@ -101,7 +102,18 @@
                  goal.stop();
              }
          }
-@@ -78,8 +_,14 @@
+@@ -76,10 +_,24 @@
+-        this.lockedFlags.entrySet().removeIf(entry -> !entry.getValue().isRunning());
++        // Blast - EnumMap iterates in declaration order. Avoid allocating an entry per locked flag.
++        if (!BLAST_FAST_CLEANUP) {
++            this.lockedFlags.entrySet().removeIf(entry -> !entry.getValue().isRunning());
++        } else if (!this.lockedFlags.isEmpty()) {
++            for (final Goal.Flag flag : GOAL_FLAG_VALUES) {
++                final WrappedGoal owner = this.lockedFlags.get(flag);
++                if (owner != null && !owner.isRunning()) this.lockedFlags.remove(flag);
++            }
++        }
+         profiler.pop();
          profiler.push("goalUpdate");
  
          for (WrappedGoal goal : this.availableGoals) {
