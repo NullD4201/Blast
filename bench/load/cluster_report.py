@@ -1,5 +1,6 @@
 """Aggregate owner-thread hub samples without counting shared regions per player."""
 import csv
+import json
 from pathlib import Path
 import re
 from statistics import mean
@@ -44,7 +45,14 @@ if __name__ == "__main__":
         row, devices = summarize(folder)
         log = next(folder.glob("bench-T-*.log")).read_text(errors="replace")
         series = list(snapshots(log))
-        row.update(shared=sum(p["regions"] == 1 for p in series),
+        manifest = folder / "engine.json"
+        engine = json.loads(manifest.read_text()) if manifest.exists() else {}
+        row.update(sha256=engine.get("sha256", ""), fast_caps=engine.get("fast_caps", ""),
+                   fast_goals=engine.get("fast_goals", ""))
+        metrics = json.loads(path.read_text())
+        row.update(over50=sum(ms > 50 for _, ms, _ in metrics["busy"]),
+                   over100=sum(ms > 100 for _, ms, _ in metrics["busy"]),
+                   shared=sum(p["regions"] == 1 for p in series),
                    regions_max=max(p["regions"] for p in series),
                    missing_p95=sum(p["p95_ms"] == "" for p in series),
                    entities_first=round(mean(p["entities"] for p in series[:60]), 1),

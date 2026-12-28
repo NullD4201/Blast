@@ -11,6 +11,13 @@ from soak_report import instant, gc_rows, ground, farms, recovery
 
 
 class GuardTests(unittest.TestCase):
+    def test_experimental_options_require_hub_trace(self):
+        for options in (dict(fast_caps=True), dict(fast_goals=True)):
+            with self.assertRaisesRegex(ValueError, "require --trace-hubs"):
+                run(Path("unused"), "spreadT100-1", study=("wide", 8, "citycompact"), **options)
+        with self.assertRaisesRegex(ValueError, "multi-hub"):
+            run(Path("unused"), "spreadT100-1", study=("wide", 8, "spreadload"), trace_hubs=True)
+
     def test_hub_owners(self):
         from cluster_report import snapshots
         log = "\n".join(f"HUB {s} {h} {int(h == 89)} 100 60 43000000"

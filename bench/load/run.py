@@ -221,7 +221,8 @@ def hopper_results(log, count, duration=120):
     return dict(hopper_done=len(completed), hopper_failed=completed != expected or "not a container" in log)
 
 
-def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=False):
+def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=False,
+        fast_caps=False, fast_goals=False):
     match = re.fullmatch(r"(new|replay|verify|dense|spread|saved|heap12|replay12)([IRLMST])(10|25|50|60|100)-[1-9]", name)
     if not match:
         raise ValueError(name)
@@ -299,15 +300,26 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
             if route.plaza:
                 options.append("-Dblast.bench.plaza=true")
                 extra.append("-Dblast.bench.plaza=true")
+    if (fast_caps or fast_goals) and not trace_hubs:
+        raise ValueError("Experimental engine options require --trace-hubs")
     if trace_hubs:
         if root != HUBS / "load" or scenario != "T":
             raise ValueError("Hub tracing requires a 100-player multi-hub profile")
         root = Path("run/stage15-10/load")
         extra.append("-Dblast.bench.traceHubs=true")
+        if fast_caps:
+            extra.append("-Dblast.region.fastSpawnCaps=true")
+        if fast_goals:
+            extra.append("-Dblast.region.fastGoalCleanup=true")
     if psutil.virtual_memory().available < (heap + 6) * 2**30 or shutil.disk_usage(".").free < 20 * 2**30:
         raise RuntimeError("Insufficient free memory or disk")
     folder = root / name
     folder.mkdir(parents=True, exist_ok=False)
+    if trace_hubs:
+        import hashlib
+        with jar.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        (folder / "engine.json").write_text(json.dumps(dict(sha256=digest, fast_caps=fast_caps, fast_goals=fast_goals)))
     if route:
         if route.monsters != 96:
             (folder / "spigot.yml").write_text(

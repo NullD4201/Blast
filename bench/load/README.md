@@ -266,3 +266,28 @@ python -B bench/load/hub_report.py
 | minview | stagger에서 거리 4/4 |
 
 report/trials.csv에는 측정 중 GC 정지 합계(ms), 첫 번째 이동 봇이 관측한 두 지점의 유효 표본 수와 리전 ID 일치 횟수, JFR 전·후반 실행 표본 수가 들어간다. profile.txt가 없으면 JFR 열이 빈다. report/farms.csv에는 1·4청크 장치 결과를 기록한다. 이전 단계와 같은 판정 기준을 사용한다.
+
+## 15-10 거점별 소속 리전과 개체 수
+
+[15-9](#15-9-다중-거점)의 월드와 같은 준비 절차를 사용한다. 아래 예시는 최종 빌드의 320블록 기준 회차다. 시험 전 메모리와 로그를 확인하고 하나씩 실행한다. 같은 폴더가 있으면 새 반복 번호를 쓴다.
+
+~~~powershell
+$b = "run/stage15-10"
+$jar = "projects/youer/build/libs/blast-26.3-e6f92ab7-server.jar"
+New-Item -ItemType Directory "$b/probe" -Force
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$b/probe" bench/load/probe/LoadProbe.java
+jar cf "$b/loadprobe.jar" -C "$b/probe" . -C bench/load/probe plugin.yml
+python -B -m unittest discover -s bench/load
+python -B bench/load/study.py --trace-hubs $jar wide:8:citycompact:spreadT100-5
+javac -d "$b/jfrtool" bench/load/JfrSummary.java bench/load/PlazaSamples.java
+Get-ChildItem "$b/load/*/metrics.json" | ForEach-Object {
+    $d = $_.Directory.FullName
+    java -cp "$b/jfrtool" PlazaSamples $d | Set-Content "$d/profile.txt" -Encoding utf8
+}
+python -B bench/load/cluster_report.py
+~~~
+
+- citycompact는 320블록, towncompact는 640블록이다. 5번은 기본 경로, 6번은 --fast-caps, 7번은 --fast-goals, 8번은 두 플래그를 모두 --trace-hubs 뒤에 추가한다. 번호는 저장용이다. 실제 옵션은 명령으로 지정한다. 옵션을 지원하는 빌드에서만 사용한다.
+- --trace-hubs는 100명 T 시험의 고정 거점 60곳에 리전 소유 스레드 작업을 예약한다. 5초마다 각 거점의 리전 ID와 그 리전 전체의 개체 수, 플레이어 수, 직전 5초 처리 시간 p95(ns)를 기록한다. 비동기 작업이라 같은 번호의 관측 시각에도 차이가 있을 수 있다.
+- samples.csv의 regions는 고정 거점들이 속한 서로 다른 리전 수, largest는 가장 많은 고정 거점을 포함한 리전의 거점 수다. 같은 리전의 수치를 더하지 않고 해당 리전 표본의 항목별 최댓값을 기록한다. p95가 없는 경우 빈칸으로 둔다. trials.csv의 busy는 기존 대표 리전이고 over50과 over100은 5초별 대표 p95가 각각 50·100ms를 초과한 횟수다.
+- engine.json은 입력 JAR 해시와 요청 옵션을 기록한다. 기록 기능을 추가하기 전의 회차는 해당 열이 비어 있다. 시험 JAR 자체가 옵션을 지원하는지는 별도로 확인한다.
