@@ -213,3 +213,22 @@ python -B -m unittest discover -s bench/load
 - 접속 중인 봇이 1초마다 받은 청크 좌표로 현재 발밑과 반경 7청크 원판을 확인한다. longest는 발밑 청크가 비었던 최장 연속 표본 수다. settle_s는 정지 후 전원의 시야가 마지막 표본까지 계속 채워진 첫 초다. 서버 전송과 실제 클라이언트 렌더링은 다를 수 있다.
 - Bot80 거점에서 X축으로 1·4청크 떨어진 곳에 양, 밀 16포기, 돌 64개가 든 호퍼와 상자, 램프를 둔다. 5초마다 전원을 전환하기 직전에 직전 요청 상태와 비교한다. 양의 생존 틱, 작물 성장 단계 합, 상자로 옮긴 돌의 누계를 확인한다. 측정 전부터 설치하므로 시작 시점에 이미 이송이 끝날 수 있다.
 - soak.csv의 before_max와 after_first·after_last는 측정 중 GC 직전 최대 힙 및 처음·마지막 120초의 GC 직후 힙 중앙값(MiB)이다. peak_mem_gb는 서버 프로세스의 최대 작업 집합(GiB)이다. farms.csv는 두 거리의 측정 구간 120개 표본을 집계한다.
+
+## 15-8 중앙 광장과 분산 거점
+
+15-7의 farrange 환경에서 JFR 실행 표본을 기록한다. 최신 LoadProbe를 아래처럼 빌드한다. $jar는 시험할 서버 경로다. 기존 결과를 보존하려면 새 회차 번호를 쓴다.
+
+```powershell
+$b = "run/stage15-8"
+New-Item -ItemType Directory "$b/probe" -Force
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$b/probe" bench/load/probe/LoadProbe.java
+jar cf "$b/loadprobe.jar" -C "$b/probe" . -C bench/load/probe plugin.yml
+python -B bench/load/study.py $jar wide:12:plazabase:spreadT100-1 wide:12:spreadbase:spreadT100-1
+python -B bench/load/plaza_report.py
+javac -d "$b/jfrtool" bench/load/JfrSummary.java bench/load/PlazaSamples.java
+Get-ChildItem "$b/load/*/metrics.json" | ForEach-Object {
+    java -cp "$b/jfrtool" PlazaSamples $_.Directory.FullName
+}
+```
+
+plaza는 중앙 광장, spread는 1,280블록 분산이다. 두 배치 모두 이름 끝에 base(96블록·로드 10/1), track(48·10/1), load(96·16/2), tuned(48·16/2)를 붙인다. 광장은 이동 경로 대신 서버의 광장 인원 표본을 검증하고 재접속을 매 20초의 12초 지점에 진행한다. [결과](../../docs/benchmarks/stage15-8-plaza.md)와 [설정 예시](../../docs/benchmarks/stage15-8-settings.md)를 참고한다.
