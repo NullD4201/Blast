@@ -20,7 +20,8 @@
  import org.jspecify.annotations.Nullable;
  import org.slf4j.Logger;
  
-@@ -68,14 +_,30 @@
+@@ -68,14 +_,31 @@
++    private static final boolean BLAST_FAST_CAPS = Boolean.getBoolean("blast.region.fastSpawnCaps");
      public static NaturalSpawner.SpawnState createState(
          int spawnableChunkCount, ServerLevel level, NaturalSpawner.ChunkGetter chunkGetter, LocalMobCapCalculator localMobCapCalculator
      ) {
@@ -104,7 +105,7 @@
                  spawningCategories.add(mobCategory);
              }
          }
-@@ -114,20 +_,76 @@
+@@ -114,20 +_,80 @@
          profiler.push("spawner");
  
          for (MobCategory mobCategory : spawningCategories) {
@@ -112,8 +113,9 @@
 -                spawnCategoryForChunk(mobCategory, level, chunk, state::canSpawn, state::afterSpawn);
 -            }
 +            // Paper start - Optional per player mob spawns
++            org.bukkit.entity.SpawnCategory category = null;
 +            if (blast.region.SpawnPhases.ENABLED && !mobCategory.isPersistent()) {
-+                final var category = org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(mobCategory);
++                category = org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(mobCategory);
 +                if (org.bukkit.craftbukkit.util.CraftSpawnCategory.isValidForLimits(category)
 +                        && level.ticksPerSpawnCategory.getLong(category) == 1L
 +                        && !blast.region.SpawnPhases.due(level.getRedstoneGameTime(), chunk.getPos().x(), chunk.getPos().z(), mobCategory.ordinal())) {
@@ -125,9 +127,9 @@
 +            if (level.paperConfig().entities.spawning.perPlayerMobSpawns) {
 +                // Copied from getFilteredSpawningCategories
 +                int limit = mobCategory.getMaxInstancesPerChunk();
-+                org.bukkit.entity.SpawnCategory spawnCategory = org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(mobCategory);
-+                if (org.bukkit.craftbukkit.util.CraftSpawnCategory.isValidForLimits(spawnCategory)) {
-+                    limit = level.getWorld().getSpawnLimit(spawnCategory);
++                if (!BLAST_FAST_CAPS || category == null) category = org.bukkit.craftbukkit.util.CraftSpawnCategory.toBukkit(mobCategory);
++                if (org.bukkit.craftbukkit.util.CraftSpawnCategory.isValidForLimits(category)) {
++                    limit = level.getWorld().getSpawnLimit(category);
 +                }
 +
 +                // Apply per-player limit
@@ -138,6 +140,9 @@
 +                    final net.minecraft.server.level.ServerPlayer[] backingSet = inRange.getRawDataUnchecked();
 +                    for (int k = 0, len = inRange.size(); k < len; k++) {
 +                        minDiff = Math.min(limit - level.getChunkSource().chunkMap.getMobCountNear(backingSet[k], mobCategory), minDiff);
++                        // Blast - a nonpositive minimum already rules out this category.
++                        // No spawn callback uses the exact deficit in this case.
++                        if (BLAST_FAST_CAPS && minDiff <= 0) break;
 +                    }
 +                }
 +
