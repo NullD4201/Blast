@@ -316,3 +316,40 @@ python -B bench/load/topology_report.py
 ~~~
 
 citypath·townpath·middlepath·farpath는 각각 320·640·960·1,280블록이다. 번호는 결과 구분용이며 옵션은 --split-gaps로 직접 지정한다. 1번은 기존 서버, 2번은 신규 서버에 옵션을 켠 조건이다. 당시 1·2번은 18b1caf1의 LoadProbe로 측정했다. 현재 프로브는 3·4번과 같이 이동 경로도 기록한다. 집계 결과는 run/stage15-11/report에 저장한다.
+
+## 15-12 · 704~896블록 경계 시험
+
+[결과와 해석](../../docs/benchmarks/stage15-12-topology.md). 15-11과 같은 준비물과 서버 JAR을 사용한다. 15-4에 해당 gap 월드가 없을 때만 준비한다. --heap은 월드 생성 프로세스의 최대 힙이며 부하 시험은 wide:8로 고정한다. 1·4번은 기본값, 2·3번은 옵션을 켜고 실행한다. 중단 시 기존 결과를 보존하고 미실행 조건만 선택한다.
+
+~~~powershell
+$b = "run/stage15-12"
+$jar = "projects/youer/build/libs/blast-26.3-0e6189d6-server.jar"
+New-Item -ItemType Directory "$b/probe" -Force
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$b/probe" bench/load/probe/LoadProbe.java
+jar cf "$b/loadprobe.jar" -C "$b/probe" . -C bench/load/probe plugin.yml
+javac -d "$b/jfrtool" bench/load/JfrSummary.java bench/load/PlazaSamples.java
+foreach ($d in 704,768,832,896) {
+    if (Test-Path "run/stage15-4/gap$d/complete") { continue }
+    $heap = if ($d -eq 704) {16} else {12}
+    python -B bench/load/prepare.py --crossing --boundary $d --heap $heap $jar
+    if ($LASTEXITCODE) { throw "World $d" }
+}
+foreach($n in 1,2,3,4){
+    $distances = if($n -in 1,3){704,768,832,896}else{896,832,768,704}
+    $opt = @()
+    if($n -in 2,3){$opt += '--split-gaps'}
+    foreach($d in $distances){
+        $label="wide8-gap${d}path-spreadT100-$n"
+        $dir="$b/load/$label"
+        python -B bench/load/study.py --trace-hubs @opt $jar "wide:8:gap${d}path:spreadT100-$n"
+        if($LASTEXITCODE){throw "Check $label"}
+        java -cp "$b/jfrtool" PlazaSamples $dir | Set-Content "$dir/profile.txt" -Encoding utf8
+        if($LASTEXITCODE){throw "Check $label"}
+        python -B bench/load/topology_report.py --boundary
+        if($LASTEXITCODE){throw "Check $label"}
+        Import-Csv "$b/report/trials.csv"|Where-Object label -eq $label|Format-Table label,tps,busy_pass,busy_p95_max,regions_mean,splits,separated_55s,agree_55s,tick_pass|Out-String -Width 200
+    }
+}
+~~~
+
+run/stage15-12/report에 매회 누적 집계한다. 15-11 결과는 --boundary 없이 별도로 집계한다.
