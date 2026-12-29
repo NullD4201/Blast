@@ -27,25 +27,46 @@ def topology(row, series, log, folder):
         workers[n] = sum(loads[n])
     if set(workers) != set(range(61, 181)):
         raise ValueError("Missing CPU measurements")
-    paths = {}
-    for n, hub, owner, line in re.findall(r"PATHROW (\d+) (80|81) (\d+) ([CSE.]+)", log):
+    paths, crossings = {}, {}
+    for n, hub, owner, line in re.findall(r"PATHROW (\d+) (30|31|80|81) (\d+) ([CSEU.]+)", log):
         n = int(n)
         if n <= 60:
             continue
-        pair = paths.setdefault(n, {})
+        pair = (crossings if hub in ("30", "31") else paths).setdefault(n, {})
         if len(line) != row["spacing"] // 16 + 1 or hub in pair:
             raise ValueError(f"Invalid transect {n}")
         pair[hub] = owner, line
     if set(paths) != set(range(72,181,12)) or any(len(pair) != 2 for pair in paths.values()):
         raise ValueError("Missing transects")
+    if crossings and (set(crossings) != set(range(66,181,6)) or any(len(v) != 2 for v in crossings.values())):
+        raise ValueError("Missing crossing transects")
+    travel = {}
+    if folder:
+        for lap in json.loads((folder / "metrics.json").read_text())["crossing"]["paths"]:
+            if lap["traveller"] == 0 and lap["lap"] >= 5:
+                for s in lap["samples"]:
+                    if min(s["left"], s["right"]) >= 0:
+                        travel[lap["lap"] * 12 + s["n"]] = s["left"] == s["right"]
+    # The 60-second boundary can already include the next teleport. Check at 55s
+    # using both endpoint owners and the independently scheduled traveller.
+    owners = {(int(n), int(h)): r for n, h, r in re.findall(r"HUB (\d+) (30|31) (\d+)", log)}
     for p in series:
         n = p["sample"]
         p.update(cpu_cores=round(workers[n], 4), paired="", left="", right="")
         p.update(worker_peak=round(max(loads[n]), 4),
                  active_workers=sum(value >= .01 for value in loads[n]))
+        p["owner_paired"] = owners[n, 30] == owners[n, 31] if owners else ""
+        p.update(travel_paired=travel.get(n, ""), crossing_paired="", crossing_left="", crossing_right="")
+        if n in crossings:
+            (a, left), (b, right) = crossings[n]["30"], crossings[n]["31"]
+            p.update(crossing_paired=a == b, crossing_left=left, crossing_right=right)
         if n in paths:
             (a, left), (b, right) = paths[n]["80"], paths[n]["81"]
             p.update(paired=a == b, left=left, right=right)
+    before = [p for p in series if p["sample"] % 12 == 11]
+    row["separated_55s"] = sum(p["owner_paired"] is False and p["travel_paired"] is False for p in before)
+    row["agree_55s"] = sum(p["owner_paired"] != "" and p["owner_paired"] == p["travel_paired"] for p in before)
+    row["separated_at_end"] = sum(travel.get(n) is False for n in range(72,181,12))
     row.update(cpu_cores=round(mean(workers.values()), 3), cpu_peak=round(max(workers.values()), 3),
                regions_mean=round(mean(p["regions"] for p in series), 2),
                largest_mean=round(mean(p["largest"] for p in series), 2),

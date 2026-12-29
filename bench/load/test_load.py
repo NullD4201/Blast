@@ -41,6 +41,28 @@ class GuardTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 topology(row, series, bad, None)
 
+    def test_separation_before_next_teleport(self):
+        from topology_report import topology
+        log = "\n".join(f"WORKERS {i} 120 " + ",".join(["10"] * 12) for i in range(61,181))
+        log += "\n" + "\n".join(f"PATHROW {i} {h} {h} CSEU." for i in range(66,181,6)
+                                 for h in ([30,31,80,81] if i % 12 == 0 else [30,31]))
+        log += "\n" + "\n".join(f"HUB {i} {h} {h if i % 12 == 11 else 1} 100 1 2"
+                                 for i in range(61,181) for h in (30,31))
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "profile.txt").write_text("region_changes 15 10\n")
+            (folder / "engine.json").write_text('{"split_gaps":true}')
+            paths = [dict(traveller=0, lap=i, samples=[dict(n=11, left=1, right=2),
+                                                       dict(n=12, left=1, right=1)]) for i in range(5,15)]
+            (folder / "metrics.json").write_text(json.dumps(dict(crossing=dict(paths=paths))))
+            row = dict(spacing=64)
+            series = [dict(sample=i, regions=2, largest=32) for i in range(61,181)]
+            topology(row, series, log, folder)
+            self.assertEqual((row["separated_55s"], row["agree_55s"], row["separated_at_end"]), (10,10,0))
+            self.assertEqual(series[-1]["crossing_left"], "CSEU.")
+            with self.assertRaises(ValueError):
+                topology(row, series, log.replace("PATHROW 66 30", "REMOVED"), folder)
+
     def test_hub_owners(self):
         from cluster_report import snapshots
         log = "\n".join(f"HUB {s} {h} {int(h == 89)} 100 60 43000000"

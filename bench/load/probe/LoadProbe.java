@@ -42,7 +42,7 @@ public final class LoadProbe extends JavaPlugin {
     private void corridor(int sample, int hub, int stride) {
         var region = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion();
         int shift = region.regioniser.sectionChunkShift;
-        int z = stride * 9;
+        int z = stride * (1 + hub / 10);
         char[] line = new char[stride + 1];
         Arrays.fill(line, '.');
         var keys = region.getOwnedChunks();
@@ -57,7 +57,11 @@ public final class LoadProbe extends JavaPlugin {
             if (line[i] != '.') continue;
             int x = i + stride;
             if (occupied.contains(x >> shift)) line[i] = 'S';
-            else if (region.regioniser.getRegionAtUnsynchronised(x, z) == region) line[i] = 'E';
+            else {
+                var owner = region.regioniser.getRegionAtUnsynchronised(x, z);
+                if (owner == region) line[i] = 'E';
+                else if (owner == null) line[i] = 'U';
+            }
         }
         getLogger().info("PATHROW " + sample + " " + hub + " " + region.id + " " + new String(line));
     }
@@ -146,7 +150,10 @@ public final class LoadProbe extends JavaPlugin {
                 int hub = i;
                 Bukkit.getRegionScheduler().execute(this, world, stride * (1 + i % 10), stride * (1 + i / 10), () -> {
                     var region = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion();
-                    if (topology && sample % 12 == 0 && (hub == 80 || hub == 81)) corridor(sample, hub, stride);
+                    if (topology && ((sample % 12 == 0 && (hub == 80 || hub == 81))
+                            || (sample % 6 == 0 && (hub == 30 || hub == 31)))) {
+                        corridor(sample, hub, stride);
+                    }
                     var data = region.getData().getWorldData();
                     var mspt = region.getData().getRegionSchedulingHandle().getMSPTData5s();
                     long p95 = -1;
