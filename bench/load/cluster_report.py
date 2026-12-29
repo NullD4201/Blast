@@ -36,11 +36,11 @@ def snapshots(log):
                    p95_ms=round(max(times) / 1e6, 3) if times else "")
 
 
-if __name__ == "__main__":
-    out = ROOT / "report"
+def export(root, enrich=None):
+    out = root / "report"
     out.mkdir(parents=True, exist_ok=True)
     trials, points, farms = [], [], []
-    for path in sorted((ROOT / "load").glob("*/metrics.json")):
+    for path in sorted((root / "load").glob("*/metrics.json")):
         folder = path.parent
         row, devices = summarize(folder)
         log = next(folder.glob("bench-T-*.log")).read_text(errors="replace")
@@ -57,6 +57,8 @@ if __name__ == "__main__":
                    missing_p95=sum(p["p95_ms"] == "" for p in series),
                    entities_first=round(mean(p["entities"] for p in series[:60]), 1),
                    entities_last=round(mean(p["entities"] for p in series[60:]), 1))
+        if enrich:
+            enrich(row, series, log, folder)
         trials.append(row)
         points.extend(dict(label=folder.name, **p) for p in series)
         farms.extend(devices)
@@ -67,3 +69,7 @@ if __name__ == "__main__":
             writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
+
+
+if __name__ == "__main__":
+    export(ROOT)

@@ -18,7 +18,7 @@ def summarize(folder):
     layout, tag, scenario, _ = label.split("-")
     route = ROUTES.get(tag)
     if (label != folder.name or not re.fullmatch("wide(8|12|16|24|32)", layout)
-            or scenario != "spreadT100" or not route or not route.profile or route.stride not in (20, 40)):
+            or scenario != "spreadT100" or not route or not route.profile or (route.stride not in (20, 40) and not tag.endswith("path"))):
         raise ValueError(label)
     row.update(spacing=route.stride * 16, heap_gib=int(layout[4:]), grid=route.grid, view=route.view,
                simulation=route.simulation, phases=route.phases,

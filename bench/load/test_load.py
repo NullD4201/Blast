@@ -18,6 +18,29 @@ class GuardTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "multi-hub"):
             run(Path("unused"), "spreadT100-1", study=("wide", 8, "spreadload"), trace_hubs=True)
 
+    def test_topology_routes(self):
+        for name, stride in (("city",20), ("town",40), ("middle",60), ("far",80)):
+            self.assertEqual(ROUTES[name + "path"], ROUTES["towncompact"]._replace(stride=stride))
+
+        with self.assertRaisesRegex(ValueError, "topology"):
+            run(Path("unused"), "spreadT100-1", study=("wide", 8, "townpath"))
+        with self.assertRaisesRegex(ValueError, "topology"):
+            run(Path("unused"), "spreadT100-1", study=("wide", 8, "towncompact"), trace_hubs=True, split_gaps=True)
+
+    def test_worker_and_corridor_samples(self):
+        from topology_report import topology
+        log = "\n".join(f"WORKERS {i} 120 " + ",".join(["15"] * 12) for i in range(61,181))
+        log += "\n" + "\n".join(f"PATHROW {i} {hub} {hub} CSE.." for i in range(72,181,12)
+                                 for hub in (80,81))
+        row = dict(spacing=64)
+        series = [dict(sample=i, regions=2, largest=32) for i in range(61,181)]
+        topology(row, series, log, None)
+        self.assertEqual((row["cpu_cores"], row["paired"], series[-1]["left"]), (1.5,0,"CSE.."))
+        for bad in (log.replace("WORKERS 61 ", "WORKERS 60 "), log.replace("CSE..", "CSE."),
+                    log.replace("15,15", "-1,15"), log.rsplit("\n",1)[0]):
+            with self.assertRaises(ValueError):
+                topology(row, series, bad, None)
+
     def test_hub_owners(self):
         from cluster_report import snapshots
         log = "\n".join(f"HUB {s} {h} {int(h == 89)} 100 60 43000000"

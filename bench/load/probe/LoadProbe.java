@@ -16,6 +16,51 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class LoadProbe extends JavaPlugin {
     private int samples;
+    private final java.util.Map<Long, Long> cpu = new java.util.HashMap<>();
+    private long wall;
+
+    private void workers(int sample) {
+        var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+        if (!bean.isThreadCpuTimeSupported() || !bean.isThreadCpuTimeEnabled()) return;
+        long now = System.nanoTime();
+        if (cpu.isEmpty()) {
+            for (var info : bean.getThreadInfo(bean.getAllThreadIds(), 0)) {
+                if (info != null && info.getThreadName().startsWith("Folia Region Scheduler Thread #"))
+                    cpu.put(info.getThreadId(), 0L);
+            }
+        }
+        var deltas = new java.util.StringJoiner(",");
+        for (var entry : cpu.entrySet()) {
+            long current = bean.getThreadCpuTime(entry.getKey());
+            deltas.add(Long.toString(current - entry.setValue(current)));
+        }
+        if (wall != 0) getLogger().info("WORKERS " + sample + " " + (now - wall) + " " + deltas);
+        wall = now;
+    }
+
+    // Read only the owning region. The other endpoint supplies its own half if split.
+    private void corridor(int sample, int hub, int stride) {
+        var region = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion();
+        int shift = region.regioniser.sectionChunkShift;
+        int z = stride * 9;
+        char[] line = new char[stride + 1];
+        Arrays.fill(line, '.');
+        var keys = region.getOwnedChunks();
+        var occupied = new java.util.HashSet<Integer>();
+        for (int i = 0; i < keys.size(); i++) {
+            long key = keys.getLong(i);
+            int cx = (int)key, cz = (int)(key >> 32);
+            if ((cz >> shift) == (z >> shift)) occupied.add(cx >> shift);
+            if (cz == z && cx >= stride && cx <= 2 * stride) line[cx - stride] = 'C';
+        }
+        for (int i = 0; i <= stride; i++) {
+            if (line[i] != '.') continue;
+            int x = i + stride;
+            if (occupied.contains(x >> shift)) line[i] = 'S';
+            else if (region.regioniser.getRegionAtUnsynchronised(x, z) == region) line[i] = 'E';
+        }
+        getLogger().info("PATHROW " + sample + " " + hub + " " + region.id + " " + new String(line));
+    }
     private static final class Farm {
         org.bukkit.entity.Sheep sheep;
         void check(org.bukkit.World world, int x, int z, int sample, int distance) {
@@ -95,10 +140,13 @@ public final class LoadProbe extends JavaPlugin {
         int sample = ++samples;
         if (Boolean.getBoolean("blast.bench.traceHubs")) {
             var world = Bukkit.getWorlds().getFirst();
+            boolean topology = Boolean.getBoolean("blast.bench.topology");
+            if (topology) workers(sample);
             for (int i = 30; i < 90; i++) {
                 int hub = i;
                 Bukkit.getRegionScheduler().execute(this, world, stride * (1 + i % 10), stride * (1 + i / 10), () -> {
                     var region = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion();
+                    if (topology && sample % 12 == 0 && (hub == 80 || hub == 81)) corridor(sample, hub, stride);
                     var data = region.getData().getWorldData();
                     var mspt = region.getData().getRegionSchedulingHandle().getMSPTData5s();
                     long p95 = -1;

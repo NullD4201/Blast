@@ -22,12 +22,19 @@ public final class PlazaSamples {
             var start = JfrSummary.boundary(text, "START");
             var end = JfrSummary.boundary(text, "END");
             var counts = new HashMap<String, int[]>();
+            var splits = new HashSet<Long>();
+            int merges = 0;
             var leaves = new HashMap<String, int[]>();
             try (var file = new RecordingFile(dir.resolve("waits.jfr"))) {
                 while (file.hasMoreEvents()) {
                     var e = file.readEvent();
-                    if (!e.getEventType().getName().equals("jdk.ExecutionSample") || e.getStackTrace() == null
-                            || e.getStartTime().isBefore(start) || !e.getStartTime().isBefore(end)) continue;
+                    if (e.getStartTime().isBefore(start) || !e.getStartTime().isBefore(end)) continue;
+                    if (e.getEventType().getName().equals("blast.RegionChange")) {
+                        if (e.getBoolean("split")) splits.add(e.getLong("source"));
+                        else merges++;
+                        continue;
+                    }
+                    if (!e.getEventType().getName().equals("jdk.ExecutionSample") || e.getStackTrace() == null) continue;
                     int bin = Duration.between(start, e.getStartTime()).getSeconds() < 300 ? 0 : 1;
                     var frames = e.getStackTrace().getFrames();
                     if (frames.isEmpty()) continue;
@@ -43,6 +50,7 @@ public final class PlazaSamples {
             }
             if (!counts.containsKey("all")) throw new IllegalStateException(input);
             System.out.println(dir.getFileName());
+            System.out.println("region_changes " + merges + " " + splits.size());
             counts.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry ->
                 System.out.println(entry.getKey() + " " + entry.getValue()[0] + " " + entry.getValue()[1]));
             leaves.entrySet().stream().sorted((a,b) -> Integer.compare(b.getValue()[1],a.getValue()[1])).limit(15)

@@ -124,6 +124,10 @@ for key, stride, simulation in (("city", 20, 3), ("town", 40, 3), ("far", 80, 10
         ROUTES[key + "range"] = ROUTES[key + "soak"]._replace(simulation=5)
         ROUTES[key + "rotate"] = ROUTES[key + "soak"]._replace(phases=True)
 
+TOPOLOGY = Path("run/stage15-11")
+for prefix, spacing in (("city", 20), ("town", 40), ("middle", 60), ("far", 80)):
+    ROUTES[prefix + "path"] = ROUTES["towncompact"]._replace(stride=spacing)
+
 SEED = Path("run/bench/api-gated")
 FLAGS = ["-XX:+UnlockExperimentalVMOptions", "-XX:G1ReservePercent=20",
          "-XX:InitiatingHeapOccupancyPercent=15", "-XX:G1MixedGCLiveThresholdPercent=90",
@@ -222,7 +226,7 @@ def hopper_results(log, count, duration=120):
 
 
 def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=False,
-        fast_caps=False, fast_goals=False):
+        fast_caps=False, fast_goals=False, split_gaps=False):
     match = re.fullmatch(r"(new|replay|verify|dense|spread|saved|heap12|replay12)([IRLMST])(10|25|50|60|100)-[1-9]", name)
     if not match:
         raise ValueError(name)
@@ -300,12 +304,19 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
             if route.plaza:
                 options.append("-Dblast.bench.plaza=true")
                 extra.append("-Dblast.bench.plaza=true")
+    topology = bool(study and route and tag.endswith("path"))
+    if (topology and not trace_hubs) or (split_gaps and not topology):
+        raise ValueError("Path comparisons require --trace-hubs and a topology route")
     if (fast_caps or fast_goals) and not trace_hubs:
         raise ValueError("Experimental engine options require --trace-hubs")
     if trace_hubs:
-        if root != HUBS / "load" or scenario != "T":
+        if (not topology and root != HUBS / "load") or scenario != "T":
             raise ValueError("Hub tracing requires a 100-player multi-hub profile")
-        root = Path("run/stage15-10/load")
+        root = TOPOLOGY / "load" if topology else Path("run/stage15-10/load")
+        if topology:
+            extra.extend(["-Dblast.bench.topology=true", "-Dblast.bench.traceRegionChanges=true"])
+            if split_gaps:
+                extra.append("-Dblast.region.splitGaps=true")
         extra.append("-Dblast.bench.traceHubs=true")
         if fast_caps:
             extra.append("-Dblast.region.fastSpawnCaps=true")
@@ -319,7 +330,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
         import hashlib
         with jar.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        (folder / "engine.json").write_text(json.dumps(dict(sha256=digest, fast_caps=fast_caps, fast_goals=fast_goals)))
+        (folder / "engine.json").write_text(json.dumps(dict(sha256=digest, fast_caps=fast_caps, fast_goals=fast_goals, split_gaps=split_gaps)))
     if route:
         if route.monsters != 96:
             (folder / "spigot.yml").write_text(
@@ -328,7 +339,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
         settings_file = "repeat.jfc" if repeat else "crossing.jfc" if crossing else "waits.jfc"
         shutil.copy2(Path(__file__).with_name(settings_file), folder / "waits.jfc")
         if route.prepared:
-            source = (CROSSING if crossing else ROUTE) / {20: "close", 40: "terrain", 80: "separate"}[stride]
+            source = (CROSSING if crossing else ROUTE) / {20: "close", 40: "terrain", 60: "middle", 80: "separate"}[stride]
             if (source / "complete").read_text().strip() != "20261222":
                 raise ValueError("Run prepare.py first")
             shutil.copytree(source / "world", folder / "world", ignore=shutil.ignore_patterns("players", "session.lock"))
