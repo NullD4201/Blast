@@ -11,6 +11,7 @@ from run import SEED, FLAGS, ROUTE, TERRAIN, BOUNDARY_STRIDES
 root = ROUTE
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("jar", type=Path)
+parser.add_argument("--heap", type=int, choices=(12, 16), default=16, help="Preparation heap limit in GiB")
 spacing = parser.add_mutually_exclusive_group()
 spacing.add_argument("--separate", action="store_true")
 spacing.add_argument("--middle", action="store_true")
@@ -27,7 +28,7 @@ if args.boundary:
     stride = BOUNDARY_STRIDES[args.boundary]
 folder = root / TERRAIN[stride]
 jar = args.jar.resolve(strict=True)
-if psutil.virtual_memory().available < 22 * 2**30 or shutil.disk_usage(".").free < 30 * 2**30:
+if psutil.virtual_memory().available < (args.heap + 6) * 2**30 or shutil.disk_usage(".").free < 30 * 2**30:
     raise RuntimeError("Insufficient memory or disk")
 folder.mkdir(parents=True, exist_ok=False)
 shutil.copy2(SEED / "eula.txt", folder)
@@ -39,7 +40,7 @@ shutil.copy2(root / "terrain.jar", folder / "plugins")
     "pause-when-empty-seconds=-1\nview-distance=10\nsimulation-distance=10\ngamemode=creative\n")
 ready = False
 with (folder / "console.txt").open("wb") as log, subprocess.Popen(
-    ["java", "-Xms1G", "-Xmx16G", "-XX:ActiveProcessorCount=24", *FLAGS,
+    ["java", "-Xms1G", f"-Xmx{args.heap}G", "-XX:ActiveProcessorCount=24", *FLAGS,
      "-Dblast.bench.prepare=true", f"-Dblast.bench.stride={stride}",
      f"-Dblast.bench.crossing={str(args.crossing).lower()}",
      "-jar", str(jar), "nogui"], cwd=folder,
