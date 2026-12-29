@@ -32,8 +32,8 @@ import java.util.concurrent.locks.LockSupport;
  * 사용법: {@code java -cp <서버 클래스 경로> bench/RegionTest.java [초] [안전 모드 여부]}
  */
 public final class RegionTest {
-    static final int SHIFT = 4;
-    static final int CREATE_RADIUS = 1;
+    static final int SHIFT = Integer.getInteger("blast.bench.grid", 4);
+    static final int CREATE_RADIUS = Math.max(1, 8 >> SHIFT);
     static final int MERGE_RADIUS = 1;
     static final int MOVERS = 4;
     static final int TICKERS = 6;
@@ -258,10 +258,10 @@ public final class RegionTest {
         regions.addChunk(1600, 0);
         settle();
         check(LIVE.size() == (safeMode ? 1 : 2), "떨어진 청크의 region 수: " + LIVE.size());
-        for (int x = 16; x < 1600; x += 16) regions.addChunk(x, 0);
+        for (int x = 1 << SHIFT; x < 1600; x += 1 << SHIFT) regions.addChunk(x, 0);
         settle();
         check(LIVE.size() == 1, "이어진 청크의 region 수: " + LIVE.size());
-        for (int x = 16; x < 1600; x += 16) regions.removeChunk(x, 0);
+        for (int x = 1 << SHIFT; x < 1600; x += 1 << SHIFT) regions.removeChunk(x, 0);
         settle();
         check(LIVE.size() == (safeMode ? 1 : 2), "다시 떨어진 청크의 region 수: " + LIVE.size());
         regions.removeChunk(0, 0);

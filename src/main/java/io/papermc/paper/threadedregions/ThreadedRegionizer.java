@@ -32,6 +32,7 @@ public final class ThreadedRegionizer<R extends ThreadedRegionizer.ThreadedRegio
 
     private static final boolean TRACE_CHANGES = Boolean.getBoolean("blast.bench.traceRegionChanges");
     // Opt in to revisiting transient links after the last player leaves a crossing.
+    private static final boolean SPLIT_GAPS = Boolean.getBoolean("blast.region.splitGaps");
     private static final boolean RECHECK_LINKS = Boolean.getBoolean("blast.region.recheckLinks");
 
     @jdk.jfr.Name("blast.RegionChange")
@@ -672,8 +673,14 @@ public final class ThreadedRegionizer<R extends ThreadedRegionizer.ThreadedRegio
             return;
         }
 
-        // merge radius is max, since recalculateSections includes the dead or empty sections
-        final int mergeRadius = Math.max(this.regionSectionMergeRadius, this.emptySectionCreateRadius);
+        // Every non-empty section still owns its full square of neighbour sections:
+        // only empty sections without non-empty neighbours were removed above.
+        // The square is connected by unit steps, including diagonals. Searching the
+        // configured merge radius (>= 1) keeps that square and all touching squares
+        // together without jumping an unowned gap. Creation and merge rules stay intact.
+        final int mergeRadius = SPLIT_GAPS && !this.singleRegion
+            ? this.regionSectionMergeRadius
+            : Math.max(this.regionSectionMergeRadius, this.emptySectionCreateRadius);
 
         final List<List<ThreadedRegionSection<R, S>>> newRegions = new ArrayList<>();
         while (!recalculateSections.isEmpty()) {
