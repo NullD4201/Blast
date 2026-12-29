@@ -125,6 +125,12 @@ for key, stride, simulation in (("city", 20, 3), ("town", 40, 3), ("far", 80, 10
         ROUTES[key + "rotate"] = ROUTES[key + "soak"]._replace(phases=True)
 
 TOPOLOGY = Path("run/stage15-11")
+BOUNDARY = Path("run/stage15-12")
+BOUNDARY_STRIDES = {blocks: blocks // 16 for blocks in (704, 768, 832, 896)}
+TERRAIN = {20: "close", 40: "terrain", 60: "middle", 80: "separate"}
+for blocks, stride in BOUNDARY_STRIDES.items():
+    TERRAIN[stride] = f"gap{blocks}"
+    ROUTES[f"gap{blocks}path"] = ROUTES["towncompact"]._replace(stride=stride)
 for prefix, spacing in (("city", 20), ("town", 40), ("middle", 60), ("far", 80)):
     ROUTES[prefix + "path"] = ROUTES["towncompact"]._replace(stride=spacing)
 
@@ -312,8 +318,9 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
     if trace_hubs:
         if (not topology and root != HUBS / "load") or scenario != "T":
             raise ValueError("Hub tracing requires a 100-player multi-hub profile")
-        root = TOPOLOGY / "load" if topology else Path("run/stage15-10/load")
+        root = Path("run/stage15-10/load")
         if topology:
+            root = (BOUNDARY if stride in BOUNDARY_STRIDES.values() else TOPOLOGY) / "load"
             extra.extend(["-Dblast.bench.topology=true", "-Dblast.bench.traceRegionChanges=true"])
             if split_gaps:
                 extra.append("-Dblast.region.splitGaps=true")
@@ -339,7 +346,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
         settings_file = "repeat.jfc" if repeat else "crossing.jfc" if crossing else "waits.jfc"
         shutil.copy2(Path(__file__).with_name(settings_file), folder / "waits.jfc")
         if route.prepared:
-            source = (CROSSING if crossing else ROUTE) / {20: "close", 40: "terrain", 60: "middle", 80: "separate"}[stride]
+            source = (CROSSING if crossing else ROUTE) / TERRAIN[stride]
             if (source / "complete").read_text().strip() != "20261222":
                 raise ValueError("Run prepare.py first")
             shutil.copytree(source / "world", folder / "world", ignore=shutil.ignore_patterns("players", "session.lock"))

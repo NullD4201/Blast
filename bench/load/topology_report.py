@@ -3,7 +3,7 @@ import json
 import re
 from statistics import mean
 from cluster_report import export
-from run import TOPOLOGY
+from run import BOUNDARY, TOPOLOGY
 
 
 def topology(row, series, log, folder):
@@ -77,4 +77,7 @@ def topology(row, series, log, folder):
 
 
 if __name__ == "__main__":
-    export(TOPOLOGY, topology)
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--boundary", action="store_true", help="Export stage 15-12 instead of 15-11")
+    export(BOUNDARY if parser.parse_args().boundary else TOPOLOGY, topology)

@@ -11,6 +11,16 @@ from soak_report import instant, gc_rows, ground, farms, recovery
 
 
 class GuardTests(unittest.TestCase):
+    def test_boundary_routes(self):
+        from run import BOUNDARY_STRIDES, TERRAIN
+        self.assertEqual(BOUNDARY_STRIDES, {704: 44, 768: 48, 832: 52, 896: 56})
+        for blocks, stride in BOUNDARY_STRIDES.items():
+            tag = f"gap{blocks}path"
+            self.assertEqual(TERRAIN[stride], f"gap{blocks}")
+            self.assertEqual(ROUTES[tag], ROUTES["towncompact"]._replace(stride=stride))
+            with self.assertRaisesRegex(ValueError, "topology"):
+                run(Path("unused"), "spreadT100-1", study=("wide", 8, tag))
+
     def test_experimental_options_require_hub_trace(self):
         for options in (dict(fast_caps=True), dict(fast_goals=True)):
             with self.assertRaisesRegex(ValueError, "require --trace-hubs"):
