@@ -291,3 +291,28 @@ python -B bench/load/cluster_report.py
 - --trace-hubs는 100명 T 시험의 고정 거점 60곳에 리전 소유 스레드 작업을 예약한다. 5초마다 각 거점의 리전 ID와 그 리전 전체의 개체 수, 플레이어 수, 직전 5초 처리 시간 p95(ns)를 기록한다. 비동기 작업이라 같은 번호의 관측 시각에도 차이가 있을 수 있다.
 - samples.csv의 regions는 고정 거점들이 속한 서로 다른 리전 수, largest는 가장 많은 고정 거점을 포함한 리전의 거점 수다. 같은 리전의 수치를 더하지 않고 해당 리전 표본의 항목별 최댓값을 기록한다. p95가 없는 경우 빈칸으로 둔다. trials.csv의 busy는 기존 대표 리전이고 over50과 over100은 5초별 대표 p95가 각각 50·100ms를 초과한 횟수다.
 - engine.json은 입력 JAR 해시와 요청 옵션을 기록한다. 기록 기능을 추가하기 전의 회차는 해당 열이 비어 있다. 시험 JAR 자체가 옵션을 지원하는지는 별도로 확인한다.
+
+## 15-11 · 거점 간격과 이동 후 리전 재분리
+
+[측정 결과와 판정](../../docs/benchmarks/stage15-11-topology.md). JDK 25, 앞에서 만든 gate.args와 15-4의 terrain.jar, close·terrain·separate 월드를 사용한다. middle 월드가 없을 때만 prepare를 실행한다. 결과 폴더는 매회 새로 만든다. 아래는 동일한 서버 빌드로 960블록의 두 조건을 비교하는 예다.
+
+~~~powershell
+$b = "run/stage15-11"
+$base = "projects/youer/build/libs/blast-26.3-e6f92ab7-server.jar"
+$jar = "projects/youer/build/libs/blast-26.3-0e6189d6-server.jar"
+if (!(Test-Path run/stage15-4/middle)) { python -B bench/load/prepare.py --crossing --middle $base }
+New-Item -ItemType Directory "$b/probe" -Force
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$b/probe" bench/load/probe/LoadProbe.java
+jar cf "$b/loadprobe.jar" -C "$b/probe" . -C bench/load/probe plugin.yml
+javac -d "$b/jfrtool" bench/load/JfrSummary.java bench/load/PlazaSamples.java
+python -B -m unittest discover -s bench/load
+python -B bench/load/study.py --trace-hubs $jar wide:8:middlepath:spreadT100-3
+python -B bench/load/study.py --trace-hubs --split-gaps $jar wide:8:middlepath:spreadT100-4
+Get-ChildItem "$b/load/*/metrics.json" | ForEach-Object {
+    $d = $_.Directory.FullName
+    java -cp "$b/jfrtool" PlazaSamples $d | Set-Content "$d/profile.txt" -Encoding utf8
+}
+python -B bench/load/topology_report.py
+~~~
+
+citypath·townpath·middlepath·farpath는 각각 320·640·960·1,280블록이다. 번호는 결과 구분용이며 옵션은 --split-gaps로 직접 지정한다. 1번은 기존 서버, 2번은 신규 서버에 옵션을 켠 조건이다. 당시 1·2번은 18b1caf1의 LoadProbe로 측정했다. 현재 프로브는 3·4번과 같이 이동 경로도 기록한다. 집계 결과는 run/stage15-11/report에 저장한다.
