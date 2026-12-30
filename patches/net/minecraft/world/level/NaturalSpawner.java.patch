@@ -20,7 +20,8 @@
  import org.jspecify.annotations.Nullable;
  import org.slf4j.Logger;
  
-@@ -68,14 +_,31 @@
+@@ -68,14 +_,32 @@
++    private static final boolean BLAST_DENSE_TICKS = Boolean.getBoolean("blast.region.denseTicks");
 +    private static final boolean BLAST_FAST_CAPS = Boolean.getBoolean("blast.region.fastSpawnCaps");
      public static NaturalSpawner.SpawnState createState(
          int spawnableChunkCount, ServerLevel level, NaturalSpawner.ChunkGetter chunkGetter, LocalMobCapCalculator localMobCapCalculator
@@ -217,9 +218,11 @@
                      double xx = x + 0.5;
                      double zz = z + 0.5;
 -                    Player nearestPlayer = level.getNearestPlayer(xx, yStart, zz, -1.0, false);
-+                    Player nearestPlayer = nearestPlayer(level, xx, yStart, zz, level.purpurConfig.mobSpawningIgnoreCreativePlayers); // Blast - look at the nearby players first // Purpur - mob spawning option to ignore creative players
-                     if (nearestPlayer != null) {
-                         double nearestPlayerDistanceSqr = nearestPlayer.distanceToSqr(xx, yStart, zz);
+-                    if (nearestPlayer != null) {
+-                        double nearestPlayerDistanceSqr = nearestPlayer.distanceToSqr(xx, yStart, zz);
++                    double nearestPlayerDistanceSqr = nearestPlayerDistance(level, xx, yStart, zz, level.purpurConfig.mobSpawningIgnoreCreativePlayers);
++                    if (nearestPlayerDistanceSqr != -1.0) {
++                        // A squared distance of zero is valid.
                          if (isRightDistanceToPlayerAndSpawnPoint(level, chunk, pos, nearestPlayerDistanceSqr)) {
 @@ -183,7 +_,18 @@
                                  max = currentSpawnData.count().sample(level.random);
@@ -268,13 +271,13 @@
                                          return;
                                      }
  
-@@ -215,6 +_,34 @@
+@@ -215,6 +_,37 @@
          }
      }
  
 +    // Blast start - look at the nearby players first
-+    /** Same result as {@link ServerLevel#getNearestPlayer(double, double, double, double, boolean)} without a maximum distance. */
-+    private static @Nullable Player nearestPlayer(ServerLevel level, double x, double y, double z, boolean ignoreCreative) {
++    /** Return -1 when there is no eligible player. Never retain a distance between spawn attempts. */
++    private static double nearestPlayerDistance(ServerLevel level, double x, double y, double z, boolean ignoreCreative) {
 +        java.util.function.Predicate<Entity> filter = ignoreCreative ? net.minecraft.world.entity.EntitySelector.NO_CREATIVE_OR_SPECTATOR : net.minecraft.world.entity.EntitySelector.NO_SPECTATORS;
 +        ca.spottedleaf.moonrise.common.list.ReferenceList<net.minecraft.server.level.ServerPlayer> nearby = level.moonrise$getNearbyPlayers().getPlayersByChunk(
 +            Mth.floor(x) >> 4, Mth.floor(z) >> 4, ca.spottedleaf.moonrise.common.misc.NearbyPlayers.NearbyMapType.GENERAL
@@ -293,10 +296,13 @@
 +            // a player that is missing from the list is more than this far away; one chunk of margin for players that moved since the list was updated
 +            double covered = ca.spottedleaf.moonrise.common.misc.NearbyPlayers.GENERAL_AREA_VIEW_DISTANCE_BLOCKS - 16;
 +            if (best < covered * covered) {
-+                return nearest;
++                // Preserve custom distance implementations for modded players.
++                if (BLAST_DENSE_TICKS && nearest.getClass() == net.minecraft.server.level.ServerPlayer.class) return best;
++                return nearest.distanceToSqr(x, y, z);
 +            }
 +        }
-+        return level.getNearestPlayer(x, y, z, -1.0, ignoreCreative);
++        Player fallback = level.getNearestPlayer(x, y, z, -1.0, ignoreCreative);
++        return fallback == null ? -1.0 : fallback.distanceToSqr(x, y, z);
 +    }
 +    // Blast end
 +
