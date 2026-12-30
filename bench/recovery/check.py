@@ -20,7 +20,13 @@ cp = Path("run/gen/cp.txt").read_text().strip()
 bot = uuid.UUID(bytes=hashlib.md5(b"OfflinePlayer:Bot00").digest(), version=3)
 plugins = seed / "plugins"
 plugins.mkdir(parents=True)
+if sys.argv[3:] not in ([], ["handoff"], ["autosave"]):
+    raise ValueError("Expected handoff, autosave or no mode")
 handoff = sys.argv[3:] == ["handoff"]
+autosave = sys.argv[3:] == ["autosave"]
+if autosave:
+    (seed / "config").mkdir()
+    (seed / "config/paper-world-defaults.yml").write_text("_version: 31\nchunks:\n  auto-save-interval: 40\n")
 subprocess.run(["javac", "-proc:none", "-encoding", "UTF-8", "-cp", cp, "-d", root,
                 "bench/BlastBench.java", "bench/RecoveryClient.java"], check=True)
 probes = [] if handoff else [("bench/api/lifecycle", "ApiLife"), ("bench/recovery", "RecoveryProbe")]
@@ -56,6 +62,7 @@ def boot(directory, mode, expected):
     start = time.monotonic()
     with log.open("wb") as out:
         server = subprocess.Popen(["java", "-Xmx3G", "-XX:ActiveProcessorCount=8",
+                                   *(["-Dblast.region.paceAutosave=true"] if autosave else []),
                                    "-Drecovery.mode=" + mode, "-jar", jar, "nogui"],
                                   cwd=directory, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT)
         try:
@@ -91,6 +98,8 @@ def boot(directory, mode, expected):
             raise RuntimeError(log)
         print("PASS: six same-account rejoins,", 12 - joins, "closed before play")
         return
+    if autosave and (output.count("SAVE QUEUE OK") != 1 or output.count("SAVE WINDOW OK") != 1):
+        raise RuntimeError(log)
     if (server.returncode or output.count("LIFE ok") != expected or "LIFE FAIL" in output
             or output.count("RECOVERY OK " + mode) != 1):
         raise RuntimeError(log)

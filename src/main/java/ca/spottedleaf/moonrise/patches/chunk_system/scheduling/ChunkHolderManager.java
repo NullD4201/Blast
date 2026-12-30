@@ -309,10 +309,14 @@ public final class ChunkHolderManager {
         }
     }
 
+    private final blast.region.WorldSaveBudget saveBudget = Boolean.getBoolean("blast.region.paceAutosave")
+        ? new blast.region.WorldSaveBudget() : null;
+
     public void autoSave() {
         final List<NewChunkHolder> reschedule = new ArrayList<>();
         final long currentTick = RegionizedServer.getCurrentTick(); // Folia - region threading
-        final long maxSaveTime = currentTick - Math.max(1L, PlatformHooks.get().configAutoSaveInterval(this.world));
+        final long interval = Math.max(1L, PlatformHooks.get().configAutoSaveInterval(this.world));
+        final long maxSaveTime = currentTick - interval;
         final int maxToSave = PlatformHooks.get().configMaxAutoSavePerTick(this.world);
         // Folia start - region threading
         final HolderManagerRegionData regionData = this.getCurrentRegionData();
@@ -322,6 +326,10 @@ public final class ChunkHolderManager {
 
             if (holder.lastAutoSave > maxSaveTime) {
                 break;
+            }
+            if (this.saveBudget != null && !this.saveBudget.admit(System.nanoTime(), this.size(),
+                    interval, maxSaveTime - holder.lastAutoSave)) {
+                break; // leave this holder at the head of the regional queue
             }
 
             regionData.autoSaveQueue.remove(holder); // Folia - region threading

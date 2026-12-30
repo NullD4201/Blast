@@ -19,12 +19,24 @@ public final class RecoveryProbe extends JavaPlugin implements Listener {
     }
 
     @EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) throws Exception {
+        if (Boolean.getBoolean("blast.region.paceAutosave") && event.getPlayer().getName().equals("Bot00")) {
+            SaveQueueCheck.verifyActive(event.getPlayer());
+            getLogger().info("SAVE WINDOW OK");
+        }
+    }
+
+    @EventHandler
     public void onJoin(PlayerJoinEvent event) throws Exception {
         var player = event.getPlayer();
         if (!player.getName().equals("Bot00")) return;
         String mode = System.getProperty("recovery.mode", "");
         boolean seed = mode.equals("seed");
         if (!seed && !mode.equals("verify")) return;
+        if (Boolean.getBoolean("blast.region.paceAutosave")) {
+            SaveQueueCheck.verify(player);
+            getLogger().info("SAVE QUEUE OK");
+        }
 
         var db = getDataFolder().toPath().resolve("fixture.sqlite");
         if (seed) Files.createDirectories(db.getParent());
