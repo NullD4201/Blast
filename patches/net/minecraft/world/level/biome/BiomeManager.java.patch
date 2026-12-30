@@ -1,11 +1,24 @@
 --- a/net/minecraft/world/level/biome/BiomeManager.java
 +++ b/net/minecraft/world/level/biome/BiomeManager.java
-@@ -55,6 +_,12 @@
+@@ -45,16 +_,24 @@
+         int minI = 0;
+         double minFiddledDistance = Double.POSITIVE_INFINITY;
+-
++        final int row = ((absX & 3) << 7) | ((absY & 3) << 5) | ((absZ & 3) << 3);
++
+         for (int i = 0; i < 8; i++) {
++            if (BLAST_FOCUS && BLAST_BOUNDS[row + i] > minFiddledDistance) continue;
+             boolean xEven = (i & 4) == 0;
+             boolean yEven = (i & 2) == 0;
+             boolean zEven = (i & 1) == 0;
+             int cornerX = xEven ? parentX : parentX + 1;
+             int cornerY = yEven ? parentY : parentY + 1;
+             int cornerZ = zEven ? parentZ : parentZ + 1;
              double distanceX = xEven ? fractX : fractX - 1.0;
              double distanceY = yEven ? fractY : fractY - 1.0;
              double distanceZ = zEven ? fractZ : fractZ - 1.0;
 +            // Blast start - skip the corners that are too far away for any random offset
-+            if (BLAST_CLOSEST[xEven ? absX & 3 : 4 - (absX & 3)] + BLAST_CLOSEST[yEven ? absY & 3 : 4 - (absY & 3)]
++            if (!BLAST_FOCUS && BLAST_CLOSEST[xEven ? absX & 3 : 4 - (absX & 3)] + BLAST_CLOSEST[yEven ? absY & 3 : 4 - (absY & 3)]
 +                + BLAST_CLOSEST[zEven ? absZ & 3 : 4 - (absZ & 3)] > minFiddledDistance) {
 +                continue;
 +            }
@@ -13,12 +26,27 @@
              double next = getFiddledDistance(this.biomeZoomSeed, cornerX, cornerY, cornerZ, distanceX, distanceY, distanceZ);
              if (minFiddledDistance > next) {
                  minI = i;
-@@ -86,6 +_,9 @@
+@@ -86,6 +_,24 @@
          return this.noiseBiomeSource.getNoiseBiome(quartX, quartY, quartZ);
      }
  
 +    /** Blast - lowest possible square of (quarters / 4 + random offset); the offset is within 0.45, rounded up here. */
 +    private static final double[] BLAST_CLOSEST = {0.0, 0.0, 0.049 * 0.049, 0.299 * 0.299, 0.549 * 0.549};
++    private static final boolean BLAST_FOCUS = Boolean.getBoolean("blast.region.focusTicks");
++    private static final double[] BLAST_BOUNDS = BLAST_FOCUS ? blastBounds() : new double[0];
++
++    // Only the three local offsets and the corner affect the lower bound, never the seed or the world.
++    private static double[] blastBounds() {
++        final double[] bounds = new double[64 * 8];
++        for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++) for (int z = 0; z < 4; z++) {
++            for (int i = 0; i < 8; i++) {
++                bounds[(x << 7) | (y << 5) | (z << 3) | i] = BLAST_CLOSEST[(i & 4) == 0 ? x : 4 - x]
++                    + BLAST_CLOSEST[(i & 2) == 0 ? y : 4 - y]
++                    + BLAST_CLOSEST[(i & 1) == 0 ? z : 4 - z];
++            }
++        }
++        return bounds;
++    }
 +
      private static double getFiddledDistance(long seed, int xRandom, int yRandom, int zRandom, double distanceX, double distanceY, double distanceZ) {
          long rval = seed;
