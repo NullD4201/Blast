@@ -173,6 +173,8 @@ NeoForge 원본과 Blast의 Minecraft 클래스를 [`MissingMembers.java`](../be
 
 ### Furnace 참고 검증
 
+15-16 완료 이후의 추가 검증은 [Furnace 변경 추적](furnace-tracking.md)에 기록했습니다.
+
 [Furnace](https://github.com/Furnace-MC/Furnace)(1.21.1, 커밋 `5a2a666f`)는 region 멀티스레드 서버를 처음부터 새로 구현한 프로젝트입니다. 구조가 달라 코드를 줄 단위로 비교하지 않고, Furnace의 회귀 시험이 다루는 상황 가운데 Blast에서도 생길 수 있는 것을 골라 독자적으로 시험을 작성했습니다. 코드는 가져오지 않았습니다.
 
 시험에서 발견해 수정한 문제는 다음과 같습니다.

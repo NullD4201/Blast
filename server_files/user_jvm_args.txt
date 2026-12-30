@@ -7,3 +7,11 @@
 # A good default for a modded server is 4GB.
 # Uncomment the next line to set it.
 # -Xmx4G
+
+# Optional Blast trials. Change one group at a time and compare pauses and tick times.
+# Spread due chunk inspections across regions of each world.
+# -Dblast.region.paceAutosave=true
+#
+# G1 only. Leave commented for other collectors or if you already tune these flags.
+# -XX:MaxTenuringThreshold=1
+# -XX:MaxGCPauseMillis=50
