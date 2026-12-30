@@ -11,6 +11,18 @@ from soak_report import instant, gc_rows, ground, farms, recovery
 
 
 class GuardTests(unittest.TestCase):
+    def test_dense_tick_isolation(self):
+        for enabled in (False, True):
+            for layout, heap, tag, flags in (
+                    ("wide", 8, "citypath", dict(split_gaps=True)),
+                    ("wide", 8, "townpath", dict(fast_caps=True)),
+                    ("wide", 8, "farpath", {}),
+                    ("wide", 12, "middlepath", {}),
+                    ("plain", 8, "gap896path", {})):
+                with self.assertRaisesRegex(ValueError, "Dense tick"):
+                    run(Path("unused"), "spreadT100-1", study=(layout, heap, tag),
+                        trace_hubs=True, dense_ticks=enabled, **flags)
+
     def test_boundary_routes(self):
         from run import BOUNDARY_STRIDES, TERRAIN
         self.assertEqual(BOUNDARY_STRIDES, {704: 44, 768: 48, 832: 52, 896: 56})

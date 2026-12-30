@@ -9,7 +9,9 @@ import jdk.jfr.consumer.RecordingFile;
 
 /** Inclusive CPU sample counts, split at five minutes. Names can overlap. */
 public final class PlazaSamples {
-    static final String[] KEYS = {"ChunkMap$TrackedEntity.updatePlayer", "RegionizedPlayerChunkLoader",
+    static final String[] KEYS = {"BiomeManager.getBiome", "Level.getNoiseBiome", "ServerLevel.optimiseRandomTick",
+        "NaturalSpawner.nearestPlayer", "ServerChunkCache.getChunkFallback",
+        "ChunkMap$TrackedEntity.updatePlayer", "RegionizedPlayerChunkLoader",
         "NaturalSpawner.spawnForChunk", "ServerLevel.tickNonPassenger", "EntityLookup", "Entity.push",
         "Mob.serverAiStep", "ServerEntity.sendChanges", "LevelTicks.sortContainersToTick",
         "ChunkMap.isChunkTracked", "Entity.collide", "ChunkHolderManager", "ServerChunkCache.tickChunks",

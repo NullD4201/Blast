@@ -126,6 +126,7 @@ for key, stride, simulation in (("city", 20, 3), ("town", 40, 3), ("far", 80, 10
 
 TOPOLOGY = Path("run/stage15-11")
 BOUNDARY = Path("run/stage15-12")
+DENSE_PROFILE = Path("run/stage15-13")
 BOUNDARY_STRIDES = {blocks: blocks // 16 for blocks in (704, 768, 832, 896)}
 TERRAIN = {20: "close", 40: "terrain", 60: "middle", 80: "separate"}
 for blocks, stride in BOUNDARY_STRIDES.items():
@@ -232,7 +233,7 @@ def hopper_results(log, count, duration=120):
 
 
 def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=False,
-        fast_caps=False, fast_goals=False, split_gaps=False):
+        fast_caps=False, fast_goals=False, split_gaps=False, dense_ticks=None):
     match = re.fullmatch(r"(new|replay|verify|dense|spread|saved|heap12|replay12)([IRLMST])(10|25|50|60|100)-[1-9]", name)
     if not match:
         raise ValueError(name)
@@ -311,6 +312,10 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
                 options.append("-Dblast.bench.plaza=true")
                 extra.append("-Dblast.bench.plaza=true")
     topology = bool(study and route and tag.endswith("path"))
+    if dense_ticks is not None and (not topology or not trace_hubs or tag not in
+            ("citypath", "townpath", "gap896path", "middlepath") or layout != "wide" or heap != 8
+            or split_gaps or fast_caps or fast_goals):
+        raise ValueError("Dense tick profiles require isolated wide:8 hub routes")
     if (topology and not trace_hubs) or (split_gaps and not topology):
         raise ValueError("Path comparisons require --trace-hubs and a topology route")
     if (fast_caps or fast_goals) and not trace_hubs:
@@ -321,6 +326,9 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
         root = Path("run/stage15-10/load")
         if topology:
             root = (BOUNDARY if stride in BOUNDARY_STRIDES.values() else TOPOLOGY) / "load"
+            if dense_ticks is not None:
+                root = DENSE_PROFILE / "load"
+                extra.append(f"-Dblast.region.denseTicks={str(dense_ticks).lower()}")
             extra.extend(["-Dblast.bench.topology=true", "-Dblast.bench.traceRegionChanges=true"])
             if split_gaps:
                 extra.append("-Dblast.region.splitGaps=true")
@@ -337,7 +345,8 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
         import hashlib
         with jar.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        (folder / "engine.json").write_text(json.dumps(dict(sha256=digest, fast_caps=fast_caps, fast_goals=fast_goals, split_gaps=split_gaps)))
+        (folder / "engine.json").write_text(json.dumps(dict(sha256=digest, fast_caps=fast_caps,
+                fast_goals=fast_goals, split_gaps=split_gaps, dense_ticks=dense_ticks)))
     if route:
         if route.monsters != 96:
             (folder / "spigot.yml").write_text(

@@ -10,6 +10,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--regression", action="store_true", help="Keep 15-2 runs separate from 15-1")
     parser.add_argument("--trace-hubs", action="store_true")
+    parser.add_argument("--dense-ticks", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--split-gaps", action="store_true")
     parser.add_argument("--fast-caps", action="store_true")
     parser.add_argument("--fast-goals", action="store_true")
@@ -21,4 +22,5 @@ if __name__ == "__main__":
     for spec in args.runs:
         layout, heap, tag, name = spec.split(":")
         run(jar, name, study=(layout, int(heap), tag), study_root=root, trace_hubs=args.trace_hubs,
-            fast_caps=args.fast_caps, fast_goals=args.fast_goals, split_gaps=args.split_gaps)
+            fast_caps=args.fast_caps, fast_goals=args.fast_goals, split_gaps=args.split_gaps,
+            dense_ticks=args.dense_ticks)
