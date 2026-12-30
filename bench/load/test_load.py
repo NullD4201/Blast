@@ -11,6 +11,24 @@ from soak_report import instant, gc_rows, ground, farms, recovery
 
 
 class GuardTests(unittest.TestCase):
+    def test_entity_census(self):
+        from entity_report import snapshots
+        log = "\n".join(f"CENSUS {i} 3 10 7 minecraft:zombie/COMMAND/tick=3\n"
+                        f"LIFECYCLE {i} spawn:ZOMBIE:COMMAND={i}" for i in range(60,181,6))
+        points = list(snapshots(log))
+        self.assertEqual(len(points), 21)
+        self.assertEqual(points[1][-1]["spawn:ZOMBIE:COMMAND"], 6)
+        for bad in (log.replace("tick=3", "tick=2"), log.replace("CENSUS 72", "MISSING"),
+                    log.replace("COMMAND=72", "COMMAND=1"), log+"\n"+log):
+            with self.assertRaises(ValueError):
+                list(snapshots(bad))
+
+    def test_entity_profile_isolation(self):
+        for flags in (dict(dense_ticks=False), dict(split_gaps=True), dict(fast_goals=True)):
+            with self.assertRaises(ValueError):
+                run(Path("unused"), "spreadT100-1", study=("wide",8,"citypath"),
+                    trace_hubs=True, census=True, **flags)
+
     def test_dense_tick_isolation(self):
         for enabled in (False, True):
             for layout, heap, tag, flags in (

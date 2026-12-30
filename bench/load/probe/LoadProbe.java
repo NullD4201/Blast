@@ -14,7 +14,46 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 
-public final class LoadProbe extends JavaPlugin {
+public final class LoadProbe extends JavaPlugin implements org.bukkit.event.Listener {
+    private static final boolean CENSUS = Boolean.getBoolean("blast.bench.census");
+    private final java.util.concurrent.ConcurrentMap<String, java.util.concurrent.atomic.LongAdder> events =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
+    @Override public void onEnable() {
+        if (CENSUS) Bukkit.getPluginManager().registerEvents(this, this);
+    }
+
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void spawn(org.bukkit.event.entity.CreatureSpawnEvent event) {
+        count("spawn", event.getEntityType(), event.getSpawnReason().name());
+    }
+
+    @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+    public void remove(org.bukkit.event.entity.EntityRemoveEvent event) {
+        count("remove", event.getEntityType(), event.getCause().name());
+    }
+
+    private void count(String action, org.bukkit.entity.EntityType type, String reason) {
+        events.computeIfAbsent(action + ":" + type.name() + ":" + reason,
+            ignored -> new java.util.concurrent.atomic.LongAdder()).increment();
+    }
+
+    // The owning region thread reads only its own entities. World events are cumulative across regions.
+    private void census(int sample, io.papermc.paper.threadedregions.RegionizedWorldData data) {
+        var counts = new java.util.TreeMap<String, Integer>();
+        for (var entity : data.getLocalEntities()) {
+            String type = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
+            String key = type + "/" + entity.spawnReason + "/" + (data.hasEntityTickingEntity(entity) ? "tick" : "idle");
+            counts.merge(key, 1, Integer::sum);
+        }
+        var line = new StringBuilder("CENSUS ").append(sample).append(' ').append(data.getEntityCount())
+            .append(' ').append(data.getChunkCount()).append(' ').append(data.getEntityTickingChunkCount());
+        counts.forEach((key, n) -> line.append(' ').append(key).append('=').append(n));
+        getLogger().info(line.toString());
+        var totals = new StringBuilder("LIFECYCLE ").append(sample);
+        new java.util.TreeMap<>(events).forEach((key, n) -> totals.append(' ').append(key).append('=').append(n.sum()));
+        getLogger().info(totals.toString());
+    }
     private int samples;
     private final java.util.Map<Long, Long> cpu = new java.util.HashMap<>();
     private long wall;
@@ -155,6 +194,7 @@ public final class LoadProbe extends JavaPlugin {
                         corridor(sample, hub, stride);
                     }
                     var data = region.getData().getWorldData();
+                    if (CENSUS && hub == 80 && sample % 6 == 0) census(sample, data);
                     var mspt = region.getData().getRegionSchedulingHandle().getMSPTData5s();
                     long p95 = -1;
                     if (mspt != null && mspt.rawData().length > 0) {
