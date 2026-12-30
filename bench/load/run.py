@@ -128,6 +128,7 @@ TOPOLOGY = Path("run/stage15-11")
 BOUNDARY = Path("run/stage15-12")
 DENSE_PROFILE = Path("run/stage15-13")
 ENTITY_PROFILE = Path("run/stage15-14")
+OWNERSHIP_PROFILE = Path("run/stage15-16")
 FOCUS_PROFILE = Path("run/stage15-15")
 BOUNDARY_STRIDES = {blocks: blocks // 16 for blocks in (704, 768, 832, 896)}
 TERRAIN = {20: "close", 40: "terrain", 60: "middle", 80: "separate"}
@@ -236,7 +237,7 @@ def hopper_results(log, count, duration=120):
 
 def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=False,
         fast_caps=False, fast_goals=False, split_gaps=False, dense_ticks=None, census=False,
-        omit_zombie_wave=False, prune_despawn=False, focus_ticks=None):
+        omit_zombie_wave=False, prune_despawn=False, focus_ticks=None, ownership_grid=None):
     match = re.fullmatch(r"(new|replay|verify|dense|spread|saved|heap12|replay12)([IRLMST])(10|25|50|60|100)-[1-9]", name)
     if not match:
         raise ValueError(name)
@@ -315,6 +316,9 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
                 options.append("-Dblast.bench.plaza=true")
                 extra.append("-Dblast.bench.plaza=true")
     topology = bool(study and route and tag.endswith("path"))
+    if ownership_grid is not None and (type(ownership_grid) is not int or ownership_grid not in (1, 2)
+            or not split_gaps or focus_ticks is not False):
+        raise ValueError("Ownership trials require split gaps and focus ticks off")
     if focus_ticks is not None and (not census or omit_zombie_wave or prune_despawn):
         raise ValueError("Fixed mob trials require an isolated census")
     if (omit_zombie_wave or prune_despawn) and not census:
@@ -325,7 +329,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
         raise ValueError("Do not combine census and dense tick trials")
     if (census or dense_ticks is not None) and (not topology or not trace_hubs or tag not in
             ("citypath", "townpath", "gap896path", "middlepath") or layout != "wide" or heap != 8
-            or split_gaps or fast_caps or fast_goals):
+            or (split_gaps and ownership_grid is None) or fast_caps or fast_goals):
         raise ValueError("Dense tick profiles require isolated wide:8 hub routes")
     if (topology and not trace_hubs) or (split_gaps and not topology):
         raise ValueError("Path comparisons require --trace-hubs and a topology route")
@@ -345,6 +349,9 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
                 extra.append("-Dblast.bench.census=true")
                 if focus_ticks is not None:
                     root = FOCUS_PROFILE / "load"
+                    if ownership_grid is not None:
+                        root = OWNERSHIP_PROFILE / "load"
+                        route = route._replace(grid=ownership_grid)
                     options.append("-Dblast.bench.fixedMobs=true")
                     extra.extend(["-Dblast.bench.fixedMobs=true",
                                   f"-Dblast.region.focusTicks={str(focus_ticks).lower()}"])
@@ -370,7 +377,8 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         (folder / "engine.json").write_text(json.dumps(dict(sha256=digest, fast_caps=fast_caps,
                 fast_goals=fast_goals, split_gaps=split_gaps, dense_ticks=dense_ticks, census=census,
-                omit_zombie_wave=omit_zombie_wave, prune_despawn=prune_despawn, focus_ticks=focus_ticks)))
+                omit_zombie_wave=omit_zombie_wave, prune_despawn=prune_despawn, focus_ticks=focus_ticks,
+                ownership_grid=ownership_grid)))
     if route:
         if route.monsters != 96:
             (folder / "spigot.yml").write_text(

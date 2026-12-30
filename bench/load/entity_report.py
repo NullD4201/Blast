@@ -4,7 +4,7 @@ import json
 import re
 from collections import Counter
 from cluster_report import export
-from run import ENTITY_PROFILE, FOCUS_PROFILE
+from run import ENTITY_PROFILE, FOCUS_PROFILE, OWNERSHIP_PROFILE
 from topology_report import topology
 
 
@@ -59,13 +59,24 @@ def fixed_checks(log, light):
     return len(seen)
 
 
+def check_grid(log, grid):
+    samples = re.findall(r"OWNERSHIP (\d+) (\d+) (true|false)", log)
+    if (type(grid) is not int or grid not in (1, 2) or
+            sorted((int(n), int(g), flag) for n, g, flag in samples if 60 <= int(n) <= 180)
+            != [(n, grid, "true") for n in range(60, 181, 6)]):
+        raise ValueError("Missing or inconsistent ownership observations")
+
+
 def report(root):
+    ownership = root == OWNERSHIP_PROFILE
     details, changes = [], []
 
     def entities(row, series, log, folder):
         engine = json.loads((folder / "engine.json").read_text())
+        if engine["split_gaps"] is not ownership or (not ownership and engine.get("ownership_grid") is not None):
+            raise ValueError("Mixed ownership flags")
         if not engine.get("census") or engine.get("dense_ticks") is not None or any(
-                engine[k] for k in ("fast_caps", "fast_goals", "split_gaps")):
+                engine[k] for k in ("fast_caps", "fast_goals")):
             raise ValueError("Mixed entity settings")
         topology(row, series, log, folder)
         row["prune_despawn"] = engine.get("prune_despawn", False)
@@ -75,7 +86,12 @@ def report(root):
         if "omit_zombie_wave" in engine and not set(range(60,181,6)) <= light.keys():
             raise ValueError("Incomplete daylight observations")
         profile = (folder / "profile.txt").read_text(encoding="utf-8-sig")
-        fixed = root == FOCUS_PROFILE
+        fixed = ownership or root == FOCUS_PROFILE
+        if ownership:
+            if engine.get("focus_ticks") is not False:
+                raise ValueError("Ownership trials require focus ticks off")
+            row["grid"] = engine["ownership_grid"]
+            check_grid(log, row["grid"])
         if fixed:
             if (type(engine.get("focus_ticks")) is not bool or row["prune_despawn"]
                     or row["omit_zombie_wave"]):
@@ -128,5 +144,8 @@ def report(root):
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--focus", action="store_true")
-    report(FOCUS_PROFILE if parser.parse_args().focus else ENTITY_PROFILE)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--focus", action="store_true")
+    group.add_argument("--ownership", action="store_true")
+    args = parser.parse_args()
+    report(OWNERSHIP_PROFILE if args.ownership else FOCUS_PROFILE if args.focus else ENTITY_PROFILE)

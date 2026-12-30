@@ -10,6 +10,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--regression", action="store_true", help="Keep 15-2 runs separate from 15-1")
     parser.add_argument("--trace-hubs", action="store_true")
+    parser.add_argument("--ownership-grid", type=int, choices=(1, 2))
     parser.add_argument("--census", action="store_true")
     parser.add_argument("--omit-zombie-wave", action="store_true")
     parser.add_argument("--prune-despawn", action="store_true")
@@ -28,4 +29,4 @@ if __name__ == "__main__":
         run(jar, name, study=(layout, int(heap), tag), study_root=root, trace_hubs=args.trace_hubs,
             fast_caps=args.fast_caps, fast_goals=args.fast_goals, split_gaps=args.split_gaps,
             dense_ticks=args.dense_ticks, census=args.census, omit_zombie_wave=args.omit_zombie_wave,
-            prune_despawn=args.prune_despawn, focus_ticks=args.focus_ticks)
+            prune_despawn=args.prune_despawn, focus_ticks=args.focus_ticks, ownership_grid=args.ownership_grid)

@@ -11,6 +11,18 @@ from soak_report import instant, gc_rows, ground, farms, recovery
 
 
 class GuardTests(unittest.TestCase):
+    def test_ownership_grid(self):
+        from entity_report import check_grid
+        log = "\n".join(f"OWNERSHIP {n} 1 true" for n in range(60, 181, 6))
+        check_grid(log, 1)
+        for bad in (log.split("\n", 1)[1], log+"\n"+log, log.replace("true", "false"), log.replace("1 true", "2 true")):
+            with self.assertRaises(ValueError):
+                check_grid(bad, 1)
+        for grid, split, focus in ((3, True, False), (1, False, False), (1, True, True), (2, True, None)):
+            with self.assertRaises(ValueError):
+                run(Path("unused"), "spreadT100-1", study=("wide", 8, "citypath"), trace_hubs=True,
+                    census=True, ownership_grid=grid, split_gaps=split, focus_ticks=focus)
+
     def test_fixed_mob_evidence(self):
         from entity_report import fixed_checks
         light = {n:(18000, "false") for n in range(60,181,6)}

@@ -255,6 +255,8 @@ public final class LoadProbe extends JavaPlugin implements org.bukkit.event.List
                     if (CENSUS && hub == 80 && sample % 6 == 0) {
                         var level = ((org.bukkit.craftbukkit.CraftWorld) world).getHandle();
                         getLogger().info("DAYLIGHT " + sample + " " + level.getOverworldClockTime() + " " + level.isBrightOutside());
+                        getLogger().info("OWNERSHIP " + sample + " " + region.regioniser.sectionChunkShift
+                                + " " + Boolean.getBoolean("blast.region.splitGaps"));
                         census(sample, data);
                     }
                     var mspt = region.getData().getRegionSchedulingHandle().getMSPTData5s();
