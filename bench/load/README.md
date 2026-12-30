@@ -429,3 +429,40 @@ foreach($n in 7,8){
 ~~~
 
 --census는 거점 80의 30초별 지역 집계와 전 서버 이벤트를 수집한다. --prune-despawn은 서버의 검색 옵션만 켠다. --omit-zombie-wave는 320블록 기본값에서만 허용하며 명령 소환을 생략한다. run/stage15-14/report의 entities.csv는 표본 60~180의 개체 스냅샷이다. 각 표본의 total과 chunks 및 ticking_chunks는 유형마다 반복하므로 합산하지 않는다. events.csv는 표본 66~180의 직전 30초 이벤트 증가량이다. 과거 JAR 탐색용 5·6번은 정식 비교에서 제외한다.
+
+## 15-15 · 자정과 시험 좀비 수를 고정한 AI·자연 스폰 비교
+
+[결과와 한계](../../docs/benchmarks/stage15-15-focus.md). 앞선 시험의 준비 월드와 JDK 25, gate.args가 필요하다. 패치를 적용한 생성 소스에서 서버를 다시 빌드한 후 JAR 경로를 맞춘다. 1번은 기본, 2번은 옵션이며 두 조건 모두 fixedMobs를 사용한다. 각 거점의 좀비 20마리를 재생성하지 않고 30초마다 검사한다.
+
+~~~powershell
+$b = "run/stage15-15"
+New-Item -ItemType Directory "$b/probe" -Force
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$b/probe" bench/load/probe/LoadProbe.java
+jar cf "$b/loadprobe.jar" -C "$b/probe" . -C bench/load/probe plugin.yml
+javac -d "$b/jfrtool" bench/load/JfrSummary.java bench/load/PlazaSamples.java
+python -B -m unittest discover -s bench/load
+python -B bench/load/check_focus_ai.py
+python -B bench/load/check_focus_spawn.py
+$ErrorActionPreference='Stop'
+$jar="projects/youer/build/libs/blast-26.3-8fd70c2b-server.jar"
+foreach($pair in 'citypath:1','citypath:2','townpath:2','townpath:1','gap896path:1','gap896path:2','middlepath:2','middlepath:1'){
+    $tag,$n=$pair.Split(':')
+    $opt=if($n -eq '2'){'--focus-ticks'}else{'--no-focus-ticks'}
+    $label="wide8-$tag-spreadT100-$n"
+    $dir="$b/load/$label"
+    python -B bench/load/study.py --trace-hubs --census $opt $jar "wide:8:${tag}:spreadT100-$n"
+    if($LASTEXITCODE){
+        if(!(Test-Path "$dir/metrics.json")){throw "Check $label"}
+        $m=Get-Content "$dir/metrics.json" -Raw | ConvertFrom-Json
+        if($m.review -or !$m.slow -or $m.label -ne $label){throw "Check $label"}
+        Write-Output "No increase: $label flagged slow"
+    }
+    java -cp "$b/jfrtool" PlazaSamples $dir | Set-Content "$dir/profile.txt" -Encoding utf8
+    if($LASTEXITCODE){throw "Check $label"}
+    python -B bench/load/entity_report.py --focus
+    if($LASTEXITCODE){throw "Check $label"}
+    Import-Csv "$b/report/trials.csv"|Where-Object label -eq $label|Format-Table label,focus_ticks,tps,busy_pass,busy_p95_max,regions_mean,over50,worker_peak_mean,tick_pass|Out-String -Width 200
+}
+~~~
+
+--focus-ticks와 --no-focus-ticks를 생략하면 기존 15-14 경로가 사용된다. slow 조건에 걸린 회차는 실패로 집계한다. 인원은 100명으로 유지하고 review 또는 실행 오류가 있으면 중단한다. 점검 후 다시 실행할 때는 완료된 회차를 목록에서 제외한다. 결과는 run/stage15-15/report에 누적된다.
