@@ -989,7 +989,7 @@
              Profiler.get().pop();
          }
      }
-@@ -499,49 +_,98 @@
+@@ -499,49 +_,103 @@
  
      private void wakeUpAllPlayers() {
          this.sleepStatus.removeAllSleepers();
@@ -1010,6 +1010,7 @@
 +    }
 +
 +    // Paper start - optimise random ticking
++    private static final boolean BLAST_DENSE_TICKS = Boolean.getBoolean("blast.region.denseTicks");
 +    private final io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource simpleRandom = io.papermc.paper.threadedregions.util.SimpleThreadLocalRandomSource.INSTANCE; // Folia - region threading
 +
 +    private void optimiseRandomTick(final LevelChunk chunk, final int tickSpeed) {
@@ -1025,15 +1026,17 @@
 +        for (int sectionIndex = 0, sectionsLen = sections.length; sectionIndex < sectionsLen; sectionIndex++) {
 +            final int offsetY = (sectionIndex + minSection) << 4;
 +            final LevelChunkSection section = sections[sectionIndex];
++            if (BLAST_DENSE_TICKS && !section.isRandomlyTickingBlocks()) continue;
 +            final net.minecraft.world.level.chunk.PalettedContainer<net.minecraft.world.level.block.state.BlockState> states = section.getStates();
-+            if (!section.isRandomlyTickingBlocks()) {
++            if (!BLAST_DENSE_TICKS && !section.isRandomlyTickingBlocks()) {
 +                continue;
 +            }
 +
 +            final ca.spottedleaf.moonrise.common.list.ShortList tickList = ((ca.spottedleaf.moonrise.patches.block_counting.BlockCountingChunkSection)section).moonrise$getTickingBlockList();
 +
++            int tickingBlocks = -1;
 +            for (int i = 0; i < tickSpeed; ++i) {
-+                final int tickingBlocks = tickList.size();
++                if (!BLAST_DENSE_TICKS || tickingBlocks < 0) tickingBlocks = tickList.size();
 +                final int index = simpleRandom.nextInt() & ((16 * 16 * 16) - 1);
 +
 +                if (index >= tickingBlocks) {
@@ -1042,6 +1045,8 @@
 +                }
 +
 +                final int location = (int)tickList.getRaw(index) & 0xFFFF;
++                // Only misses can reuse the count. A block or fluid callback may mutate this section.
++                tickingBlocks = -1;
 +                final BlockState state = states.get(location);
 +
 +                // do not use a mutable pos, as some random tick implementations store the input without calling immutable()!
