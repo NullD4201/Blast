@@ -71,7 +71,7 @@
  
          return true;
      }
-@@ -52,30 +_,54 @@
+@@ -52,30 +_,60 @@
      }
  
      default List<VoxelShape> getEntityCollisions(@Nullable Entity source, AABB testArea) {
@@ -141,7 +141,13 @@
          Player result = null;
  
 -        for (Player player : this.players()) {
++        final boolean prune = blast.region.DespawnSearch.ENABLED && range < 0.0
++            && predicate == EntitySelector.PLAYER_AFFECTS_SPAWNING;
 +        for (Player player : this.getLocalPlayers()) { // Folia - region threading
++            // Keep iteration order and evaluate arbitrary predicates and custom players as before.
++            if (prune && best >= 0.0 && player.getClass() == net.minecraft.server.level.ServerPlayer.class
++                    && blast.region.DespawnSearch.outside(player.getX() - x, player.getZ() - z, best))
++                continue;
              if (predicate == null || predicate.test(player)) {
                  double dist = player.distanceToSqr(x, y, z);
                  if ((range < 0.0 || dist < range * range) && (best == -1.0 || dist < best)) {
