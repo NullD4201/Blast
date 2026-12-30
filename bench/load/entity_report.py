@@ -52,6 +52,11 @@ def report(root):
             raise ValueError("Mixed entity settings")
         topology(row, series, log, folder)
         row["prune_despawn"] = engine.get("prune_despawn", False)
+        row["omit_zombie_wave"] = engine.get("omit_zombie_wave", False)
+        light = {int(n): (int(clock), bright) for n, clock, bright in
+                 re.findall(r"DAYLIGHT (\d+) (-?\d+) (true|false)", log)}
+        if "omit_zombie_wave" in engine and not set(range(60,181,6)) <= light.keys():
+            raise ValueError("Incomplete daylight observations")
         profile = (folder / "profile.txt").read_text(encoding="utf-8-sig")
         for k, name in (("ai", "Mob.serverAiStep"), ("goal", "GoalSelector.tick"),
                         ("path", "PathFinder.findPath"), ("navigate", "PathNavigation.tick"),
@@ -61,20 +66,26 @@ def report(root):
             m = re.search(rf"^{re.escape(name)} (\d+) (\d+)$", profile, re.M)
             row[k+"_first"], row[k+"_last"] = map(int, m.groups()) if m else (0, 0)
         anchor = {int(n): int(count) for n, count in re.findall(r"HUB (\d+) 80 \d+ (\d+)", log)}
+        commands = 0
         for n, size, chunks, ticking, counts, events in snapshots(log):
             if anchor[n] != size:
                 raise ValueError(f"Hub 80 count mismatch at {n}")
             for key, count in sorted(counts.items()):
                 kind, reason, state = key.split("/")
-                details.append((folder.name, n, size, chunks, ticking, kind, reason, state, count))
+                details.append((folder.name, n, size, chunks, ticking, kind, reason, state, count,
+                                *light.get(n, ("", ""))))
             if n > 60:
+                commands += events["spawn:ZOMBIE:COMMAND"]
                 for key, count in sorted(events.items()):
                     action, kind, reason = key.split(":")
                     changes.append((folder.name, n, action, kind, reason, count))
+        row["command_zombies"] = commands
+        if commands != (0 if row["omit_zombie_wave"] else 1200):
+            raise ValueError(f"Check zombie wave count for {folder.name}: {commands}")
 
     export(root, entities)
     for name, header, rows in (
-            ("entities", "label sample total chunks ticking_chunks type reason state count", details),
+            ("entities", "label sample total chunks ticking_chunks type reason state count clock bright", details),
             ("events", "label sample action type reason count", changes)):
         with (root / "report" / (name + ".csv")).open("w", newline="") as stream:
             writer = csv.writer(stream, lineterminator="\n")

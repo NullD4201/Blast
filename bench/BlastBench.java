@@ -1025,7 +1025,8 @@ public final class BlastBench {
             } else if (group < 55) {
                 bot.act(random);
             } else if (group < 75 && second % 10 == 6) {
-                commands.append("summon zombie %d %d %d%n".formatted(x,FLY_Y,z));
+                if (!Boolean.getBoolean("blast.bench.omitZombieWave"))
+                    commands.append("summon zombie %d %d %d%n".formatted(x,FLY_Y,z));
             } else if (group >= 75 && second % 10 == 7) {
                 if (Boolean.getBoolean("blast.bench.localHoppers")) {
                     commands.append("loadsample hopper %d %d %d %d %d%n".formatted(x,y+1,z+3,second,bot.index));

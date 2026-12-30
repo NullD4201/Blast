@@ -194,7 +194,11 @@ public final class LoadProbe extends JavaPlugin implements org.bukkit.event.List
                         corridor(sample, hub, stride);
                     }
                     var data = region.getData().getWorldData();
-                    if (CENSUS && hub == 80 && sample % 6 == 0) census(sample, data);
+                    if (CENSUS && hub == 80 && sample % 6 == 0) {
+                        var level = ((org.bukkit.craftbukkit.CraftWorld) world).getHandle();
+                        getLogger().info("DAYLIGHT " + sample + " " + level.getOverworldClockTime() + " " + level.isBrightOutside());
+                        census(sample, data);
+                    }
                     var mspt = region.getData().getRegionSchedulingHandle().getMSPTData5s();
                     long p95 = -1;
                     if (mspt != null && mspt.rawData().length > 0) {

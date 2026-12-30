@@ -234,7 +234,8 @@ def hopper_results(log, count, duration=120):
 
 
 def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=False,
-        fast_caps=False, fast_goals=False, split_gaps=False, dense_ticks=None, census=False):
+        fast_caps=False, fast_goals=False, split_gaps=False, dense_ticks=None, census=False,
+        omit_zombie_wave=False, prune_despawn=False):
     match = re.fullmatch(r"(new|replay|verify|dense|spread|saved|heap12|replay12)([IRLMST])(10|25|50|60|100)-[1-9]", name)
     if not match:
         raise ValueError(name)
@@ -313,6 +314,10 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
                 options.append("-Dblast.bench.plaza=true")
                 extra.append("-Dblast.bench.plaza=true")
     topology = bool(study and route and tag.endswith("path"))
+    if (omit_zombie_wave or prune_despawn) and not census:
+        raise ValueError("Entity comparisons require --census")
+    if omit_zombie_wave and (prune_despawn or tag != "citypath"):
+        raise ValueError("Zombie control requires the unmodified citypath baseline")
     if census and dense_ticks is not None:
         raise ValueError("Do not combine census and dense tick trials")
     if (census or dense_ticks is not None) and (not topology or not trace_hubs or tag not in
@@ -335,6 +340,10 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
             if census:
                 root = ENTITY_PROFILE / "load"
                 extra.append("-Dblast.bench.census=true")
+                if omit_zombie_wave:
+                    options.append("-Dblast.bench.omitZombieWave=true")
+                if prune_despawn:
+                    extra.append("-Dblast.region.pruneDespawn=true")
             extra.extend(["-Dblast.bench.topology=true", "-Dblast.bench.traceRegionChanges=true"])
             if split_gaps:
                 extra.append("-Dblast.region.splitGaps=true")
@@ -352,7 +361,8 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
         with jar.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         (folder / "engine.json").write_text(json.dumps(dict(sha256=digest, fast_caps=fast_caps,
-                fast_goals=fast_goals, split_gaps=split_gaps, dense_ticks=dense_ticks, census=census)))
+                fast_goals=fast_goals, split_gaps=split_gaps, dense_ticks=dense_ticks, census=census,
+                omit_zombie_wave=omit_zombie_wave, prune_despawn=prune_despawn)))
     if route:
         if route.monsters != 96:
             (folder / "spigot.yml").write_text(

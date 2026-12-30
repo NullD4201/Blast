@@ -24,6 +24,11 @@ class GuardTests(unittest.TestCase):
                 list(snapshots(bad))
 
     def test_entity_profile_isolation(self):
+        for flags in (dict(omit_zombie_wave=True), dict(prune_despawn=True),
+                      dict(census=True, omit_zombie_wave=True, prune_despawn=True)):
+            with self.assertRaises(ValueError):
+                run(Path("unused"), "spreadT100-1", study=("wide",8,"citypath"),
+                    trace_hubs=True, **flags)
         for flags in (dict(dense_ticks=False), dict(split_gaps=True), dict(fast_goals=True)):
             with self.assertRaises(ValueError):
                 run(Path("unused"), "spreadT100-1", study=("wide",8,"citypath"),
