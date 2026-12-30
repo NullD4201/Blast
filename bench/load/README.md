@@ -466,3 +466,38 @@ foreach($pair in 'citypath:1','citypath:2','townpath:2','townpath:1','gap896path
 ~~~
 
 --focus-ticks와 --no-focus-ticks를 생략하면 기존 15-14 경로가 사용된다. slow 조건에 걸린 회차는 실패로 집계한다. 인원은 100명으로 유지하고 review 또는 실행 오류가 있으면 중단한다. 점검 후 다시 실행할 때는 완료된 회차를 목록에서 제외한다. 결과는 run/stage15-15/report에 누적된다.
+
+## 15-16 · 소유권 구획 비교
+
+[측정 결과](../../docs/benchmarks/stage15-16-ownership.md). 15-15와 같은 JDK 25, 서버 JAR, 준비 월드, gate.args 환경에서 실행한다. 회차 번호 1은 격자 지수 2, 회차 번호 2는 지수 1이다. 완료된 회차는 목록에서 제외한다. 서버는 하나씩 실행한다.
+
+~~~powershell
+$b="run/stage15-16"
+New-Item -ItemType Directory "$b/probe" -Force
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$b/probe" bench/load/probe/LoadProbe.java;if($LASTEXITCODE){exit 1};jar cf "$b/loadprobe.jar" -C "$b/probe" . -C bench/load/probe plugin.yml;if($LASTEXITCODE){exit 1};javac -d "$b/jfrtool" bench/load/JfrSummary.java bench/load/PlazaSamples.java
+if($LASTEXITCODE){exit 1}
+python -B -m unittest discover -s bench/load
+if($LASTEXITCODE){exit 1}
+$ErrorActionPreference='Stop'
+$jar="projects/youer/build/libs/blast-26.3-8fd70c2b-server.jar"
+foreach($pair in 'gap896path:1','gap896path:2','middlepath:2','middlepath:1','townpath:1','townpath:2','citypath:2','citypath:1'){
+    $tag,$n=$pair.Split(':')
+    $grid=if($n -eq '2'){1}else{2}
+    $label="wide8-$tag-spreadT100-$n"
+    $dir="$b/load/$label"
+    python -B bench/load/study.py --trace-hubs --census --no-focus-ticks --split-gaps --ownership-grid $grid $jar "wide:8:${tag}:spreadT100-$n"
+    if($LASTEXITCODE){
+        if(!(Test-Path "$dir/metrics.json")){exit 1}
+        $m=Get-Content "$dir/metrics.json" -Raw | ConvertFrom-Json
+        if($m.review -or !$m.slow -or $m.label -ne $label){exit 1}
+        Write-Output "No increase: $label flagged slow"
+    }
+    java -cp "$b/jfrtool" PlazaSamples $dir | Set-Content "$dir/profile.txt" -Encoding utf8
+    if($LASTEXITCODE){exit 1}
+    python -B bench/load/entity_report.py --ownership
+    if($LASTEXITCODE){exit 1}
+    Import-Csv "$b/report/trials.csv"|Where-Object label -eq $label|Format-Table label,grid,separated_55s,tps,busy_pass,busy_p95_max,regions_mean,over50,worker_peak_mean,tick_pass|Out-String -Width 200
+}
+~~~
+
+run/stage15-16/report에 결과가 누적된다. --ownership-grid는 --trace-hubs --census --no-focus-ticks --split-gaps와 함께 사용한다. 거점 80에서 측정한 격자 지수와 요청값이 다르거나 21개 관측값이 누락되면 집계가 중단된다.

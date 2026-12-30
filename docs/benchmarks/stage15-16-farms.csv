@@ -1,0 +1,17 @@
+label,distance,samples,complete,sheep_start,sheep_end,sheep_invalid,plants_min,growth_start,growth_end,hopper_start,hopper_end,lamp_ok
+wide8-citypath-spreadT100-1,1,120,True,5181,16142,0,16,3,10,64,64,120
+wide8-citypath-spreadT100-1,4,120,True,5181,16142,0,16,5,18,64,64,120
+wide8-citypath-spreadT100-2,1,120,True,5043,15648,0,16,3,10,64,64,120
+wide8-citypath-spreadT100-2,4,120,True,5043,15648,0,16,6,17,64,64,120
+wide8-gap896path-spreadT100-1,1,120,True,5595,17517,0,16,7,18,64,64,120
+wide8-gap896path-spreadT100-1,4,120,True,5595,17517,0,16,7,18,64,64,120
+wide8-gap896path-spreadT100-2,1,120,True,5608,17531,0,16,6,11,64,64,120
+wide8-gap896path-spreadT100-2,4,120,True,5608,17531,0,16,4,8,64,64,120
+wide8-middlepath-spreadT100-1,1,120,True,5609,17532,0,16,2,17,64,64,120
+wide8-middlepath-spreadT100-1,4,120,True,5609,17532,0,16,4,19,64,64,120
+wide8-middlepath-spreadT100-2,1,120,True,5608,17531,0,16,7,15,64,64,120
+wide8-middlepath-spreadT100-2,4,120,True,5608,17531,0,16,5,13,64,64,120
+wide8-townpath-spreadT100-1,1,120,True,5569,17480,0,16,2,13,64,64,120
+wide8-townpath-spreadT100-1,4,120,True,5569,17480,0,16,2,14,64,64,120
+wide8-townpath-spreadT100-2,1,120,True,5603,17514,0,16,3,15,64,64,120
+wide8-townpath-spreadT100-2,4,120,True,5603,17514,0,16,3,15,64,64,120
