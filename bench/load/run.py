@@ -128,6 +128,7 @@ TOPOLOGY = Path("run/stage15-11")
 BOUNDARY = Path("run/stage15-12")
 DENSE_PROFILE = Path("run/stage15-13")
 ENTITY_PROFILE = Path("run/stage15-14")
+FOCUS_PROFILE = Path("run/stage15-15")
 BOUNDARY_STRIDES = {blocks: blocks // 16 for blocks in (704, 768, 832, 896)}
 TERRAIN = {20: "close", 40: "terrain", 60: "middle", 80: "separate"}
 for blocks, stride in BOUNDARY_STRIDES.items():
@@ -235,7 +236,7 @@ def hopper_results(log, count, duration=120):
 
 def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=False,
         fast_caps=False, fast_goals=False, split_gaps=False, dense_ticks=None, census=False,
-        omit_zombie_wave=False, prune_despawn=False):
+        omit_zombie_wave=False, prune_despawn=False, focus_ticks=None):
     match = re.fullmatch(r"(new|replay|verify|dense|spread|saved|heap12|replay12)([IRLMST])(10|25|50|60|100)-[1-9]", name)
     if not match:
         raise ValueError(name)
@@ -314,6 +315,8 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
                 options.append("-Dblast.bench.plaza=true")
                 extra.append("-Dblast.bench.plaza=true")
     topology = bool(study and route and tag.endswith("path"))
+    if focus_ticks is not None and (not census or omit_zombie_wave or prune_despawn):
+        raise ValueError("Fixed mob trials require an isolated census")
     if (omit_zombie_wave or prune_despawn) and not census:
         raise ValueError("Entity comparisons require --census")
     if omit_zombie_wave and (prune_despawn or tag != "citypath"):
@@ -340,6 +343,11 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
             if census:
                 root = ENTITY_PROFILE / "load"
                 extra.append("-Dblast.bench.census=true")
+                if focus_ticks is not None:
+                    root = FOCUS_PROFILE / "load"
+                    options.append("-Dblast.bench.fixedMobs=true")
+                    extra.extend(["-Dblast.bench.fixedMobs=true",
+                                  f"-Dblast.region.focusTicks={str(focus_ticks).lower()}"])
                 if omit_zombie_wave:
                     options.append("-Dblast.bench.omitZombieWave=true")
                 if prune_despawn:
@@ -362,7 +370,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         (folder / "engine.json").write_text(json.dumps(dict(sha256=digest, fast_caps=fast_caps,
                 fast_goals=fast_goals, split_gaps=split_gaps, dense_ticks=dense_ticks, census=census,
-                omit_zombie_wave=omit_zombie_wave, prune_despawn=prune_despawn)))
+                omit_zombie_wave=omit_zombie_wave, prune_despawn=prune_despawn, focus_ticks=focus_ticks)))
     if route:
         if route.monsters != 96:
             (folder / "spigot.yml").write_text(

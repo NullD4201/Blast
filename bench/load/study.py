@@ -13,6 +13,7 @@ if __name__ == "__main__":
     parser.add_argument("--census", action="store_true")
     parser.add_argument("--omit-zombie-wave", action="store_true")
     parser.add_argument("--prune-despawn", action="store_true")
+    parser.add_argument("--focus-ticks", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--dense-ticks", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--split-gaps", action="store_true")
     parser.add_argument("--fast-caps", action="store_true")
@@ -27,4 +28,4 @@ if __name__ == "__main__":
         run(jar, name, study=(layout, int(heap), tag), study_root=root, trace_hubs=args.trace_hubs,
             fast_caps=args.fast_caps, fast_goals=args.fast_goals, split_gaps=args.split_gaps,
             dense_ticks=args.dense_ticks, census=args.census, omit_zombie_wave=args.omit_zombie_wave,
-            prune_despawn=args.prune_despawn)
+            prune_despawn=args.prune_despawn, focus_ticks=args.focus_ticks)

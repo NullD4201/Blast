@@ -16,6 +16,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class LoadProbe extends JavaPlugin implements org.bukkit.event.Listener {
     private static final boolean CENSUS = Boolean.getBoolean("blast.bench.census");
+    private static final boolean FIXED_MOBS = Boolean.getBoolean("blast.bench.fixedMobs");
     private final java.util.concurrent.ConcurrentMap<String, java.util.concurrent.atomic.LongAdder> events =
         new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -104,6 +105,53 @@ public final class LoadProbe extends JavaPlugin implements org.bukkit.event.List
         }
         getLogger().info("PATHROW " + sample + " " + hub + " " + region.id + " " + new String(line));
     }
+    // A separate 8x8 interior in the hub's chunk. No replacements: any loss invalidates the trial.
+    private static final class Pen {
+        private final org.bukkit.entity.Zombie[] mobs = new org.bukkit.entity.Zombie[20];
+        private final int[] ages = new int[mobs.length];
+
+        void create(org.bukkit.World world, int x, int z) {
+            for (int dx = 5; dx <= 14; dx++) for (int dz = 5; dz <= 14; dz++) {
+                boolean wall = dx == 5 || dx == 14 || dz == 5 || dz == 14;
+                world.getBlockAt(x + dx, 199, z + dz).setType(Material.STONE, false);
+                for (int y = 200; y <= 203; y++) {
+                    world.getBlockAt(x + dx, y, z + dz).setType(wall || y == 203 ? Material.GLASS : Material.AIR, false);
+                }
+            }
+            for (int i = 0; i < mobs.length; i++) {
+                var location = new org.bukkit.Location(world, x + 6.5 + i % 5, 200, z + 6.5 + 2 * (i / 5));
+                mobs[i] = world.spawn(location, org.bukkit.entity.Zombie.class,
+                    org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM, false, mob -> {
+                        mob.setRemoveWhenFarAway(false);
+                        mob.setInvulnerable(true);
+                        mob.setCanPickupItems(false);
+                        mob.setAI(true);
+                        mob.setAware(true);
+                    });
+                ages[i] = mobs[i].getTicksLived();
+            }
+        }
+
+        void check(int sample, int hub, int x, int z, io.papermc.paper.threadedregions.RegionizedWorldData data) {
+            int valid = 0, ticking = 0, advanced = 0;
+            for (int i = 0; i < mobs.length; i++) {
+                var mob = mobs[i];
+                if (!Bukkit.isOwnedByCurrentRegion(mob) || !mob.isValid() || mob.isDead()
+                        || !mob.hasAI() || !mob.isAware() || mob.getRemoveWhenFarAway() || !mob.isMarkedInvulnerable()) continue;
+                var pos = mob.getLocation();
+                if (pos.getX() < x + 6 || pos.getX() >= x + 14 || pos.getZ() < z + 6 || pos.getZ() >= z + 14
+                        || pos.getY() < 200 || pos.getY() >= 203) continue;
+                valid++;
+                if (data.hasEntityTickingEntity(((org.bukkit.craftbukkit.entity.CraftEntity) mob).getHandle())) ticking++;
+                int age = mob.getTicksLived();
+                if (age > ages[i]) advanced++;
+                ages[i] = age;
+            }
+            Bukkit.getLogger().info("FIXED_MOBS " + sample + " " + hub + " " + valid + " " + ticking + " " + advanced);
+        }
+    }
+    private final Pen[] pens = new Pen[20];
+
     private static final class Farm {
         org.bukkit.entity.Sheep sheep;
         void check(org.bukkit.World world, int x, int z, int sample, int distance) {
@@ -194,6 +242,16 @@ public final class LoadProbe extends JavaPlugin implements org.bukkit.event.List
                         corridor(sample, hub, stride);
                     }
                     var data = region.getData().getWorldData();
+                    if (FIXED_MOBS && hub >= 55 && hub < 75 && sample % 6 == 0) {
+                        int x = 16 * stride * (1 + hub % 10), z = 16 * stride * (1 + hub / 10);
+                        int index = hub - 55;
+                        if (sample == 6) {
+                            pens[index] = new Pen();
+                            pens[index].create(world, x, z);
+                        } else {
+                            pens[index].check(sample, hub, x, z, data);
+                        }
+                    }
                     if (CENSUS && hub == 80 && sample % 6 == 0) {
                         var level = ((org.bukkit.craftbukkit.CraftWorld) world).getHandle();
                         getLogger().info("DAYLIGHT " + sample + " " + level.getOverworldClockTime() + " " + level.isBrightOutside());

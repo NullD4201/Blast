@@ -11,6 +11,26 @@ from soak_report import instant, gc_rows, ground, farms, recovery
 
 
 class GuardTests(unittest.TestCase):
+    def test_fixed_mob_evidence(self):
+        from entity_report import fixed_checks
+        light = {n:(18000, "false") for n in range(60,181,6)}
+        log = "\n".join(f"FIXED_MOBS {n} {hub} 20 20 20" for n in light for hub in range(55,75))
+        self.assertEqual(fixed_checks(log, light), 420)
+        for bad in (log.split("\n",1)[1], log+"\n"+log, log.replace("20 20 20", "20 20 19")):
+            with self.assertRaises(ValueError):
+                fixed_checks(bad, light)
+        with self.assertRaises(ValueError):
+            fixed_checks(log, {**light, 120:(18001, "false")})
+
+    def test_fixed_mob_isolation(self):
+        for mode in (False, True):
+            for args in ({}, dict(census=True, omit_zombie_wave=True),
+                         dict(census=True, prune_despawn=True), dict(census=True, dense_ticks=False),
+                         dict(census=True, fast_goals=True), dict(census=True, split_gaps=True)):
+                with self.assertRaises(ValueError):
+                    run(Path("unused"), "spreadT100-1", study=("wide", 8, "citypath"),
+                        trace_hubs=True, focus_ticks=mode, **args)
+
     def test_entity_census(self):
         from entity_report import snapshots
         log = "\n".join(f"CENSUS {i} 3 10 7 minecraft:zombie/COMMAND/tick=3\n"

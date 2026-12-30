@@ -4,7 +4,7 @@ import json
 import re
 from collections import Counter
 from cluster_report import export
-from run import ENTITY_PROFILE
+from run import ENTITY_PROFILE, FOCUS_PROFILE
 from topology_report import topology
 
 
@@ -42,6 +42,23 @@ def snapshots(log):
         yield n, *census[n], events
 
 
+def fixed_checks(log, light):
+    samples = range(60, 181, 6)
+    if any(light.get(n) != (18000, "false") for n in samples):
+        raise ValueError("Expected a fixed midnight clock")
+    seen = set()
+    for record in re.findall(r"FIXED_MOBS (\d+) (\d+) (\d+) (\d+) (\d+)", log):
+        n, hub, valid, ticking, advanced = map(int, record)
+        if n < 60:
+            continue
+        if (n, hub) in seen or (valid, ticking, advanced) != (20, 20, 20):
+            raise ValueError(f"Invalid fixed mobs {record}")
+        seen.add((n, hub))
+    if seen != {(n, h) for n in samples for h in range(55, 75)}:
+        raise ValueError("Missing fixed mob checks")
+    return len(seen)
+
+
 def report(root):
     details, changes = [], []
 
@@ -58,6 +75,21 @@ def report(root):
         if "omit_zombie_wave" in engine and not set(range(60,181,6)) <= light.keys():
             raise ValueError("Incomplete daylight observations")
         profile = (folder / "profile.txt").read_text(encoding="utf-8-sig")
+        fixed = root == FOCUS_PROFILE
+        if fixed:
+            if (type(engine.get("focus_ticks")) is not bool or row["prune_despawn"]
+                    or row["omit_zombie_wave"]):
+                raise ValueError("Mixed focus flags")
+            row["focus_ticks"] = engine["focus_ticks"]
+            row["fixed_checks"] = fixed_checks(log, light)
+            for k, name in (("biome", "BiomeManager.getBiome"), ("noise", "Level.getNoiseBiome"),
+                            ("spawn_pos", "NaturalSpawner.spawnCategoryForPosition"),
+                            ("spawn_pick", "NaturalSpawner.getRandomSpawnMobAt"),
+                            ("spawn_list", "ChunkGenerator.getMobsAt"),
+                            ("tempt", "TemptGoal.canUse"), ("remove_block", "RemoveBlockGoal.canUse"),
+                            ("goal_flags", "GoalSelector.goalCanBeReplacedForAllFlags")):
+                m = re.search(rf"^{re.escape(name)} (\d+) (\d+)$", profile, re.M)
+                row[k+"_samples"] = sum(map(int, m.groups())) if m else 0
         for k, name in (("ai", "Mob.serverAiStep"), ("goal", "GoalSelector.tick"),
                         ("path", "PathFinder.findPath"), ("navigate", "PathNavigation.tick"),
                         ("collide", "Entity.collide"), ("push", "LivingEntity.pushEntities"),
@@ -80,7 +112,7 @@ def report(root):
                     action, kind, reason = key.split(":")
                     changes.append((folder.name, n, action, kind, reason, count))
         row["command_zombies"] = commands
-        if commands != (0 if row["omit_zombie_wave"] else 1200):
+        if commands != (0 if fixed or row["omit_zombie_wave"] else 1200):
             raise ValueError(f"Check zombie wave count for {folder.name}: {commands}")
 
     export(root, entities)
@@ -94,4 +126,7 @@ def report(root):
 
 
 if __name__ == "__main__":
-    report(ENTITY_PROFILE)
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--focus", action="store_true")
+    report(FOCUS_PROFILE if parser.parse_args().focus else ENTITY_PROFILE)

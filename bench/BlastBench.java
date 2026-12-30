@@ -593,6 +593,7 @@ public final class BlastBench {
     }
 
     static final boolean SOAK = Boolean.getBoolean("blast.bench.soak");
+    static final boolean FIXED_MOBS = Boolean.getBoolean("blast.bench.fixedMobs");
     static final boolean PLAZA = Boolean.getBoolean("blast.bench.plaza");
 
     static void prepare(Options o) throws IOException {
@@ -699,6 +700,11 @@ public final class BlastBench {
         ticker.scheduleAtFixedRate(() -> bots.forEach(Bot::tick), 0, 50, TimeUnit.MILLISECONDS);
 
         OutputStream console = server.getOutputStream();
+        if (FIXED_MOBS) {
+            // Pin the overworld clock, not the game tick counter or natural spawning.
+            console.write("minecraft:gamerule advance_time false\nminecraft:time set 18000\n".getBytes(StandardCharsets.UTF_8));
+            console.flush();
+        }
         if (!o.scenario.equals("L") && !o.scenario.equals("S")) { // 지형에 부딪히지 않는 높이로 올린 뒤 스폰 주변 청크가 채워지기를 기다린다.
             for (Bot b : bots) {
                 double a = 2 * Math.PI * b.index / o.bots;
@@ -1025,7 +1031,7 @@ public final class BlastBench {
             } else if (group < 55) {
                 bot.act(random);
             } else if (group < 75 && second % 10 == 6) {
-                if (!Boolean.getBoolean("blast.bench.omitZombieWave"))
+                if (!FIXED_MOBS && !Boolean.getBoolean("blast.bench.omitZombieWave"))
                     commands.append("summon zombie %d %d %d%n".formatted(x,FLY_Y,z));
             } else if (group >= 75 && second % 10 == 7) {
                 if (Boolean.getBoolean("blast.bench.localHoppers")) {
