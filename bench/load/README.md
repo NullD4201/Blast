@@ -386,3 +386,46 @@ foreach($n in 1,2,3,4){
 ~~~
 
 --no-dense-ticks와 --dense-ticks 모두 15-13 폴더에 기록한다. 이 옵션을 생략하면 기존 간격 시험 경로를 사용한다. 최신 JFR 도구에서 nearest 키는 nearestPlayer와 nearestPlayerDistance를 모두 포함한다. 결과는 run/stage15-13/report에 누적한다. 같은 번호의 기존 결과는 덮어쓰지 않는다.
+
+## 15-14 · 엔티티와 디스폰 검색
+
+[시험 결과와 적용 범위](../../docs/benchmarks/stage15-14-entities.md). 15-13과 같은 월드와 빌드 준비가 필요하다. setup으로 생성한 소스에 DespawnSearch 호출이 있는지 확인한 후 서버를 빌드한다. 예시 JAR 경로는 이번 시험 파일이다. 재빌드할 때는 새 파일로 교체한다. 새 폴더에서 정식 1~4번과 소환 생략 7·8번을 재현한다.
+
+~~~powershell
+$b = "run/stage15-14"
+New-Item -ItemType Directory "$b/probe" -Force
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$b/probe" bench/load/probe/LoadProbe.java
+jar cf "$b/loadprobe.jar" -C "$b/probe" . -C bench/load/probe plugin.yml
+javac -d "$b/jfrtool" bench/load/JfrSummary.java bench/load/PlazaSamples.java
+python -B -m unittest discover -s bench/load
+python -B bench/load/check_despawn.py
+$ErrorActionPreference='Stop'
+$jar="projects/youer/build/libs/blast-26.3-c9035852-server.jar"
+foreach($n in 1,2,3,4){
+    $routes = if($n -in 1,3){'citypath','townpath','gap896path','middlepath'}else{'middlepath','gap896path','townpath','citypath'}
+    $opt = @()
+    if($n -in 2,3){$opt += '--prune-despawn'}
+    foreach($tag in $routes){
+        $label="wide8-$tag-spreadT100-$n"
+        $dir="$b/load/$label"
+        python -B bench/load/study.py --trace-hubs --census @opt $jar "wide:8:${tag}:spreadT100-$n"
+        if($LASTEXITCODE){throw "Check $label"}
+        java -cp "$b/jfrtool" PlazaSamples $dir | Set-Content "$dir/profile.txt" -Encoding utf8
+        if($LASTEXITCODE){throw "Check $label"}
+        python -B bench/load/entity_report.py
+        if($LASTEXITCODE){throw "Check $label"}
+        Import-Csv "$b/report/trials.csv"|Where-Object label -eq $label|Format-Table label,prune_despawn,tps,busy_pass,busy_p95_max,regions_mean,over50,worker_peak_mean,tick_pass|Out-String -Width 200
+    }
+}
+foreach($n in 7,8){
+    $dir="$b/load/wide8-citypath-spreadT100-$n"
+    python -B bench/load/study.py --trace-hubs --census --omit-zombie-wave $jar "wide:8:citypath:spreadT100-$n"
+    if($LASTEXITCODE){throw "Check $dir"}
+    java -cp "$b/jfrtool" PlazaSamples $dir | Set-Content "$dir/profile.txt" -Encoding utf8
+    if($LASTEXITCODE){throw "Check $dir"}
+    python -B bench/load/entity_report.py
+    if($LASTEXITCODE){throw "Check $dir"}
+}
+~~~
+
+--census는 거점 80의 30초별 지역 집계와 전 서버 이벤트를 수집한다. --prune-despawn은 서버의 검색 옵션만 켠다. --omit-zombie-wave는 320블록 기본값에서만 허용하며 명령 소환을 생략한다. run/stage15-14/report의 entities.csv는 표본 60~180의 개체 스냅샷이다. 각 표본의 total과 chunks 및 ticking_chunks는 유형마다 반복하므로 합산하지 않는다. events.csv는 표본 66~180의 직전 30초 이벤트 증가량이다. 과거 JAR 탐색용 5·6번은 정식 비교에서 제외한다.
