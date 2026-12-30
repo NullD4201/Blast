@@ -1,5 +1,8 @@
 import blast.BlastConfig;
+import ca.spottedleaf.moonrise.common.util.CoordinateUtils;
 import io.papermc.paper.threadedregions.ThreadedRegionizer;
+import java.util.HashSet;
+import java.util.Set;
 
 /** Reproduce a temporary bridge across a gap between two protected footprints. */
 public final class RegionGapTest {
@@ -36,10 +39,79 @@ public final class RegionGapTest {
         RegionTest.check(RegionTest.LIVE.isEmpty(), "leaked region");
     }
 
+    // Model the observed +/-18 chunk transect as a square, not an exact ticket trace.
+    static final int EDGE = 18;
+
+    static void verify(ThreadedRegionizer<RegionTest.Data, RegionTest.Section> map,
+                       Set<Long> chunks, int shift, int owners, String stage, int... centres) {
+        RegionTest.settle();
+        RegionTest.check(RegionTest.LIVE.size() == owners, stage + " owner count");
+        var missing = new HashSet<>(chunks);
+        for (var data : RegionTest.LIVE) {
+            for (long key : data.region.getOwnedChunks()) {
+                RegionTest.check(missing.remove(key), stage + " duplicate or stale registration");
+                RegionTest.check(map.getRegionAtUnsynchronised((int)key, (int)(key >> 32)) == data.region,
+                    stage + " wrong owner");
+            }
+        }
+        RegionTest.check(missing.isEmpty(), stage + " lost registrations");
+        int radius = 8 >> shift;
+        for (int cx : centres) {
+            var owner = map.getRegionAtUnsynchronised(cx, 0);
+            RegionTest.check(owner != null, stage + " missing centre");
+            for (int i = ((cx - EDGE) >> shift) - radius; i <= ((cx + EDGE) >> shift) + radius; i++)
+                for (int j = (-EDGE >> shift) - radius; j <= (EDGE >> shift) + radius; j++)
+                    RegionTest.check(map.getRegionAtUnsynchronised(i << shift, j << shift) == owner,
+                        stage + " broken protection");
+        }
+    }
+
+    static void footprint(int shift, int blocks, boolean safe) {
+        int stride = blocks / 16;
+        var map = new ThreadedRegionizer<RegionTest.Data, RegionTest.Section>(
+            1, 0.0, 8 >> shift, 1, shift, null, new RegionTest.Callbacks());
+        var chunks = new HashSet<Long>();
+        for (int centre : new int[]{0, stride})
+            for (int x = centre - EDGE; x <= centre + EDGE; x++)
+                for (int z = -EDGE; z <= EDGE; z++)
+                    if (chunks.add(CoordinateUtils.getChunkKey(x, z))) map.addChunk(x, z);
+        String id = "grid=" + shift + " blocks=" + blocks + " safe=" + safe;
+        boolean separate = !safe && (blocks == 960 || (blocks == 896 && shift == 1));
+        verify(map, chunks, shift, separate ? 2 : 1, id + " initial", 0, stride);
+        int bridgeZ = EDGE + 1;
+        for (int round = 0; round < 2; round++) {
+            for (int x = 0; x <= stride; x++) {
+                chunks.add(CoordinateUtils.getChunkKey(x, bridgeZ));
+                map.addChunk(x, bridgeZ);
+            }
+            verify(map, chunks, shift, 1, id + " bridge " + round, 0, stride);
+            for (int x = 0; x <= stride; x++) {
+                chunks.remove(CoordinateUtils.getChunkKey(x, bridgeZ));
+                map.removeChunk(x, bridgeZ);
+            }
+            boolean split = separate && Boolean.getBoolean("blast.region.splitGaps");
+            verify(map, chunks, shift, split ? 2 : 1, id + " restored " + round, 0, stride);
+        }
+        // Preserve shared registrations in the overlapping 320-block case.
+        for (int x = -EDGE; x <= EDGE && x < stride - EDGE; x++)
+            for (int z = -EDGE; z <= EDGE; z++) {
+                chunks.remove(CoordinateUtils.getChunkKey(x, z));
+                map.removeChunk(x, z);
+            }
+        verify(map, chunks, shift, 1, id + " right only", stride);
+        for (long key : chunks) map.removeChunk((int)key, (int)(key >> 32));
+        verify(map, Set.of(), shift, 0, id + " removed");
+    }
+
     public static void main(String[] args) {
         int checks = 0;
+        int footprints = 0;
         for (boolean safe : new boolean[]{false,true}) {
             BlastConfig.regionThreading = !safe;
+            for (int shift : new int[]{1, 2}) for (int blocks : new int[]{320, 640, 896, 960}) {
+                footprint(shift, blocks, safe);
+                footprints++;
+            }
             for (int shift = 1; shift <= 4; shift++) for (int gap = 0; gap <= 5; gap++)
                 for (boolean diagonal : new boolean[]{false,true}) {
                     scenario(shift, gap, diagonal, safe);
@@ -47,5 +119,6 @@ public final class RegionGapTest {
                 }
         }
         System.out.println("Region gaps checked: " + checks);
+        System.out.println("Hub footprints checked: " + footprints);
     }
 }
