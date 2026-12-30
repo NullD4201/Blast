@@ -353,3 +353,36 @@ foreach($n in 1,2,3,4){
 ~~~
 
 run/stage15-12/report에 매회 누적 집계한다. 15-11 결과는 --boundary 없이 별도로 집계한다.
+
+## 15-13 · 고밀도 거점 틱 비용
+
+[결과와 한계](../../docs/benchmarks/stage15-13-dense.md). 패치가 적용된 소스와 서버 JAR, 15-11·12의 월드, gate.args가 필요하다. 엔진 변경 뒤에는 README의 setup 절차로 생성 소스를 갱신하고 youerJar를 빌드한다. 아래 JAR 경로는 실제 시험 파일이며 재빌드 시 새 경로로 바꾼다. 시험용 API 플러그인은 현재 소스의 bench/api/build.sh로 다시 만든다.
+
+~~~powershell
+$b = "run/stage15-13"
+New-Item -ItemType Directory "$b/probe" -Force
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$b/probe" bench/load/probe/LoadProbe.java
+jar cf "$b/loadprobe.jar" -C "$b/probe" . -C bench/load/probe plugin.yml
+javac -d "$b/jfrtool" bench/load/JfrSummary.java bench/load/PlazaSamples.java
+python -B -m unittest discover -s bench/load
+python -B bench/load/check_dense.py
+$ErrorActionPreference='Stop'
+$jar="projects/youer/build/libs/blast-26.3-5cdd7a06-server.jar"
+foreach($n in 1,2,3,4){
+    $routes = if($n -in 1,3){'citypath','townpath','gap896path','middlepath'}else{'middlepath','gap896path','townpath','citypath'}
+    $opt = if($n -in 2,3){'--dense-ticks'}else{'--no-dense-ticks'}
+    foreach($tag in $routes){
+        $label="wide8-$tag-spreadT100-$n"
+        $dir="$b/load/$label"
+        python -B bench/load/study.py --trace-hubs $opt $jar "wide:8:${tag}:spreadT100-$n"
+        if($LASTEXITCODE){throw "Check $label"}
+        java -cp "$b/jfrtool" PlazaSamples $dir | Set-Content "$dir/profile.txt" -Encoding utf8
+        if($LASTEXITCODE){throw "Check $label"}
+        python -B bench/load/dense_report.py
+        if($LASTEXITCODE){throw "Check $label"}
+        Import-Csv "$b/report/trials.csv"|Where-Object label -eq $label|Format-Table label,dense_ticks,tps,busy_pass,busy_p95_max,regions_mean,over50,worker_peak_mean,tick_pass|Out-String -Width 200
+    }
+}
+~~~
+
+--no-dense-ticks와 --dense-ticks 모두 15-13 폴더에 기록한다. 이 옵션을 생략하면 기존 간격 시험 경로를 사용한다. 최신 JFR 도구에서 nearest 키는 nearestPlayer와 nearestPlayerDistance를 모두 포함한다. 결과는 run/stage15-13/report에 누적한다. 같은 번호의 기존 결과는 덮어쓰지 않는다.
