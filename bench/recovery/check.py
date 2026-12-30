@@ -1,6 +1,7 @@
 """Run from repository root with JDK 25, Python 3.11+ and the local bench prerequisites."""
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -19,7 +20,11 @@ cp = Path("run/gen/cp.txt").read_text().strip()
 bot = uuid.UUID(bytes=hashlib.md5(b"OfflinePlayer:Bot00").digest(), version=3)
 plugins = seed / "plugins"
 plugins.mkdir(parents=True)
-for src, name in [("bench/api/lifecycle", "ApiLife"), ("bench/recovery", "RecoveryProbe")]:
+handoff = sys.argv[3:] == ["handoff"]
+subprocess.run(["javac", "-proc:none", "-encoding", "UTF-8", "-cp", cp, "-d", root,
+                "bench/BlastBench.java", "bench/RecoveryClient.java"], check=True)
+probes = [] if handoff else [("bench/api/lifecycle", "ApiLife"), ("bench/recovery", "RecoveryProbe")]
+for src, name in probes:
     classes = root / name
     subprocess.run(["javac", "-proc:none", "--release", "25", "-encoding", "UTF-8", "@run/gate.args",
                     "-d", classes, *Path(src).rglob("*.java")], check=True)
@@ -56,15 +61,17 @@ def boot(directory, mode, expected):
         try:
             while True:
                 output = log.read_text(encoding="utf-8", errors="replace")
-                if "LIFE DONE" in output and "Done (" in output:
+                if (handoff or "LIFE DONE" in output) and "Done (" in output:
                     break
                 if server.poll() is not None or time.monotonic() - start > 150:
                     raise RuntimeError(log)
                 time.sleep(0.2)
-            print(mode, "ready + LIFE", time.monotonic() - start)
+            print(mode, "ready", time.monotonic() - start)
             with (root / (mode + "-client.log")).open("wb") as client:
-                subprocess.run(["java", "--enable-native-access=ALL-UNNAMED", "-cp", cp,
-                                "bench/RecoveryClient.java", str(port)], check=True, timeout=75,
+                client_args = ["-cp", str(root) + os.pathsep + cp, "RecoveryClient", str(port)]
+                if handoff:
+                    client_args.append("handoff")
+                subprocess.run(["java", "--enable-native-access=ALL-UNNAMED", *client_args], check=True, timeout=100,
                                stdout=client, stderr=subprocess.STDOUT)
             print(mode, "client finished", time.monotonic() - start)
         finally:
@@ -76,6 +83,14 @@ def boot(directory, mode, expected):
                     server.wait()
                     raise
     output = log.read_text(encoding="utf-8", errors="replace")
+    if handoff:
+        joins = output.count("Bot00 joined the game")
+        if (server.returncode or "Exception caught in connection" in output or "Bot00 is already" in output
+                or not 6 <= joins < 12 or joins != output.count("Bot00 left the game")
+                or output.count(f"Bot00 ({bot}) lost connection") + joins != 12):
+            raise RuntimeError(log)
+        print("PASS: six same-account rejoins,", 12 - joins, "closed before play")
+        return
     if (server.returncode or output.count("LIFE ok") != expected or "LIFE FAIL" in output
             or output.count("RECOVERY OK " + mode) != 1):
         raise RuntimeError(log)
@@ -94,6 +109,9 @@ def manifest(directory):
 
 
 shutil.copytree(cache / "libraries", seed / "libraries")
+if handoff:
+    boot(seed, "handoff", 0)
+    sys.exit()
 boot(seed, "seed", 8)
 start = time.monotonic()
 files = manifest(seed)

@@ -12,7 +12,7 @@
      private @Nullable SynchronizeRegistriesTask synchronizeRegistriesTask;
      private @Nullable PrepareSpawnTask prepareSpawnTask;
 +    public io.papermc.paper.connection.PaperPlayerConfigurationConnection paperConnection; // Paper
-+    public net.minecraft.server.level.ServerPlayer switchToMain; // Folia - region threading - rewrite login process
++    public volatile net.minecraft.server.level.ServerPlayer switchToMain; // Folia - region threading - rewrite login process
  
      public ServerConfigurationPacketListenerImpl(MinecraftServer server, Connection connection, CommonListenerCookie cookie) {
          super(server, connection, cookie);
@@ -197,7 +197,7 @@
  
          try {
              PlayerList playerList = this.server.getPlayerList();
-@@ -169,13 +_,41 @@
+@@ -169,13 +_,48 @@
                  return;
              }
  
@@ -230,6 +230,13 @@
 +                        );
 +                        io.papermc.paper.threadedregions.RegionizedServer.getInstance().taskQueue.queueTickTaskQueue(
 +                                world, chunkPos.x(), chunkPos.z(), () -> {
++                                    // Blast: no region owns this connection until placeNewPlayer registers it.
++                                    // Return closed connections to the global tick for normal disconnect cleanup.
++                                    if (!connection.isConnected()) {
++                                        this.switchToMain = null;
++                                        LOGGER.debug("Cancelled queued spawn after disconnect");
++                                        return;
++                                    }
 +                                    net.minecraft.server.network.ServerConfigurationPacketListenerImpl.this.prepareSpawnTask.spawnPlayer(
 +                                            this.connection, commonListenerCookie, serverPlayer
 +                                    );

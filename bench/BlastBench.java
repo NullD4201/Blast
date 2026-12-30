@@ -232,6 +232,8 @@ public final class BlastBench {
             }
         }
 
+        boolean enterPlay() throws InterruptedException { return true; }
+
         private boolean configuration(DataInputStream in) throws Exception {
             this.send(CONFIG_OUT.get("client_information"), b -> new ClientInformation(
                 "ko_kr", VIEW, net.minecraft.world.entity.player.ChatVisiblity.FULL, true, 0,
@@ -254,7 +256,7 @@ public final class BlastBench {
                     throw this.kicked(p);
                 } else if (id == finish) {
                     this.send(CONFIG_OUT.get("finish_configuration"), b -> { });
-                    return true;
+                    return this.enterPlay();
                 }
             }
         }
