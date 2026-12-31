@@ -167,24 +167,36 @@ final class CauseChecks extends Checks {
         this.cause("entities of a plugin", () -> {
             final var spawned = this.watch(EntitySpawnEvent.class, listener, event -> event.getEntity() instanceof Skeleton
                 && event.getEntity().getEntitySpawnReason() == org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM);
-            final var damaged = this.watch(EntityDamageEvent.class, listener, event -> event.getEntity() instanceof Zombie);
-            final Zombie target = this.at(at, () -> at.getWorld().spawn(at, Zombie.class, mob -> {
+            // The repeater test leaves a block at z+3 in the original firing line.
+            // Keep both mobs in one chunk and above previous blocks and command summons.
+            final Location range = new Location(at.getWorld(), (at.getBlockX() & ~15) + 8.5,
+                at.getBlockY() + 6, (at.getBlockZ() & ~15) + 6.5);
+            final Zombie target = this.at(range, () -> range.getWorld().spawn(range, Zombie.class, mob -> {
                 mob.setAI(false);
+                mob.setGravity(false);
                 mob.setAdult();
                 mob.getEquipment().clear();
             }));
-            final Skeleton skeleton = this.at(at, () -> {
-                final Skeleton shooter = at.getWorld().spawn(at.clone().add(0, 0, 4), Skeleton.class, mob -> mob.setShouldBurnInDay(false));
+            final var damaged = this.watch(EntityDamageEvent.class, listener, event -> event.getEntity().equals(target));
+            final Skeleton skeleton = this.at(range, () -> {
+                final Skeleton shooter = range.getWorld().spawn(range.clone().add(0, 0, 4), Skeleton.class, mob -> {
+                    mob.setShouldBurnInDay(false);
+                    mob.setGravity(false);
+                    mob.getAttribute(org.bukkit.attribute.Attribute.MOVEMENT_SPEED).setBaseValue(0);
+                    mob.getEquipment().setItemInMainHand(new ItemStack(Material.BOW));
+                });
                 shooter.setTarget(target);
                 return shooter;
             });
-            same("[PLUGIN(ApiTest)]", text(spawned.get()));
-            this.untilTrue(() -> damaged.get() != null);
-            same("[PLUGIN(ApiTest), ENTITY(minecraft:skeleton), ENTITY(minecraft:arrow)]", text(damaged.get()));
-            same(skeleton, damaged.get().all().get(1).entity());
-            for (final org.bukkit.entity.Entity entity : List.of(target, skeleton)) {
-                this.on(entity, () -> {
-                    entity.remove();
+            try {
+                same("[PLUGIN(ApiTest)]", text(spawned.get()));
+                this.untilTrue(() -> damaged.get() != null);
+                same("[PLUGIN(ApiTest), ENTITY(minecraft:skeleton), ENTITY(minecraft:arrow)]", text(damaged.get()));
+                same(skeleton, damaged.get().all().get(1).entity());
+            } finally {
+                this.at(range, () -> {
+                    target.remove();
+                    skeleton.remove();
                     return null;
                 });
             }
