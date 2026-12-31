@@ -11,6 +11,38 @@ import org.bukkit.entity.Player;
 
 /** Scratch queues only. Zero tick offset keeps the real holders' save order intact. */
 final class SaveQueueCheck {
+    // Isolated recovery fixture only. Consume permits for 60 ticks without modifying chunk data.
+    static void pressure(RecoveryProbe plugin, Player player) throws Exception {
+        var level = ((org.bukkit.craftbukkit.CraftWorld)player.getWorld()).getHandle();
+        var manager = level.moonrise$getChunkTaskScheduler().chunkHolderManager;
+        var field = ChunkHolderManager.class.getDeclaredField("saveBudget");
+        field.setAccessible(true);
+        var budget = (blast.region.WorldSaveBudget)field.get(manager);
+        var start = counters();
+        int[] tick = {0};
+        long[][] after = {null};
+        player.getScheduler().runAtFixedRate(plugin, task -> {
+            if (++tick[0] <= 60) {
+                long now = System.nanoTime();
+                while (budget.admit(now, manager.size(), 40, 0)) {}
+            } else if (tick[0] == 61) {
+                after[0] = counters();
+            } else if (tick[0] == 135) {
+                task.cancel();
+                var end = counters();
+                long deferred = after[0][3] - start[3], resumed = end[2] - after[0][2];
+                if (deferred <= 0 || resumed <= 0) throw new AssertionError("Missing deferral or save");
+                plugin.getLogger().info("SAVE RESUMED deferrals=" + deferred + " laterSaves=" + resumed
+                        + " late=" + (after[0][4] - start[4]));
+            }
+        }, null, 1, 1);
+    }
+
+    private static long[] counters() {
+        return java.util.Arrays.stream(blast.region.AutosaveTrace.snapshot().split(" "))
+                .mapToLong(Long::parseLong).toArray();
+    }
+
     @SuppressWarnings("unchecked")
     private static Set<NewChunkHolder> queue(HolderManagerRegionData data) throws Exception {
         var field = HolderManagerRegionData.class.getDeclaredField("autoSaveQueue");

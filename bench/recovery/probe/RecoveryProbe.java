@@ -36,6 +36,7 @@ public final class RecoveryProbe extends JavaPlugin implements Listener {
         if (Boolean.getBoolean("blast.region.paceAutosave")) {
             SaveQueueCheck.verify(player);
             getLogger().info("SAVE QUEUE OK");
+            if (Boolean.getBoolean("blast.bench.savePressure")) SaveQueueCheck.pressure(this, player);
         }
 
         var db = getDataFolder().toPath().resolve("fixture.sqlite");

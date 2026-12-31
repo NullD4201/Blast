@@ -38,7 +38,7 @@ public class RecoveryClient {
             }
             return;
         }
-        join(args[0], 3000);
+        join(args[0], args.length == 2 && args[1].equals("pressure") ? 8000 : 3000);
     }
 
     private static void join(String port, int duration) throws Exception {

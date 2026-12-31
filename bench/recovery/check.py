@@ -20,10 +20,11 @@ cp = Path("run/gen/cp.txt").read_text().strip()
 bot = uuid.UUID(bytes=hashlib.md5(b"OfflinePlayer:Bot00").digest(), version=3)
 plugins = seed / "plugins"
 plugins.mkdir(parents=True)
-if sys.argv[3:] not in ([], ["handoff"], ["autosave"]):
-    raise ValueError("Expected handoff, autosave or no mode")
+if sys.argv[3:] not in ([], ["handoff"], ["autosave"], ["pressure"]):
+    raise ValueError("Expected handoff, autosave, pressure or no mode")
 handoff = sys.argv[3:] == ["handoff"]
-autosave = sys.argv[3:] == ["autosave"]
+pressure = sys.argv[3:] == ["pressure"]
+autosave = pressure or sys.argv[3:] == ["autosave"]
 if autosave:
     (seed / "config").mkdir()
     (seed / "config/paper-world-defaults.yml").write_text("_version: 31\nchunks:\n  auto-save-interval: 40\n")
@@ -63,6 +64,7 @@ def boot(directory, mode, expected):
     with log.open("wb") as out:
         server = subprocess.Popen(["java", "-Xmx3G", "-XX:ActiveProcessorCount=8",
                                    *(["-Dblast.region.paceAutosave=true"] if autosave else []),
+                                   *(["-Dblast.bench.traceAutosave=true", "-Dblast.bench.savePressure=true"] if pressure else []),
                                    "-Drecovery.mode=" + mode, "-jar", jar, "nogui"],
                                   cwd=directory, stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT)
         try:
@@ -78,6 +80,8 @@ def boot(directory, mode, expected):
                 client_args = ["-cp", str(root) + os.pathsep + cp, "RecoveryClient", str(port)]
                 if handoff:
                     client_args.append("handoff")
+                if pressure:
+                    client_args.append("pressure")
                 subprocess.run(["java", "--enable-native-access=ALL-UNNAMED", *client_args], check=True, timeout=100,
                                stdout=client, stderr=subprocess.STDOUT)
             print(mode, "client finished", time.monotonic() - start)
@@ -99,6 +103,8 @@ def boot(directory, mode, expected):
         print("PASS: six same-account rejoins,", 12 - joins, "closed before play")
         return
     if autosave and (output.count("SAVE QUEUE OK") != 1 or output.count("SAVE WINDOW OK") != 1):
+        raise RuntimeError(log)
+    if pressure and output.count("SAVE RESUMED") != 1:
         raise RuntimeError(log)
     if (server.returncode or output.count("LIFE ok") != expected or "LIFE FAIL" in output
             or output.count("RECOVERY OK " + mode) != 1):
