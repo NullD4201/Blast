@@ -128,8 +128,9 @@ TOPOLOGY = Path("run/stage15-11")
 BOUNDARY = Path("run/stage15-12")
 DENSE_PROFILE = Path("run/stage15-13")
 ENTITY_PROFILE = Path("run/stage15-14")
-OWNERSHIP_PROFILE = Path("run/stage15-16")
 FOCUS_PROFILE = Path("run/stage15-15")
+OWNERSHIP_PROFILE = Path("run/stage15-16")
+SAVE_PROFILE = Path("run/stage15-17")
 BOUNDARY_STRIDES = {blocks: blocks // 16 for blocks in (704, 768, 832, 896)}
 TERRAIN = {20: "close", 40: "terrain", 60: "middle", 80: "separate"}
 for blocks, stride in BOUNDARY_STRIDES.items():
@@ -164,7 +165,8 @@ def crossing_samples(log, spacing, row):
                 valid=len(samples) >= 10 and len(path) >= 5 and min(path) <= 60 and max(path) >= 500 and returned)
 
 
-def repeat_samples(log, spacing, row, laps=2):
+def repeat_samples(log, spacing, row, laps=2, shift_route=False):
+    offset = 16 if shift_route else 0
     paths = []
     for index in range(3):
         for lap in range(laps):
@@ -176,9 +178,10 @@ def repeat_samples(log, spacing, row, laps=2):
                     samples.append(dict(time=stamp, n=n, x=int(x), z=int(z), region=int(region),
                                         left=int(left), right=int(right)))
             samples.sort(key=lambda s: s["n"])
-            progress = [s["x"] - spacing if lap % 2 == 0 else spacing + 640 - s["x"] for s in samples
-                        if s["n"] <= 7 and abs(s["z"] - row * spacing - 6 - index) <= 2]
-            returned = any(s["n"] >= 8 and abs(s["x"] - 8) <= 2 and abs(s["z"] - index) <= 2 for s in samples)
+            progress = [s["x"] - spacing - offset if (lap % 2 == 0) != shift_route
+                        else spacing + offset + 640 - s["x"] for s in samples
+                        if s["n"] <= 7 and abs(s["z"] - row * spacing - offset - 6 - index) <= 2]
+            returned = any(s["n"] >= 8 and abs(s["x"] - offset - 8) <= 2 and abs(s["z"] - offset - index) <= 2 for s in samples)
             valid = (len(samples) == len({s["n"] for s in samples}) >= 10 and len(progress) >= 5
                      and abs(progress[0]) <= 60 and 500 <= progress[-1] <= 642
                      and progress == sorted(progress) and returned)
@@ -237,7 +240,7 @@ def hopper_results(log, count, duration=120):
 
 def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=False,
         fast_caps=False, fast_goals=False, split_gaps=False, dense_ticks=None, census=False,
-        omit_zombie_wave=False, prune_despawn=False, focus_ticks=None, ownership_grid=None):
+        omit_zombie_wave=False, prune_despawn=False, focus_ticks=None, ownership_grid=None, pace_autosave=None):
     match = re.fullmatch(r"(new|replay|verify|dense|spread|saved|heap12|replay12)([IRLMST])(10|25|50|60|100)-[1-9]", name)
     if not match:
         raise ValueError(name)
@@ -316,6 +319,8 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
                 options.append("-Dblast.bench.plaza=true")
                 extra.append("-Dblast.bench.plaza=true")
     topology = bool(study and route and tag.endswith("path"))
+    if pace_autosave is not None and (type(pace_autosave) is not bool or ownership_grid != 1):
+        raise ValueError("Shifted autosave trials require grid 1")
     if ownership_grid is not None and (type(ownership_grid) is not int or ownership_grid not in (1, 2)
             or not split_gaps or focus_ticks is not False):
         raise ValueError("Ownership trials require split gaps and focus ticks off")
@@ -350,7 +355,11 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
                 if focus_ticks is not None:
                     root = FOCUS_PROFILE / "load"
                     if ownership_grid is not None:
-                        root = OWNERSHIP_PROFILE / "load"
+                        root = (OWNERSHIP_PROFILE if pace_autosave is None else SAVE_PROFILE) / "load"
+                        if pace_autosave is not None:
+                            options.append("-Dblast.bench.shiftRoute=true")
+                            extra.extend(["-Dblast.bench.shiftRoute=true", "-Dblast.bench.traceAutosave=true",
+                                          f"-Dblast.region.paceAutosave={str(pace_autosave).lower()}"])
                         route = route._replace(grid=ownership_grid)
                     options.append("-Dblast.bench.fixedMobs=true")
                     extra.extend(["-Dblast.bench.fixedMobs=true",
@@ -378,7 +387,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
         (folder / "engine.json").write_text(json.dumps(dict(sha256=digest, fast_caps=fast_caps,
                 fast_goals=fast_goals, split_gaps=split_gaps, dense_ticks=dense_ticks, census=census,
                 omit_zombie_wave=omit_zombie_wave, prune_despawn=prune_despawn, focus_ticks=focus_ticks,
-                ownership_grid=ownership_grid)))
+                ownership_grid=ownership_grid, pace_autosave=pace_autosave)))
     if route:
         if route.monsters != 96:
             (folder / "spigot.yml").write_text(
@@ -395,6 +404,9 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
         if route.settings() != Route().settings():
             (folder / "config").mkdir()
             (folder / "config/paper-global.yml").write_text(route.settings())
+            if pace_autosave is not None:
+                (folder / "config/paper-world-defaults.yml").write_text(
+                    "_version: 31\nchunks:\n  auto-save-interval: 1200\n")
     print(time.strftime("%H:%M:%S"), name, flush=True)
     shutil.copy2(SEED / "eula.txt", folder)
     shutil.copytree(SEED / "libraries", folder / "libraries")
@@ -479,7 +491,7 @@ def run(jar, name, *, study=None, study_root=Path("run/stage15-1"), trace_hubs=F
         data["plaza"], valid = plaza_results(log)
         data["crossing"] = dict(valid=valid)
     elif crossing:
-        data["crossing"] = (repeat_samples if repeat else crossing_samples)(log, stride * 16, 1 + (count * 3 + 99) // 100, **({"laps": 15} if soak else {}))
+        data["crossing"] = (repeat_samples if repeat else crossing_samples)(log, stride * 16, 1 + (count * 3 + 99) // 100, **({"laps": 15, "shift_route": pace_autosave is not None} if soak else {}))
     data["windows"] = 60 if soak else 12 if repeat else 6
     if repeat:
         data["container_errors"] = log.count("not a container")

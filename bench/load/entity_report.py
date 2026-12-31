@@ -4,7 +4,7 @@ import json
 import re
 from collections import Counter
 from cluster_report import export
-from run import ENTITY_PROFILE, FOCUS_PROFILE, OWNERSHIP_PROFILE
+from run import ENTITY_PROFILE, FOCUS_PROFILE, OWNERSHIP_PROFILE, SAVE_PROFILE
 from topology_report import topology
 
 
@@ -67,8 +67,37 @@ def check_grid(log, grid):
         raise ValueError("Missing or inconsistent ownership observations")
 
 
+def save_samples(row, series, log, enabled):
+    if type(enabled) is not bool or row["grid"] != 1:
+        raise ValueError("Invalid autosave trial")
+    points = {}
+    for n, flag, values in re.findall(r"SAVES (\d+) (true|false) true true 1200 ((?:\d+ ){6}\d+)(?!\d)", log):
+        n = int(n)
+        if not 60 <= n <= 180:
+            continue
+        if n in points or flag != str(enabled).lower():
+            raise ValueError("Inconsistent autosave settings")
+        points[n] = list(map(int, values.split()))
+    if set(points) != set(range(60, 181)):
+        raise ValueError("Incomplete autosave observations")
+    keys = "calls inspected saved deferred overdue elapsed_ns".split()
+    row["pace_autosave"] = enabled
+    for p in series:
+        n = p["sample"]
+        delta = [a-b for a, b in zip(points[n], points[n-1])]
+        if min(delta) < 0:
+            raise ValueError("Autosave counters decreased")
+        p.update({"save_"+k: v for k, v in zip(keys, delta)})
+    for k in keys:
+        row["save_"+k] = sum(p["save_"+k] for p in series)
+    if not row["save_saved"] or (not enabled and row["save_deferred"]):
+        raise ValueError("Unexpected autosave activity")
+    row["save_peak_5s"] = max(p["save_saved"] for p in series)
+    row["save_elapsed_peak_ms"] = round(max(p["save_elapsed_ns"] for p in series)/1e6, 3)
+
+
 def report(root):
-    ownership = root == OWNERSHIP_PROFILE
+    ownership = root in (OWNERSHIP_PROFILE, SAVE_PROFILE)
     details, changes = [], []
 
     def entities(row, series, log, folder):
@@ -90,8 +119,12 @@ def report(root):
         if ownership:
             if engine.get("focus_ticks") is not False:
                 raise ValueError("Ownership trials require focus ticks off")
-            row["grid"] = engine["ownership_grid"]
+            row["grid"] = engine.get("ownership_grid")
             check_grid(log, row["grid"])
+            if root == SAVE_PROFILE:
+                save_samples(row, series, log, engine.get("pace_autosave"))
+            elif engine.get("pace_autosave") is not None:
+                raise ValueError("Mixed save profiles")
         if fixed:
             if (type(engine.get("focus_ticks")) is not bool or row["prune_despawn"]
                     or row["omit_zombie_wave"]):
@@ -147,5 +180,7 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--focus", action="store_true")
     group.add_argument("--ownership", action="store_true")
+    group.add_argument("--saves", action="store_true")
     args = parser.parse_args()
-    report(OWNERSHIP_PROFILE if args.ownership else FOCUS_PROFILE if args.focus else ENTITY_PROFILE)
+    report(SAVE_PROFILE if args.saves else OWNERSHIP_PROFILE if args.ownership else
+           FOCUS_PROFILE if args.focus else ENTITY_PROFILE)

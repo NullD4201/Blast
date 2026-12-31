@@ -596,6 +596,8 @@ public final class BlastBench {
 
     static final boolean SOAK = Boolean.getBoolean("blast.bench.soak");
     static final boolean FIXED_MOBS = Boolean.getBoolean("blast.bench.fixedMobs");
+    static final boolean SHIFT_ROUTE = Boolean.getBoolean("blast.bench.shiftRoute");
+    static final int ROUTE_OFFSET = SHIFT_ROUTE ? 16 : 0;
     static final boolean PLAZA = Boolean.getBoolean("blast.bench.plaza");
 
     static void prepare(Options o) throws IOException {
@@ -710,7 +712,7 @@ public final class BlastBench {
         if (!o.scenario.equals("L") && !o.scenario.equals("S")) { // 지형에 부딪히지 않는 높이로 올린 뒤 스폰 주변 청크가 채워지기를 기다린다.
             for (Bot b : bots) {
                 double a = 2 * Math.PI * b.index / o.bots;
-                teleport(console, b, 8 * Math.cos(a), 8 * Math.sin(a));
+                teleport(console, b, ROUTE_OFFSET + 8 * Math.cos(a), ROUTE_OFFSET + 8 * Math.sin(a));
             }
             Thread.sleep(15_000);
         }
@@ -736,12 +738,13 @@ public final class BlastBench {
                         else teleport(console, b, b.index % 10 * 10 - 45, b.index / 10 * 10 - 55);
                     } else if (b.index < Integer.getInteger("blast.bench.travellers", 1) && Boolean.getBoolean("blast.bench.crossing")) {
                         int row = 1 + (o.bots * 3 + 99) / 100;
-                        teleport(console, b, spacing, spacing * row + 6 + b.index);
+                        startCrossing(console, b, spacing, row, SHIFT_ROUTE);
                     } else if (group(b, o.bots) < 30) {
                         b.velX = 5.6 * Math.cos(a);
                         b.velZ = 5.6 * Math.sin(a);
                     } else if (group(b, o.bots) < 90) {
-                        teleport(console, b, spacing * (1 + b.index % 10), spacing * (1 + b.index / 10));
+                        teleport(console, b, ROUTE_OFFSET + spacing * (1 + b.index % 10),
+                                ROUTE_OFFSET + spacing * (1 + b.index / 10));
                     }
                 }
             }
@@ -1000,6 +1003,12 @@ public final class BlastBench {
         return bot.index * 100 / count;
     }
 
+    // Both directions cover the same 32 s at 20 blocks/s, regardless of hub spacing.
+    static void startCrossing(OutputStream console, Bot bot, double spacing, int row, boolean westbound) throws IOException {
+        teleport(console, bot, ROUTE_OFFSET + spacing + (westbound ? 640 : 0),
+                ROUTE_OFFSET + spacing * row + 6 + bot.index);
+    }
+
     // Local vanilla workload only. It does not exercise plugin protection, trades or mod recipes.
     static void mix(OutputStream console, List<Bot> bots, int second) throws IOException {
         if (PLAZA) {
@@ -1013,12 +1022,13 @@ public final class BlastBench {
             int spacing = 16 * Integer.getInteger("blast.bench.stride", 40);
             int row = 1 + (bots.size() * 3 + 99) / 100;
             int phase = SOAK ? second % 120 : second;
+            boolean westbound = (phase >= 60) != SHIFT_ROUTE;
             for (int i = 0; i < Integer.getInteger("blast.bench.travellers", 1); i++) {
                 Bot traveller = bots.get(i);
-                if (phase == 60 || (phase == 0 && second > 0)) teleport(console, traveller, spacing + (phase == 60 ? 640 : 0), spacing * row + 6 + i);
-                if (phase == 5 || phase == 65) traveller.velX = phase == 5 ? 20 : -20;
+                if (phase == 60 || (phase == 0 && second > 0)) startCrossing(console, traveller, spacing, row, westbound);
+                if (phase == 5 || phase == 65) traveller.velX = westbound ? -20 : 20;
                 if (phase == 37 || phase == 97) traveller.velX = 0;
-                if (phase == 39 || phase == 99) teleport(console, traveller, 8, i);
+                if (phase == 39 || phase == 99) teleport(console, traveller, ROUTE_OFFSET + 8, ROUTE_OFFSET + i);
             }
         }
         var random = new java.util.Random(second);

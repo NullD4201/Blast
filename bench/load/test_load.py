@@ -11,6 +11,48 @@ from soak_report import instant, gc_rows, ground, farms, recovery
 
 
 class GuardTests(unittest.TestCase):
+    def test_profile_routing(self):
+        from unittest.mock import patch
+        from run import OWNERSHIP_PROFILE, SAVE_PROFILE
+        for mode in (None, False, True):
+            with TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                jar = root / "sample.jar"
+                jar.write_bytes(b"test")
+                source = root / "gap896"
+                (source / "world").mkdir(parents=True)
+                (source / "complete").write_text("20261222")
+                (root / "eula.txt").touch()
+                target = OWNERSHIP_PROFILE if mode is None else SAVE_PROFILE
+                with (patch("run.OWNERSHIP_PROFILE", root / OWNERSHIP_PROFILE),
+                      patch("run.SAVE_PROFILE", root / SAVE_PROFILE), patch("run.CROSSING", root),
+                      patch("run.SEED", root), patch("run.psutil.virtual_memory") as mem,
+                      patch("run.shutil.disk_usage") as disk):
+                    mem.return_value.available = disk.return_value.free = 64 * 2**30
+                    with self.assertRaises(FileNotFoundError) as exc:
+                        run(jar, "spreadT100-1", study=("wide", 8, "gap896path"), trace_hubs=True,
+                            census=True, ownership_grid=1, split_gaps=True, focus_ticks=False, pace_autosave=mode)
+                    self.assertIn("libraries", str(exc.exception))
+                folder = root / target / "load/wide8-gap896path-spreadT100-1"
+                self.assertIn("grid-exponent: 1", (folder / "config/paper-global.yml").read_text())
+                self.assertIs(json.loads((folder / "engine.json").read_text())["pace_autosave"], mode)
+                self.assertEqual((folder / "config/paper-world-defaults.yml").exists(), mode is not None)
+
+    def test_save_counters(self):
+        from entity_report import save_samples
+        log = "\n".join(f"SAVES {i} true true true 1200 {i*5} {i*4} {i*3} {i} 0 {i*100} 90"
+                        for i in range(60, 181))
+        row = {"grid": 1}
+        series = [{"sample": n} for n in range(61, 181)]
+        save_samples(row, series, log, True)
+        self.assertEqual((row["save_saved"], row["save_peak_5s"], row["save_deferred"]), (360, 3, 120))
+        for bad in (log.split("\n",1)[1], log+"\n"+log, log.replace("1200 ", "6000 "),
+                    log.replace("true", "false"), log.replace(" 900 720", " 0 720")):
+            with self.assertRaises(ValueError):
+                save_samples(row, series, bad, True)
+        with self.assertRaisesRegex(ValueError, "Shifted autosave"):
+            run(Path("unused"), "spreadT100-1", study=("wide",8,"townpath"), pace_autosave=True)
+
     def test_ownership_grid(self):
         from entity_report import check_grid
         log = "\n".join(f"OWNERSHIP {n} 1 true" for n in range(60, 181, 6))
@@ -19,7 +61,7 @@ class GuardTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_grid(bad, 1)
         for grid, split, focus in ((3, True, False), (1, False, False), (1, True, True), (2, True, None)):
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "Ownership trials"):
                 run(Path("unused"), "spreadT100-1", study=("wide", 8, "citypath"), trace_hubs=True,
                     census=True, ownership_grid=grid, split_gaps=split, focus_ticks=focus)
 
@@ -255,13 +297,18 @@ class GuardTests(unittest.TestCase):
     def test_reverse_and_return(self):
         for gap in (320, 640, 1280):
             lines = []
+            shifted = []
             for bot in range(3):
                 for i in range(24):
                     n = i % 12
                     x = gap + (100*n if i < 12 else 640-100*n) if n < 7 else 8
                     z = 2*gap+6+bot if n < 7 else bot
                     lines.append(f"CROSS tZ x={x} z={z} region=1 left=1 right=2 traveller={bot} sample={i+1}")
+                    sx = 2*gap+640-x if n < 7 else 8
+                    shifted.append(f"CROSS tZ x={sx+16} z={z+16} region=1 left=1 right=2 traveller={bot} sample={i+1}")
             log = "\n".join(lines)
+            self.assertTrue(repeat_samples("\n".join(shifted), gap, 2, shift_route=True)["valid"])
+            self.assertFalse(repeat_samples(log, gap, 2, shift_route=True)["valid"])
             self.assertTrue(repeat_samples(log, gap, 2)["valid"])
             for bad in (log + "\n" + lines[-1], "\n".join(lines[:-5]), log.replace("traveller=1", "other"),
                         log.replace(f"x={gap+40} ", "x=8 ")):

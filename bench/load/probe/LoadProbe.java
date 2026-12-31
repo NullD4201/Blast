@@ -17,6 +17,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class LoadProbe extends JavaPlugin implements org.bukkit.event.Listener {
     private static final boolean CENSUS = Boolean.getBoolean("blast.bench.census");
     private static final boolean FIXED_MOBS = Boolean.getBoolean("blast.bench.fixedMobs");
+    private static final int ROUTE_OFFSET = Boolean.getBoolean("blast.bench.shiftRoute") ? 1 : 0;
     private final java.util.concurrent.ConcurrentMap<String, java.util.concurrent.atomic.LongAdder> events =
         new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -82,7 +83,8 @@ public final class LoadProbe extends JavaPlugin implements org.bukkit.event.List
     private void corridor(int sample, int hub, int stride) {
         var region = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion();
         int shift = region.regioniser.sectionChunkShift;
-        int z = stride * (1 + hub / 10);
+        int start = ROUTE_OFFSET + stride;
+        int z = ROUTE_OFFSET + stride * (1 + hub / 10);
         char[] line = new char[stride + 1];
         Arrays.fill(line, '.');
         var keys = region.getOwnedChunks();
@@ -91,11 +93,11 @@ public final class LoadProbe extends JavaPlugin implements org.bukkit.event.List
             long key = keys.getLong(i);
             int cx = (int)key, cz = (int)(key >> 32);
             if ((cz >> shift) == (z >> shift)) occupied.add(cx >> shift);
-            if (cz == z && cx >= stride && cx <= 2 * stride) line[cx - stride] = 'C';
+            if (cz == z && cx >= start && cx <= start + stride) line[cx - start] = 'C';
         }
         for (int i = 0; i <= stride; i++) {
             if (line[i] != '.') continue;
-            int x = i + stride;
+            int x = i + start;
             if (occupied.contains(x >> shift)) line[i] = 'S';
             else {
                 var owner = region.regioniser.getRegionAtUnsynchronised(x, z);
@@ -233,9 +235,18 @@ public final class LoadProbe extends JavaPlugin implements org.bukkit.event.List
             var world = Bukkit.getWorlds().getFirst();
             boolean topology = Boolean.getBoolean("blast.bench.topology");
             if (topology) workers(sample);
+            if (Boolean.getBoolean("blast.bench.traceAutosave")) {
+                var level = ((org.bukkit.craftbukkit.CraftWorld)world).getHandle();
+                getLogger().info("SAVES " + sample + " " + Boolean.getBoolean("blast.region.paceAutosave")
+                        + " " + (ROUTE_OFFSET == 1) + " " + blast.BlastConfig.regionThreading
+                        + " " + level.paperConfig().chunks.autoSaveInterval.value()
+                        + " " + blast.region.AutosaveTrace.snapshot());
+            }
             for (int i = 30; i < 90; i++) {
                 int hub = i;
-                Bukkit.getRegionScheduler().execute(this, world, stride * (1 + i % 10), stride * (1 + i / 10), () -> {
+                int hubX = ROUTE_OFFSET + stride * (1 + hub % 10);
+                int hubZ = ROUTE_OFFSET + stride * (1 + hub / 10);
+                Bukkit.getRegionScheduler().execute(this, world, hubX, hubZ, () -> {
                     var region = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion();
                     if (topology && ((sample % 12 == 0 && (hub == 80 || hub == 81))
                             || (sample % 6 == 0 && (hub == 30 || hub == 31)))) {
@@ -243,7 +254,7 @@ public final class LoadProbe extends JavaPlugin implements org.bukkit.event.List
                     }
                     var data = region.getData().getWorldData();
                     if (FIXED_MOBS && hub >= 55 && hub < 75 && sample % 6 == 0) {
-                        int x = 16 * stride * (1 + hub % 10), z = 16 * stride * (1 + hub / 10);
+                        int x = 16 * hubX, z = 16 * hubZ;
                         int index = hub - 55;
                         if (sample == 6) {
                             pens[index] = new Pen();
@@ -287,7 +298,7 @@ public final class LoadProbe extends JavaPlugin implements org.bukkit.event.List
             var world = Bukkit.getWorlds().getFirst();
             for (int i = 0; i < 2; i++) {
                 int distance = i == 0 ? 1 : 4;
-                int cx = stride + distance, cz = stride * 9;
+                int cx = ROUTE_OFFSET + stride + distance, cz = ROUTE_OFFSET + stride * 9;
                 Farm farm = farms[i];
                 Bukkit.getRegionScheduler().execute(this, world, cx, cz,
                     () -> farm.check(world, cx * 16 + 3, cz * 16 + 3, sample, distance));
@@ -301,8 +312,8 @@ public final class LoadProbe extends JavaPlugin implements org.bukkit.event.List
                 player.getScheduler().run(this, task -> {
                     var pos = player.getLocation();
                     var world = ((org.bukkit.craftbukkit.CraftWorld)pos.getWorld()).getHandle();
-                    var left = world.regioniser.getRegionAtUnsynchronised(stride, row * stride);
-                    var right = world.regioniser.getRegionAtUnsynchronised(2 * stride, row * stride);
+                    var left = world.regioniser.getRegionAtUnsynchronised(ROUTE_OFFSET + stride, ROUTE_OFFSET + row * stride);
+                    var right = world.regioniser.getRegionAtUnsynchronised(ROUTE_OFFSET + 2 * stride, ROUTE_OFFSET + row * stride);
                     var current = io.papermc.paper.threadedregions.TickRegionScheduler.getCurrentRegion();
                     getLogger().info("CROSS " + java.time.Instant.now() + " x=" + pos.getBlockX()
                         + " z=" + pos.getBlockZ() + " region=" + (current == null ? -1 : current.id)
