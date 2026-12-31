@@ -313,6 +313,10 @@ public final class ChunkHolderManager {
         ? new blast.region.WorldSaveBudget() : null;
 
     public void autoSave() {
+        final boolean trace = blast.region.AutosaveTrace.ENABLED;
+        final long start = trace ? System.nanoTime() : 0L;
+        int inspected = 0, overdue = 0;
+        boolean deferred = false;
         final List<NewChunkHolder> reschedule = new ArrayList<>();
         final long currentTick = RegionizedServer.getCurrentTick(); // Folia - region threading
         final long interval = Math.max(1L, PlatformHooks.get().configAutoSaveInterval(this.world));
@@ -320,7 +324,8 @@ public final class ChunkHolderManager {
         final int maxToSave = PlatformHooks.get().configMaxAutoSavePerTick(this.world);
         // Folia start - region threading
         final HolderManagerRegionData regionData = this.getCurrentRegionData();
-        for (int autoSaved = 0; autoSaved < maxToSave && !regionData.autoSaveQueue.isEmpty();) {
+        int autoSaved = 0;
+        while (autoSaved < maxToSave && !regionData.autoSaveQueue.isEmpty()) {
             final NewChunkHolder holder = regionData.autoSaveQueue.first();
             // Folia end - region threading
 
@@ -329,7 +334,13 @@ public final class ChunkHolderManager {
             }
             if (this.saveBudget != null && !this.saveBudget.admit(System.nanoTime(), this.size(),
                     interval, maxSaveTime - holder.lastAutoSave)) {
+                deferred = true;
                 break; // leave this holder at the head of the regional queue
+            }
+            if (trace) {
+                ++inspected;
+                // Measure the WorldSaveBudget fallback threshold in both arms.
+                if (maxSaveTime - holder.lastAutoSave >= Math.clamp(interval / 4, 1L, 1200L)) ++overdue;
             }
 
             regionData.autoSaveQueue.remove(holder); // Folia - region threading
@@ -348,6 +359,9 @@ public final class ChunkHolderManager {
             if (holder.getChunkStatus().isOrAfter(FullChunkStatus.FULL)) {
                 regionData.autoSaveQueue.add(holder); // Folia start - region threading
             }
+        }
+        if (trace) {
+            blast.region.AutosaveTrace.record(inspected, autoSaved, deferred, overdue, System.nanoTime() - start);
         }
     }
 
