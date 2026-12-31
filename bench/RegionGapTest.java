@@ -67,6 +67,8 @@ public final class RegionGapTest {
     }
 
     static void footprint(int shift, int blocks, boolean safe) {
+        // Recalculate immediately to isolate geometry. Production also depends on
+        // dead-section thresholds or the delayed recheckLinks pass.
         int stride = blocks / 16;
         var map = new ThreadedRegionizer<RegionTest.Data, RegionTest.Section>(
             1, 0.0, 8 >> shift, 1, shift, null, new RegionTest.Callbacks());

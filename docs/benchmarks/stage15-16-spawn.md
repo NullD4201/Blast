@@ -6,7 +6,7 @@
 
 [SpawnPhases.due](../../src/main/java/blast/region/SpawnPhases.java)는 리전의 레드스톤 시각 t, 청크 좌표 x와 z, 몹 분류 순번 c에 대해 `(t + x + 3z + c) mod 4 = 0`을 검사한다. 3은 4로 나눈 나머지에서 −1과 같으므로 x−z가 같은 대각선은 같은 위상이다. 입력이 고정되고 시각이 1씩 증가하면 각 청크와 분류 쌍은 네 틱에 한 번 통과한다.
 
-[NaturalSpawner](../../patches/net/minecraft/world/level/NaturalSpawner.java.patch)는 옵션을 켰을 때 지속형이 아니고 Bukkit 한도 적용 대상이며 주기가 1틱인 분류에만 이 검사를 적용한다. 15-15 시험 설정의 기본 6종 순번은 0, 2, 3, 4, 5, 6이다. 동물은 400틱 주기라 제외했다. 이 분석에서는 여섯 분류가 모두 앞선 필터를 통과한다고 가정한다.
+[NaturalSpawner](../../patches/net/minecraft/world/level/NaturalSpawner.java.patch)는 옵션을 켰을 때 지속형이 아니고 Bukkit 한도 적용 대상이며 주기가 1틱인 분류에만 이 검사를 적용한다. 15-15 시험 설정의 기본 6종 순번은 0, 2, 3, 4, 5, 6이다. 동물(CREATURE)과 MISC는 지속형 분류여서 주기 검사 전에 제외된다. 이 분석에서는 여섯 분류가 모두 앞선 필터를 통과한다고 가정한다.
 
 [BlastBench](../../bench/BlastBench.java)의 분산 T 배치에서 100명 중 인덱스 30~89의 최초 거점 청크는 `(s × (1 + i % 10), s × (1 + floor(i / 10)))`이다. 320·640·896·960블록 간격은 각각 s가 20·40·56·60청크로 모두 4의 배수다. 거점 중심의 x−z는 전부 4의 배수다.
 

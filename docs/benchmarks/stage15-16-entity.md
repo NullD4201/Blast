@@ -20,7 +20,7 @@
 
 ## 실행 순서를 지켜야 하는 근거
 
-1. [RegionizedWorldData](../../src/main/java/io/papermc/paper/threadedregions/RegionizedWorldData.java#L720)의 `forEachTickingEntity`는 변경을 허용하는 순서 있는 반복자를 사용하고 종료를 보장한다. [ServerLevel](../../patches/net/minecraft/server/level/ServerLevel.java.patch#L871)은 각 차례에 제거·동결·디스폰·탑승 상태를 검사한다. 앞선 개체가 뒤의 개체를 제거하거나 태우면 미리 만든 실행 목록은 이미 낡는다.
+1. [RegionizedWorldData](../../src/main/java/io/papermc/paper/threadedregions/RegionizedWorldData.java#L720)의 `forEachTickingEntity`는 변경을 허용하는 순서 있는 반복자를 사용하고 반복 종료 처리를 보장한다. [ServerLevel](../../patches/net/minecraft/server/level/ServerLevel.java.patch#L871)은 각 차례에 제거·동결·디스폰·탑승 상태를 검사한다. 앞선 개체가 뒤의 개체를 제거하거나 태우면 미리 만든 실행 목록은 이미 낡는다.
 2. [tickNonPassenger](../../patches/net/minecraft/server/level/ServerLevel.java.patch#L1464)는 소유 스레드와 활성 여부를 확인하고 CompatGate와 NeoForge 취소 처리를 거친다. 포털 이동으로 소유권이 바뀌면 후속 처리가 중단될 수 있다. 탈것에서 승객으로 이어지는 호출을 별도로 예약하면 중복 실행 위험이 있다.
 3. [LivingEntity](../../patches/net/minecraft/world/entity/LivingEntity.java.patch#L2394)는 밀어내기 직전에 양쪽 개체의 충돌 횟수를 바꾼다. 카운터만 원자적으로 바꿔도 충돌 한도에 도달하기 전 어떤 상대를 밀었는지는 실행 순서에 따라 달라진다.
 
