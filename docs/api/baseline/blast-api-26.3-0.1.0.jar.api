@@ -1,0 +1,361 @@
+public abstract class blast.api.BlastProvider
+public abstract class blast.api.BlastProvider :: protected abstract blast.api.BlastApi mod(java.lang.String); descriptor: (Ljava/lang/String;)Lblast/api/BlastApi;
+public abstract class blast.api.BlastProvider :: protected abstract blast.api.BlastApi plugin(org.bukkit.plugin.Plugin); descriptor: (Lorg/bukkit/plugin/Plugin;)Lblast/api/BlastApi;
+public abstract class blast.api.BlastProvider :: protected abstract java.util.List<blast.api.Cause> causes(); descriptor: ()Ljava/util/List;
+public abstract class blast.api.BlastProvider :: public blast.api.BlastProvider(); descriptor: ()V
+public abstract class blast.api.BlastProvider :: public static blast.api.BlastProvider get(); descriptor: ()Lblast/api/BlastProvider;
+public final class blast.api.BlockBatch$Result extends java.lang.Record
+public final class blast.api.BlockBatch$Result extends java.lang.Record :: public blast.api.BlockBatch$Result(long, boolean); descriptor: (JZ)V
+public final class blast.api.BlockBatch$Result extends java.lang.Record :: public boolean cancelled(); descriptor: ()Z
+public final class blast.api.BlockBatch$Result extends java.lang.Record :: public final boolean equals(java.lang.Object); descriptor: (Ljava/lang/Object;)Z
+public final class blast.api.BlockBatch$Result extends java.lang.Record :: public final int hashCode(); descriptor: ()I
+public final class blast.api.BlockBatch$Result extends java.lang.Record :: public final java.lang.String toString(); descriptor: ()Ljava/lang/String;
+public final class blast.api.BlockBatch$Result extends java.lang.Record :: public long changed(); descriptor: ()J
+public final class blast.api.Cause extends java.lang.Record
+public final class blast.api.Cause extends java.lang.Record :: public blast.api.Cause$Kind kind(); descriptor: ()Lblast/api/Cause$Kind;
+public final class blast.api.Cause extends java.lang.Record :: public blast.api.Cause(blast.api.Cause$Kind, java.lang.String, org.bukkit.entity.Entity, org.bukkit.Location, org.bukkit.inventory.ItemStack); descriptor: (Lblast/api/Cause$Kind;Ljava/lang/String;Lorg/bukkit/entity/Entity;Lorg/bukkit/Location;Lorg/bukkit/inventory/ItemStack;)V
+public final class blast.api.Cause extends java.lang.Record :: public final boolean equals(java.lang.Object); descriptor: (Ljava/lang/Object;)Z
+public final class blast.api.Cause extends java.lang.Record :: public final int hashCode(); descriptor: ()I
+public final class blast.api.Cause extends java.lang.Record :: public java.lang.String id(); descriptor: ()Ljava/lang/String;
+public final class blast.api.Cause extends java.lang.Record :: public java.lang.String toString(); descriptor: ()Ljava/lang/String;
+public final class blast.api.Cause extends java.lang.Record :: public org.bukkit.Location location(); descriptor: ()Lorg/bukkit/Location;
+public final class blast.api.Cause extends java.lang.Record :: public org.bukkit.entity.Entity entity(); descriptor: ()Lorg/bukkit/entity/Entity;
+public final class blast.api.Cause extends java.lang.Record :: public org.bukkit.entity.Player player(); descriptor: ()Lorg/bukkit/entity/Player;
+public final class blast.api.Cause extends java.lang.Record :: public org.bukkit.inventory.ItemStack item(); descriptor: ()Lorg/bukkit/inventory/ItemStack;
+public final class blast.api.Cause$Kind extends java.lang.Enum<blast.api.Cause$Kind>
+public final class blast.api.Cause$Kind extends java.lang.Enum<blast.api.Cause$Kind> :: public static blast.api.Cause$Kind valueOf(java.lang.String); descriptor: (Ljava/lang/String;)Lblast/api/Cause$Kind;
+public final class blast.api.Cause$Kind extends java.lang.Enum<blast.api.Cause$Kind> :: public static blast.api.Cause$Kind[] values(); descriptor: ()[Lblast/api/Cause$Kind;
+public final class blast.api.Cause$Kind extends java.lang.Enum<blast.api.Cause$Kind> :: public static final blast.api.Cause$Kind BLOCK; descriptor: Lblast/api/Cause$Kind;
+public final class blast.api.Cause$Kind extends java.lang.Enum<blast.api.Cause$Kind> :: public static final blast.api.Cause$Kind COMMAND; descriptor: Lblast/api/Cause$Kind;
+public final class blast.api.Cause$Kind extends java.lang.Enum<blast.api.Cause$Kind> :: public static final blast.api.Cause$Kind ENTITY; descriptor: Lblast/api/Cause$Kind;
+public final class blast.api.Cause$Kind extends java.lang.Enum<blast.api.Cause$Kind> :: public static final blast.api.Cause$Kind ITEM; descriptor: Lblast/api/Cause$Kind;
+public final class blast.api.Cause$Kind extends java.lang.Enum<blast.api.Cause$Kind> :: public static final blast.api.Cause$Kind MOD; descriptor: Lblast/api/Cause$Kind;
+public final class blast.api.Cause$Kind extends java.lang.Enum<blast.api.Cause$Kind> :: public static final blast.api.Cause$Kind PLAYER; descriptor: Lblast/api/Cause$Kind;
+public final class blast.api.Cause$Kind extends java.lang.Enum<blast.api.Cause$Kind> :: public static final blast.api.Cause$Kind PLUGIN; descriptor: Lblast/api/Cause$Kind;
+public final class blast.api.ChunkAccess$Position extends java.lang.Record
+public final class blast.api.ChunkAccess$Position extends java.lang.Record :: public blast.api.ChunkAccess$Position(int, int); descriptor: (II)V
+public final class blast.api.ChunkAccess$Position extends java.lang.Record :: public final boolean equals(java.lang.Object); descriptor: (Ljava/lang/Object;)Z
+public final class blast.api.ChunkAccess$Position extends java.lang.Record :: public final int hashCode(); descriptor: ()I
+public final class blast.api.ChunkAccess$Position extends java.lang.Record :: public final java.lang.String toString(); descriptor: ()Ljava/lang/String;
+public final class blast.api.ChunkAccess$Position extends java.lang.Record :: public int x(); descriptor: ()I
+public final class blast.api.ChunkAccess$Position extends java.lang.Record :: public int z(); descriptor: ()I
+public final class blast.api.ChunkAccess$Position extends java.lang.Record :: public static blast.api.ChunkAccess$Position of(org.bukkit.Location); descriptor: (Lorg/bukkit/Location;)Lblast/api/ChunkAccess$Position;
+public final class blast.api.ChunkAccess$Priority extends java.lang.Enum<blast.api.ChunkAccess$Priority>
+public final class blast.api.ChunkAccess$Priority extends java.lang.Enum<blast.api.ChunkAccess$Priority> :: public static blast.api.ChunkAccess$Priority valueOf(java.lang.String); descriptor: (Ljava/lang/String;)Lblast/api/ChunkAccess$Priority;
+public final class blast.api.ChunkAccess$Priority extends java.lang.Enum<blast.api.ChunkAccess$Priority> :: public static blast.api.ChunkAccess$Priority[] values(); descriptor: ()[Lblast/api/ChunkAccess$Priority;
+public final class blast.api.ChunkAccess$Priority extends java.lang.Enum<blast.api.ChunkAccess$Priority> :: public static final blast.api.ChunkAccess$Priority HIGH; descriptor: Lblast/api/ChunkAccess$Priority;
+public final class blast.api.ChunkAccess$Priority extends java.lang.Enum<blast.api.ChunkAccess$Priority> :: public static final blast.api.ChunkAccess$Priority LOW; descriptor: Lblast/api/ChunkAccess$Priority;
+public final class blast.api.ChunkAccess$Priority extends java.lang.Enum<blast.api.ChunkAccess$Priority> :: public static final blast.api.ChunkAccess$Priority NORMAL; descriptor: Lblast/api/ChunkAccess$Priority;
+public final class blast.api.ChunkAccess$Priority extends java.lang.Enum<blast.api.ChunkAccess$Priority> :: public static final blast.api.ChunkAccess$Priority URGENT; descriptor: Lblast/api/ChunkAccess$Priority;
+public final class blast.api.DamageStage extends java.lang.Enum<blast.api.DamageStage>
+public final class blast.api.DamageStage extends java.lang.Enum<blast.api.DamageStage> :: public static blast.api.DamageStage valueOf(java.lang.String); descriptor: (Ljava/lang/String;)Lblast/api/DamageStage;
+public final class blast.api.DamageStage extends java.lang.Enum<blast.api.DamageStage> :: public static blast.api.DamageStage[] values(); descriptor: ()[Lblast/api/DamageStage;
+public final class blast.api.DamageStage extends java.lang.Enum<blast.api.DamageStage> :: public static final blast.api.DamageStage ABSORPTION; descriptor: Lblast/api/DamageStage;
+public final class blast.api.DamageStage extends java.lang.Enum<blast.api.DamageStage> :: public static final blast.api.DamageStage ARMOR; descriptor: Lblast/api/DamageStage;
+public final class blast.api.DamageStage extends java.lang.Enum<blast.api.DamageStage> :: public static final blast.api.DamageStage BASE; descriptor: Lblast/api/DamageStage;
+public final class blast.api.DamageStage extends java.lang.Enum<blast.api.DamageStage> :: public static final blast.api.DamageStage EFFECTS; descriptor: Lblast/api/DamageStage;
+public final class blast.api.DamageStage extends java.lang.Enum<blast.api.DamageStage> :: public static final blast.api.DamageStage ENCHANTMENTS; descriptor: Lblast/api/DamageStage;
+public final class blast.api.DamageStage extends java.lang.Enum<blast.api.DamageStage> :: public static final blast.api.DamageStage FINAL; descriptor: Lblast/api/DamageStage;
+public final class blast.api.DamageStage extends java.lang.Enum<blast.api.DamageStage> :: public static final blast.api.DamageStage INVULNERABILITY; descriptor: Lblast/api/DamageStage;
+public final class blast.api.EventCause
+public final class blast.api.EventCause :: public boolean has(blast.api.Cause$Kind); descriptor: (Lblast/api/Cause$Kind;)Z
+public final class blast.api.EventCause :: public boolean isUnknown(); descriptor: ()Z
+public final class blast.api.EventCause :: public java.lang.String toString(); descriptor: ()Ljava/lang/String;
+public final class blast.api.EventCause :: public java.util.List<blast.api.Cause> all(); descriptor: ()Ljava/util/List;
+public final class blast.api.EventCause :: public java.util.Optional<blast.api.Cause> direct(); descriptor: ()Ljava/util/Optional;
+public final class blast.api.EventCause :: public java.util.Optional<blast.api.Cause> last(blast.api.Cause$Kind); descriptor: (Lblast/api/Cause$Kind;)Ljava/util/Optional;
+public final class blast.api.EventCause :: public java.util.Optional<blast.api.Cause> last(java.util.function.Predicate<blast.api.Cause>); descriptor: (Ljava/util/function/Predicate;)Ljava/util/Optional;
+public final class blast.api.EventCause :: public java.util.Optional<blast.api.Cause> root(); descriptor: ()Ljava/util/Optional;
+public final class blast.api.EventCause :: public java.util.Optional<org.bukkit.entity.Player> player(); descriptor: ()Ljava/util/Optional;
+public final class blast.api.EventCause :: public static blast.api.EventCause current(); descriptor: ()Lblast/api/EventCause;
+public final class blast.api.Menus$Button extends java.lang.Record
+public final class blast.api.Menus$Button extends java.lang.Record :: public blast.api.Menus$Button(org.bukkit.inventory.ItemStack, java.util.function.Consumer<blast.api.Menus$Click>); descriptor: (Lorg/bukkit/inventory/ItemStack;Ljava/util/function/Consumer;)V
+public final class blast.api.Menus$Button extends java.lang.Record :: public final boolean equals(java.lang.Object); descriptor: (Ljava/lang/Object;)Z
+public final class blast.api.Menus$Button extends java.lang.Record :: public final int hashCode(); descriptor: ()I
+public final class blast.api.Menus$Button extends java.lang.Record :: public final java.lang.String toString(); descriptor: ()Ljava/lang/String;
+public final class blast.api.Menus$Button extends java.lang.Record :: public java.util.function.Consumer<blast.api.Menus$Click> action(); descriptor: ()Ljava/util/function/Consumer;
+public final class blast.api.Menus$Button extends java.lang.Record :: public org.bukkit.inventory.ItemStack item(); descriptor: ()Lorg/bukkit/inventory/ItemStack;
+public final class blast.api.Menus$Click extends java.lang.Record
+public final class blast.api.Menus$Click extends java.lang.Record :: public blast.api.Menus$Click(org.bukkit.entity.Player, blast.api.Menus$Menu, int, org.bukkit.event.inventory.ClickType); descriptor: (Lorg/bukkit/entity/Player;Lblast/api/Menus$Menu;ILorg/bukkit/event/inventory/ClickType;)V
+public final class blast.api.Menus$Click extends java.lang.Record :: public blast.api.Menus$Menu menu(); descriptor: ()Lblast/api/Menus$Menu;
+public final class blast.api.Menus$Click extends java.lang.Record :: public final boolean equals(java.lang.Object); descriptor: (Ljava/lang/Object;)Z
+public final class blast.api.Menus$Click extends java.lang.Record :: public final int hashCode(); descriptor: ()I
+public final class blast.api.Menus$Click extends java.lang.Record :: public final java.lang.String toString(); descriptor: ()Ljava/lang/String;
+public final class blast.api.Menus$Click extends java.lang.Record :: public int slot(); descriptor: ()I
+public final class blast.api.Menus$Click extends java.lang.Record :: public org.bukkit.entity.Player player(); descriptor: ()Lorg/bukkit/entity/Player;
+public final class blast.api.Menus$Click extends java.lang.Record :: public org.bukkit.event.inventory.ClickType type(); descriptor: ()Lorg/bukkit/event/inventory/ClickType;
+public final class blast.api.MobAI$BehaviorInfo extends java.lang.Record
+public final class blast.api.MobAI$BehaviorInfo extends java.lang.Record :: public blast.api.MobAI$BehaviorInfo(java.lang.String, org.bukkit.NamespacedKey, int, boolean, java.lang.Object); descriptor: (Ljava/lang/String;Lorg/bukkit/NamespacedKey;IZLjava/lang/Object;)V
+public final class blast.api.MobAI$BehaviorInfo extends java.lang.Record :: public boolean running(); descriptor: ()Z
+public final class blast.api.MobAI$BehaviorInfo extends java.lang.Record :: public final boolean equals(java.lang.Object); descriptor: (Ljava/lang/Object;)Z
+public final class blast.api.MobAI$BehaviorInfo extends java.lang.Record :: public final int hashCode(); descriptor: ()I
+public final class blast.api.MobAI$BehaviorInfo extends java.lang.Record :: public final java.lang.String toString(); descriptor: ()Ljava/lang/String;
+public final class blast.api.MobAI$BehaviorInfo extends java.lang.Record :: public int priority(); descriptor: ()I
+public final class blast.api.MobAI$BehaviorInfo extends java.lang.Record :: public java.lang.Object handle(); descriptor: ()Ljava/lang/Object;
+public final class blast.api.MobAI$BehaviorInfo extends java.lang.Record :: public java.lang.String name(); descriptor: ()Ljava/lang/String;
+public final class blast.api.MobAI$BehaviorInfo extends java.lang.Record :: public org.bukkit.NamespacedKey activity(); descriptor: ()Lorg/bukkit/NamespacedKey;
+public final class blast.api.MobAI$GoalInfo extends java.lang.Record
+public final class blast.api.MobAI$GoalInfo extends java.lang.Record :: public blast.api.MobAI$GoalInfo(java.lang.String, int, boolean, boolean, java.lang.Object); descriptor: (Ljava/lang/String;IZZLjava/lang/Object;)V
+public final class blast.api.MobAI$GoalInfo extends java.lang.Record :: public boolean running(); descriptor: ()Z
+public final class blast.api.MobAI$GoalInfo extends java.lang.Record :: public boolean target(); descriptor: ()Z
+public final class blast.api.MobAI$GoalInfo extends java.lang.Record :: public final boolean equals(java.lang.Object); descriptor: (Ljava/lang/Object;)Z
+public final class blast.api.MobAI$GoalInfo extends java.lang.Record :: public final int hashCode(); descriptor: ()I
+public final class blast.api.MobAI$GoalInfo extends java.lang.Record :: public final java.lang.String toString(); descriptor: ()Ljava/lang/String;
+public final class blast.api.MobAI$GoalInfo extends java.lang.Record :: public int priority(); descriptor: ()I
+public final class blast.api.MobAI$GoalInfo extends java.lang.Record :: public java.lang.Object handle(); descriptor: ()Ljava/lang/Object;
+public final class blast.api.MobAI$GoalInfo extends java.lang.Record :: public java.lang.String name(); descriptor: ()Ljava/lang/String;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind>
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static blast.api.PathKind valueOf(java.lang.String); descriptor: (Ljava/lang/String;)Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static blast.api.PathKind[] values(); descriptor: ()[Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind BIG_MOBS_CLOSE_TO_DANGER; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind BLOCKED; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind BREACH; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind COCOA; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind DAMAGE_CAUTIOUS; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind DAMAGING; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind DAMAGING_IN_NEIGHBOR; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind DOOR_IRON_CLOSED; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind DOOR_OPEN; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind DOOR_WOOD_CLOSED; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind FENCE; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind FIRE; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind FIRE_IN_NEIGHBOR; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind LAVA; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind LEAVES; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind ON_TOP_OF_POWDER_SNOW; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind ON_TOP_OF_TRAPDOOR; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind OPEN; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind POWDER_SNOW; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind RAIL; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind STICKY_HONEY; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind TRAPDOOR; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind UNPASSABLE_RAIL; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind WALKABLE; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind WALKABLE_DOOR; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind WATER; descriptor: Lblast/api/PathKind;
+public final class blast.api.PathKind extends java.lang.Enum<blast.api.PathKind> :: public static final blast.api.PathKind WATER_BORDER; descriptor: Lblast/api/PathKind;
+public final class blast.api.RegionInfo$Region extends java.lang.Record
+public final class blast.api.RegionInfo$Region extends java.lang.Record :: public blast.api.RegionInfo$Region(long, org.bukkit.World, int, int, double, double, int, int, int); descriptor: (JLorg/bukkit/World;IIDDIII)V
+public final class blast.api.RegionInfo$Region extends java.lang.Record :: public double tickMillis(); descriptor: ()D
+public final class blast.api.RegionInfo$Region extends java.lang.Record :: public double tps(); descriptor: ()D
+public final class blast.api.RegionInfo$Region extends java.lang.Record :: public final boolean equals(java.lang.Object); descriptor: (Ljava/lang/Object;)Z
+public final class blast.api.RegionInfo$Region extends java.lang.Record :: public final int hashCode(); descriptor: ()I
+public final class blast.api.RegionInfo$Region extends java.lang.Record :: public final java.lang.String toString(); descriptor: ()Ljava/lang/String;
+public final class blast.api.RegionInfo$Region extends java.lang.Record :: public int centerChunkX(); descriptor: ()I
+public final class blast.api.RegionInfo$Region extends java.lang.Record :: public int centerChunkZ(); descriptor: ()I
+public final class blast.api.RegionInfo$Region extends java.lang.Record :: public int chunks(); descriptor: ()I
+public final class blast.api.RegionInfo$Region extends java.lang.Record :: public int entities(); descriptor: ()I
+public final class blast.api.RegionInfo$Region extends java.lang.Record :: public int players(); descriptor: ()I
+public final class blast.api.RegionInfo$Region extends java.lang.Record :: public long id(); descriptor: ()J
+public final class blast.api.RegionInfo$Region extends java.lang.Record :: public org.bukkit.World world(); descriptor: ()Lorg/bukkit/World;
+public interface blast.api.BlastApi
+public interface blast.api.BlastApi :: public abstract <E extends org.bukkit.event.Event> blast.api.EventFlow<E> on(java.lang.Class<E>); descriptor: (Ljava/lang/Class;)Lblast/api/EventFlow;
+public interface blast.api.BlastApi :: public abstract blast.api.BlockBatch blocks(org.bukkit.World); descriptor: (Lorg/bukkit/World;)Lblast/api/BlockBatch;
+public interface blast.api.BlastApi :: public abstract blast.api.ChunkAccess chunks(); descriptor: ()Lblast/api/ChunkAccess;
+public interface blast.api.BlastApi :: public abstract blast.api.CustomMobs mobs(); descriptor: ()Lblast/api/CustomMobs;
+public interface blast.api.BlastApi :: public abstract blast.api.DamagePipeline damage(); descriptor: ()Lblast/api/DamagePipeline;
+public interface blast.api.BlastApi :: public abstract blast.api.Menus menus(); descriptor: ()Lblast/api/Menus;
+public interface blast.api.BlastApi :: public abstract blast.api.MobAI ai(org.bukkit.entity.Mob); descriptor: (Lorg/bukkit/entity/Mob;)Lblast/api/MobAI;
+public interface blast.api.BlastApi :: public abstract blast.api.ModBridge mods(); descriptor: ()Lblast/api/ModBridge;
+public interface blast.api.BlastApi :: public abstract blast.api.PlayerView view(org.bukkit.entity.Player); descriptor: (Lorg/bukkit/entity/Player;)Lblast/api/PlayerView;
+public interface blast.api.BlastApi :: public abstract blast.api.RegionInfo regions(); descriptor: ()Lblast/api/RegionInfo;
+public interface blast.api.BlastApi :: public abstract blast.api.RegionTasks tasks(); descriptor: ()Lblast/api/RegionTasks;
+public interface blast.api.BlastApi :: public static blast.api.BlastApi of(org.bukkit.plugin.Plugin); descriptor: (Lorg/bukkit/plugin/Plugin;)Lblast/api/BlastApi;
+public interface blast.api.BlastApi :: public static blast.api.BlastApi ofMod(java.lang.String); descriptor: (Ljava/lang/String;)Lblast/api/BlastApi;
+public interface blast.api.BlockBatch
+public interface blast.api.BlockBatch :: public abstract blast.api.BlockBatch fill(int, int, int, int, int, int, org.bukkit.block.data.BlockData); descriptor: (IIIIIILorg/bukkit/block/data/BlockData;)Lblast/api/BlockBatch;
+public interface blast.api.BlockBatch :: public abstract blast.api.BlockBatch limit(java.time.Duration); descriptor: (Ljava/time/Duration;)Lblast/api/BlockBatch;
+public interface blast.api.BlockBatch :: public abstract blast.api.BlockBatch physics(boolean); descriptor: (Z)Lblast/api/BlockBatch;
+public interface blast.api.BlockBatch :: public abstract blast.api.BlockBatch set(int, int, int, org.bukkit.block.data.BlockData); descriptor: (IIILorg/bukkit/block/data/BlockData;)Lblast/api/BlockBatch;
+public interface blast.api.BlockBatch :: public abstract blast.api.BlockBatch undoable(); descriptor: ()Lblast/api/BlockBatch;
+public interface blast.api.BlockBatch :: public abstract blast.api.BlockBatch$Run start(); descriptor: ()Lblast/api/BlockBatch$Run;
+public interface blast.api.BlockBatch$Run
+public interface blast.api.BlockBatch$Run :: public abstract blast.api.BlockBatch$Run undo(); descriptor: ()Lblast/api/BlockBatch$Run;
+public interface blast.api.BlockBatch$Run :: public abstract java.util.concurrent.CompletableFuture<blast.api.BlockBatch$Result> result(); descriptor: ()Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.BlockBatch$Run :: public abstract long done(); descriptor: ()J
+public interface blast.api.BlockBatch$Run :: public abstract long total(); descriptor: ()J
+public interface blast.api.BlockBatch$Run :: public abstract void cancel(); descriptor: ()V
+public interface blast.api.BlockBatch$Run :: public default double progress(); descriptor: ()D
+public interface blast.api.ChunkAccess
+public interface blast.api.ChunkAccess :: public abstract java.util.concurrent.CompletableFuture<blast.api.ChunkAccess$Chunks> load(org.bukkit.Location, int, blast.api.ChunkAccess$Priority); descriptor: (Lorg/bukkit/Location;ILblast/api/ChunkAccess$Priority;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.ChunkAccess :: public abstract java.util.concurrent.CompletableFuture<blast.api.ChunkAccess$Chunks> load(org.bukkit.World, java.util.Collection<blast.api.ChunkAccess$Position>, blast.api.ChunkAccess$Priority); descriptor: (Lorg/bukkit/World;Ljava/util/Collection;Lblast/api/ChunkAccess$Priority;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.ChunkAccess$Chunks extends java.lang.AutoCloseable
+public interface blast.api.ChunkAccess$Chunks extends java.lang.AutoCloseable :: public abstract boolean isClosed(); descriptor: ()Z
+public interface blast.api.ChunkAccess$Chunks extends java.lang.AutoCloseable :: public abstract java.util.Collection<blast.api.ChunkAccess$Position> positions(); descriptor: ()Ljava/util/Collection;
+public interface blast.api.ChunkAccess$Chunks extends java.lang.AutoCloseable :: public abstract java.util.concurrent.CompletableFuture<java.lang.Void> forEach(java.util.function.Consumer<org.bukkit.Chunk>); descriptor: (Ljava/util/function/Consumer;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.ChunkAccess$Chunks extends java.lang.AutoCloseable :: public abstract org.bukkit.World world(); descriptor: ()Lorg/bukkit/World;
+public interface blast.api.ChunkAccess$Chunks extends java.lang.AutoCloseable :: public abstract void close(); descriptor: ()V
+public interface blast.api.CustomMobs
+public interface blast.api.CustomMobs :: public abstract <T extends org.bukkit.entity.Mob> blast.api.CustomMobs$Builder<T> create(org.bukkit.NamespacedKey, java.lang.Class<T>); descriptor: (Lorg/bukkit/NamespacedKey;Ljava/lang/Class;)Lblast/api/CustomMobs$Builder;
+public interface blast.api.CustomMobs$Builder<T extends org.bukkit.entity.Mob>
+public interface blast.api.CustomMobs$Builder<T extends org.bukkit.entity.Mob> :: public abstract blast.api.CustomMobs$Builder<T> ai(java.util.function.BiConsumer<T, blast.api.MobAI>); descriptor: (Ljava/util/function/BiConsumer;)Lblast/api/CustomMobs$Builder;
+public interface blast.api.CustomMobs$Builder<T extends org.bukkit.entity.Mob> :: public abstract blast.api.CustomMobs$Builder<T> attribute(org.bukkit.attribute.Attribute, double); descriptor: (Lorg/bukkit/attribute/Attribute;D)Lblast/api/CustomMobs$Builder;
+public interface blast.api.CustomMobs$Builder<T extends org.bukkit.entity.Mob> :: public abstract blast.api.CustomMobs$Builder<T> drops(java.util.function.BiConsumer<T, java.util.List<org.bukkit.inventory.ItemStack>>); descriptor: (Ljava/util/function/BiConsumer;)Lblast/api/CustomMobs$Builder;
+public interface blast.api.CustomMobs$Builder<T extends org.bukkit.entity.Mob> :: public abstract blast.api.CustomMobs$Builder<T> equipment(org.bukkit.inventory.EquipmentSlot, org.bukkit.inventory.ItemStack); descriptor: (Lorg/bukkit/inventory/EquipmentSlot;Lorg/bukkit/inventory/ItemStack;)Lblast/api/CustomMobs$Builder;
+public interface blast.api.CustomMobs$Builder<T extends org.bukkit.entity.Mob> :: public abstract blast.api.CustomMobs$Builder<T> name(net.kyori.adventure.text.Component); descriptor: (Lnet/kyori/adventure/text/Component;)Lblast/api/CustomMobs$Builder;
+public interface blast.api.CustomMobs$Builder<T extends org.bukkit.entity.Mob> :: public abstract blast.api.CustomMobs$Builder<T> setup(java.util.function.Consumer<T>); descriptor: (Ljava/util/function/Consumer;)Lblast/api/CustomMobs$Builder;
+public interface blast.api.CustomMobs$Builder<T extends org.bukkit.entity.Mob> :: public abstract blast.api.CustomMobs$CustomMob<T> register(); descriptor: ()Lblast/api/CustomMobs$CustomMob;
+public interface blast.api.CustomMobs$CustomMob<T extends org.bukkit.entity.Mob> extends blast.api.Registration
+public interface blast.api.CustomMobs$CustomMob<T extends org.bukkit.entity.Mob> extends blast.api.Registration :: public abstract T spawn(org.bukkit.Location); descriptor: (Lorg/bukkit/Location;)Lorg/bukkit/entity/Mob;
+public interface blast.api.CustomMobs$CustomMob<T extends org.bukkit.entity.Mob> extends blast.api.Registration :: public abstract boolean is(org.bukkit.entity.Entity); descriptor: (Lorg/bukkit/entity/Entity;)Z
+public interface blast.api.CustomMobs$CustomMob<T extends org.bukkit.entity.Mob> extends blast.api.Registration :: public abstract java.util.Collection<T> loaded(); descriptor: ()Ljava/util/Collection;
+public interface blast.api.CustomMobs$CustomMob<T extends org.bukkit.entity.Mob> extends blast.api.Registration :: public abstract org.bukkit.NamespacedKey id(); descriptor: ()Lorg/bukkit/NamespacedKey;
+public interface blast.api.DamageContext
+public interface blast.api.DamageContext :: public abstract blast.api.DamageStage stage(); descriptor: ()Lblast/api/DamageStage;
+public interface blast.api.DamageContext :: public abstract double damage(); descriptor: ()D
+public interface blast.api.DamageContext :: public abstract double incoming(); descriptor: ()D
+public interface blast.api.DamageContext :: public abstract double original(); descriptor: ()D
+public interface blast.api.DamageContext :: public abstract double reduction(); descriptor: ()D
+public interface blast.api.DamageContext :: public abstract double reduction(blast.api.DamageStage); descriptor: (Lblast/api/DamageStage;)D
+public interface blast.api.DamageContext :: public abstract org.bukkit.damage.DamageSource source(); descriptor: ()Lorg/bukkit/damage/DamageSource;
+public interface blast.api.DamageContext :: public abstract org.bukkit.entity.LivingEntity entity(); descriptor: ()Lorg/bukkit/entity/LivingEntity;
+public interface blast.api.DamageContext :: public abstract void ignoreInvulnerability(); descriptor: ()V
+public interface blast.api.DamageContext :: public abstract void setDamage(double); descriptor: (D)V
+public interface blast.api.DamageContext :: public abstract void setInvulnerabilityTicks(int); descriptor: (I)V
+public interface blast.api.DamageContext :: public abstract void setReduction(double); descriptor: (D)V
+public interface blast.api.DamagePipeline
+public interface blast.api.DamagePipeline :: public abstract blast.api.Registration on(blast.api.DamageStage, java.util.function.Consumer<blast.api.DamageContext>); descriptor: (Lblast/api/DamageStage;Ljava/util/function/Consumer;)Lblast/api/Registration;
+public interface blast.api.EventFlow<E extends org.bukkit.event.Event>
+public interface blast.api.EventFlow<E extends org.bukkit.event.Event> :: public abstract blast.api.EventFlow<E> cause(java.util.function.Predicate<blast.api.EventCause>); descriptor: (Ljava/util/function/Predicate;)Lblast/api/EventFlow;
+public interface blast.api.EventFlow<E extends org.bukkit.event.Event> :: public abstract blast.api.EventFlow<E> expire(java.time.Duration); descriptor: (Ljava/time/Duration;)Lblast/api/EventFlow;
+public interface blast.api.EventFlow<E extends org.bukkit.event.Event> :: public abstract blast.api.EventFlow<E> ignoreCancelled(); descriptor: ()Lblast/api/EventFlow;
+public interface blast.api.EventFlow<E extends org.bukkit.event.Event> :: public abstract blast.api.EventFlow<E> limit(int); descriptor: (I)Lblast/api/EventFlow;
+public interface blast.api.EventFlow<E extends org.bukkit.event.Event> :: public abstract blast.api.EventFlow<E> priority(org.bukkit.event.EventPriority); descriptor: (Lorg/bukkit/event/EventPriority;)Lblast/api/EventFlow;
+public interface blast.api.EventFlow<E extends org.bukkit.event.Event> :: public abstract blast.api.EventFlow<E> where(java.util.function.Predicate<? super E>); descriptor: (Ljava/util/function/Predicate;)Lblast/api/EventFlow;
+public interface blast.api.EventFlow<E extends org.bukkit.event.Event> :: public abstract blast.api.Registration run(java.util.function.Consumer<? super E>); descriptor: (Ljava/util/function/Consumer;)Lblast/api/Registration;
+public interface blast.api.EventFlow<E extends org.bukkit.event.Event> :: public abstract java.util.concurrent.CompletableFuture<E> next(); descriptor: ()Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.Hologram
+public interface blast.api.Hologram :: public abstract org.bukkit.Location location(); descriptor: ()Lorg/bukkit/Location;
+public interface blast.api.Hologram :: public abstract void move(org.bukkit.Location); descriptor: (Lorg/bukkit/Location;)V
+public interface blast.api.Hologram :: public abstract void remove(); descriptor: ()V
+public interface blast.api.Hologram :: public abstract void text(net.kyori.adventure.text.Component); descriptor: (Lnet/kyori/adventure/text/Component;)V
+public interface blast.api.Menus
+public interface blast.api.Menus :: public abstract blast.api.Menus$Menu chest(net.kyori.adventure.text.Component, int); descriptor: (Lnet/kyori/adventure/text/Component;I)Lblast/api/Menus$Menu;
+public interface blast.api.Menus :: public abstract blast.api.Menus$PagedMenu paged(net.kyori.adventure.text.Component, int); descriptor: (Lnet/kyori/adventure/text/Component;I)Lblast/api/Menus$PagedMenu;
+public interface blast.api.Menus :: public abstract java.util.concurrent.CompletableFuture<java.util.Optional<java.lang.String>> input(org.bukkit.entity.Player, net.kyori.adventure.text.Component, java.lang.String, java.util.function.Function<java.lang.String, net.kyori.adventure.text.Component>); descriptor: (Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;Ljava/lang/String;Ljava/util/function/Function;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.Menus :: public default java.util.concurrent.CompletableFuture<java.util.Optional<java.lang.String>> input(org.bukkit.entity.Player, net.kyori.adventure.text.Component, java.lang.String); descriptor: (Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.Menus$Menu
+public interface blast.api.Menus$Menu :: public abstract blast.api.Menus$Menu button(int, org.bukkit.inventory.ItemStack, java.util.function.Consumer<blast.api.Menus$Click>); descriptor: (ILorg/bukkit/inventory/ItemStack;Ljava/util/function/Consumer;)Lblast/api/Menus$Menu;
+public interface blast.api.Menus$Menu :: public abstract blast.api.Menus$Menu clear(int); descriptor: (I)Lblast/api/Menus$Menu;
+public interface blast.api.Menus$Menu :: public abstract blast.api.Menus$Menu onClose(java.util.function.Consumer<org.bukkit.entity.Player>); descriptor: (Ljava/util/function/Consumer;)Lblast/api/Menus$Menu;
+public interface blast.api.Menus$Menu :: public abstract int size(); descriptor: ()I
+public interface blast.api.Menus$Menu :: public abstract java.util.Collection<org.bukkit.entity.Player> viewers(); descriptor: ()Ljava/util/Collection;
+public interface blast.api.Menus$Menu :: public abstract void close(org.bukkit.entity.Player); descriptor: (Lorg/bukkit/entity/Player;)V
+public interface blast.api.Menus$Menu :: public abstract void open(org.bukkit.entity.Player); descriptor: (Lorg/bukkit/entity/Player;)V
+public interface blast.api.Menus$Menu :: public default blast.api.Menus$Menu item(int, org.bukkit.inventory.ItemStack); descriptor: (ILorg/bukkit/inventory/ItemStack;)Lblast/api/Menus$Menu;
+public interface blast.api.Menus$PagedMenu extends blast.api.Menus$Menu
+public interface blast.api.Menus$PagedMenu extends blast.api.Menus$Menu :: public abstract blast.api.Menus$PagedMenu content(java.util.List<blast.api.Menus$Button>); descriptor: (Ljava/util/List;)Lblast/api/Menus$PagedMenu;
+public interface blast.api.Menus$PagedMenu extends blast.api.Menus$Menu :: public abstract blast.api.Menus$PagedMenu next(int, org.bukkit.inventory.ItemStack); descriptor: (ILorg/bukkit/inventory/ItemStack;)Lblast/api/Menus$PagedMenu;
+public interface blast.api.Menus$PagedMenu extends blast.api.Menus$Menu :: public abstract blast.api.Menus$PagedMenu previous(int, org.bukkit.inventory.ItemStack); descriptor: (ILorg/bukkit/inventory/ItemStack;)Lblast/api/Menus$PagedMenu;
+public interface blast.api.Menus$PagedMenu extends blast.api.Menus$Menu :: public abstract blast.api.Menus$PagedMenu slots(int...); descriptor: ([I)Lblast/api/Menus$PagedMenu;
+public interface blast.api.Menus$PagedMenu extends blast.api.Menus$Menu :: public abstract int pages(); descriptor: ()I
+public interface blast.api.Menus$PagedMenu extends blast.api.Menus$Menu :: public abstract java.util.Optional<java.lang.Integer> page(org.bukkit.entity.Player); descriptor: (Lorg/bukkit/entity/Player;)Ljava/util/Optional;
+public interface blast.api.Menus$PagedMenu extends blast.api.Menus$Menu :: public abstract void open(org.bukkit.entity.Player, int); descriptor: (Lorg/bukkit/entity/Player;I)V
+public interface blast.api.MobAI
+public interface blast.api.MobAI :: public abstract <T extends org.bukkit.entity.Mob> void addGoal(int, com.destroystokyo.paper.entity.ai.Goal<T>); descriptor: (ILcom/destroystokyo/paper/entity/ai/Goal;)V
+public interface blast.api.MobAI :: public abstract <T extends org.bukkit.entity.Mob> void replaceGoal(java.util.function.Predicate<blast.api.MobAI$GoalInfo>, com.destroystokyo.paper.entity.ai.Goal<T>); descriptor: (Ljava/util/function/Predicate;Lcom/destroystokyo/paper/entity/ai/Goal;)V
+public interface blast.api.MobAI :: public abstract blast.api.Registration modifyPaths(java.util.function.UnaryOperator<java.util.List<org.bukkit.Location>>); descriptor: (Ljava/util/function/UnaryOperator;)Lblast/api/Registration;
+public interface blast.api.MobAI :: public abstract boolean hasBrain(); descriptor: ()Z
+public interface blast.api.MobAI :: public abstract float pathCost(blast.api.PathKind); descriptor: (Lblast/api/PathKind;)F
+public interface blast.api.MobAI :: public abstract java.util.List<blast.api.MobAI$BehaviorInfo> behaviors(); descriptor: ()Ljava/util/List;
+public interface blast.api.MobAI :: public abstract java.util.List<blast.api.MobAI$GoalInfo> goals(); descriptor: ()Ljava/util/List;
+public interface blast.api.MobAI :: public abstract java.util.Optional<java.lang.Object> memory(org.bukkit.NamespacedKey); descriptor: (Lorg/bukkit/NamespacedKey;)Ljava/util/Optional;
+public interface blast.api.MobAI :: public abstract java.util.Set<org.bukkit.NamespacedKey> activeActivities(); descriptor: ()Ljava/util/Set;
+public interface blast.api.MobAI :: public abstract java.util.Set<org.bukkit.NamespacedKey> memories(); descriptor: ()Ljava/util/Set;
+public interface blast.api.MobAI :: public abstract java.util.Set<org.bukkit.NamespacedKey> sensors(); descriptor: ()Ljava/util/Set;
+public interface blast.api.MobAI :: public abstract void activate(org.bukkit.NamespacedKey); descriptor: (Lorg/bukkit/NamespacedKey;)V
+public interface blast.api.MobAI :: public abstract void addBehavior(org.bukkit.NamespacedKey, int, blast.api.MobBehavior); descriptor: (Lorg/bukkit/NamespacedKey;ILblast/api/MobBehavior;)V
+public interface blast.api.MobAI :: public abstract void addSensor(org.bukkit.NamespacedKey); descriptor: (Lorg/bukkit/NamespacedKey;)V
+public interface blast.api.MobAI :: public abstract void removeBehaviors(java.util.function.Predicate<blast.api.MobAI$BehaviorInfo>); descriptor: (Ljava/util/function/Predicate;)V
+public interface blast.api.MobAI :: public abstract void removeGoals(java.util.function.Predicate<blast.api.MobAI$GoalInfo>); descriptor: (Ljava/util/function/Predicate;)V
+public interface blast.api.MobAI :: public abstract void removeSensor(org.bukkit.NamespacedKey); descriptor: (Lorg/bukkit/NamespacedKey;)V
+public interface blast.api.MobAI :: public abstract void setMemory(org.bukkit.NamespacedKey, java.lang.Object, java.time.Duration); descriptor: (Lorg/bukkit/NamespacedKey;Ljava/lang/Object;Ljava/time/Duration;)V
+public interface blast.api.MobAI :: public abstract void setPathCost(blast.api.PathKind, java.lang.Float); descriptor: (Lblast/api/PathKind;Ljava/lang/Float;)V
+public interface blast.api.MobBehavior
+public interface blast.api.MobBehavior :: public abstract boolean canStart(org.bukkit.entity.Mob); descriptor: (Lorg/bukkit/entity/Mob;)Z
+public interface blast.api.MobBehavior :: public default boolean canContinue(org.bukkit.entity.Mob); descriptor: (Lorg/bukkit/entity/Mob;)Z
+public interface blast.api.MobBehavior :: public default java.lang.String name(); descriptor: ()Ljava/lang/String;
+public interface blast.api.MobBehavior :: public default void start(org.bukkit.entity.Mob); descriptor: (Lorg/bukkit/entity/Mob;)V
+public interface blast.api.MobBehavior :: public default void stop(org.bukkit.entity.Mob); descriptor: (Lorg/bukkit/entity/Mob;)V
+public interface blast.api.MobBehavior :: public default void tick(org.bukkit.entity.Mob); descriptor: (Lorg/bukkit/entity/Mob;)V
+public interface blast.api.ModBridge
+public interface blast.api.ModBridge :: public abstract boolean isLoaded(java.lang.String); descriptor: (Ljava/lang/String;)Z
+public interface blast.api.ModBridge :: public abstract java.util.Optional<blast.api.ModBridge$Energy> energy(org.bukkit.block.Block, org.bukkit.block.BlockFace); descriptor: (Lorg/bukkit/block/Block;Lorg/bukkit/block/BlockFace;)Ljava/util/Optional;
+public interface blast.api.ModBridge :: public abstract java.util.Optional<blast.api.ModBridge$Energy> energy(org.bukkit.entity.Entity, org.bukkit.block.BlockFace); descriptor: (Lorg/bukkit/entity/Entity;Lorg/bukkit/block/BlockFace;)Ljava/util/Optional;
+public interface blast.api.ModBridge :: public abstract java.util.Optional<blast.api.ModBridge$Energy> energy(org.bukkit.inventory.ItemStack); descriptor: (Lorg/bukkit/inventory/ItemStack;)Ljava/util/Optional;
+public interface blast.api.ModBridge :: public abstract java.util.Optional<blast.api.ModBridge$Fluids> fluids(org.bukkit.block.Block, org.bukkit.block.BlockFace); descriptor: (Lorg/bukkit/block/Block;Lorg/bukkit/block/BlockFace;)Ljava/util/Optional;
+public interface blast.api.ModBridge :: public abstract java.util.Optional<blast.api.ModBridge$Fluids> fluids(org.bukkit.entity.Entity, org.bukkit.block.BlockFace); descriptor: (Lorg/bukkit/entity/Entity;Lorg/bukkit/block/BlockFace;)Ljava/util/Optional;
+public interface blast.api.ModBridge :: public abstract java.util.Optional<blast.api.ModBridge$Fluids> fluids(org.bukkit.inventory.ItemStack); descriptor: (Lorg/bukkit/inventory/ItemStack;)Ljava/util/Optional;
+public interface blast.api.ModBridge :: public abstract java.util.Optional<blast.api.ModBridge$Items> items(org.bukkit.block.Block, org.bukkit.block.BlockFace); descriptor: (Lorg/bukkit/block/Block;Lorg/bukkit/block/BlockFace;)Ljava/util/Optional;
+public interface blast.api.ModBridge :: public abstract java.util.Optional<blast.api.ModBridge$Items> items(org.bukkit.entity.Entity); descriptor: (Lorg/bukkit/entity/Entity;)Ljava/util/Optional;
+public interface blast.api.ModBridge :: public abstract java.util.Optional<blast.api.ModBridge$Items> items(org.bukkit.inventory.ItemStack); descriptor: (Lorg/bukkit/inventory/ItemStack;)Ljava/util/Optional;
+public interface blast.api.ModBridge :: public abstract java.util.Optional<java.lang.String> version(java.lang.String); descriptor: (Ljava/lang/String;)Ljava/util/Optional;
+public interface blast.api.ModBridge :: public abstract java.util.Optional<org.bukkit.entity.Entity> spawn(org.bukkit.NamespacedKey, org.bukkit.Location); descriptor: (Lorg/bukkit/NamespacedKey;Lorg/bukkit/Location;)Ljava/util/Optional;
+public interface blast.api.ModBridge :: public abstract java.util.Set<java.lang.String> mods(); descriptor: ()Ljava/util/Set;
+public interface blast.api.ModBridge :: public abstract java.util.Set<org.bukkit.NamespacedKey> blocks(); descriptor: ()Ljava/util/Set;
+public interface blast.api.ModBridge :: public abstract java.util.Set<org.bukkit.NamespacedKey> entities(); descriptor: ()Ljava/util/Set;
+public interface blast.api.ModBridge :: public abstract java.util.Set<org.bukkit.NamespacedKey> fluids(); descriptor: ()Ljava/util/Set;
+public interface blast.api.ModBridge :: public abstract java.util.Set<org.bukkit.NamespacedKey> items(); descriptor: ()Ljava/util/Set;
+public interface blast.api.ModBridge :: public abstract org.bukkit.NamespacedKey id(org.bukkit.block.data.BlockData); descriptor: (Lorg/bukkit/block/data/BlockData;)Lorg/bukkit/NamespacedKey;
+public interface blast.api.ModBridge :: public abstract org.bukkit.NamespacedKey id(org.bukkit.entity.Entity); descriptor: (Lorg/bukkit/entity/Entity;)Lorg/bukkit/NamespacedKey;
+public interface blast.api.ModBridge :: public abstract org.bukkit.NamespacedKey id(org.bukkit.inventory.ItemStack); descriptor: (Lorg/bukkit/inventory/ItemStack;)Lorg/bukkit/NamespacedKey;
+public interface blast.api.ModBridge :: public abstract org.bukkit.block.data.BlockData block(java.lang.String); descriptor: (Ljava/lang/String;)Lorg/bukkit/block/data/BlockData;
+public interface blast.api.ModBridge :: public abstract org.bukkit.inventory.ItemStack item(org.bukkit.NamespacedKey, int); descriptor: (Lorg/bukkit/NamespacedKey;I)Lorg/bukkit/inventory/ItemStack;
+public interface blast.api.ModBridge$Energy
+public interface blast.api.ModBridge$Energy :: public abstract int extract(int, boolean); descriptor: (IZ)I
+public interface blast.api.ModBridge$Energy :: public abstract int insert(int, boolean); descriptor: (IZ)I
+public interface blast.api.ModBridge$Energy :: public abstract long amount(); descriptor: ()J
+public interface blast.api.ModBridge$Energy :: public abstract long capacity(); descriptor: ()J
+public interface blast.api.ModBridge$Fluids
+public interface blast.api.ModBridge$Fluids :: public abstract int extract(org.bukkit.NamespacedKey, int, boolean); descriptor: (Lorg/bukkit/NamespacedKey;IZ)I
+public interface blast.api.ModBridge$Fluids :: public abstract int insert(org.bukkit.NamespacedKey, int, boolean); descriptor: (Lorg/bukkit/NamespacedKey;IZ)I
+public interface blast.api.ModBridge$Fluids :: public abstract int tanks(); descriptor: ()I
+public interface blast.api.ModBridge$Fluids :: public abstract long amount(int); descriptor: (I)J
+public interface blast.api.ModBridge$Fluids :: public abstract long capacity(int, org.bukkit.NamespacedKey); descriptor: (ILorg/bukkit/NamespacedKey;)J
+public interface blast.api.ModBridge$Fluids :: public abstract org.bukkit.NamespacedKey fluid(int); descriptor: (I)Lorg/bukkit/NamespacedKey;
+public interface blast.api.ModBridge$Items
+public interface blast.api.ModBridge$Items :: public abstract int extract(int, int, boolean); descriptor: (IIZ)I
+public interface blast.api.ModBridge$Items :: public abstract int extract(org.bukkit.inventory.ItemStack, boolean); descriptor: (Lorg/bukkit/inventory/ItemStack;Z)I
+public interface blast.api.ModBridge$Items :: public abstract int insert(int, org.bukkit.inventory.ItemStack, boolean); descriptor: (ILorg/bukkit/inventory/ItemStack;Z)I
+public interface blast.api.ModBridge$Items :: public abstract int insert(org.bukkit.inventory.ItemStack, boolean); descriptor: (Lorg/bukkit/inventory/ItemStack;Z)I
+public interface blast.api.ModBridge$Items :: public abstract int slots(); descriptor: ()I
+public interface blast.api.ModBridge$Items :: public abstract long capacity(int, org.bukkit.inventory.ItemStack); descriptor: (ILorg/bukkit/inventory/ItemStack;)J
+public interface blast.api.ModBridge$Items :: public abstract org.bukkit.inventory.ItemStack item(int); descriptor: (I)Lorg/bukkit/inventory/ItemStack;
+public interface blast.api.PlayerView
+public interface blast.api.PlayerView :: public abstract blast.api.Hologram hologram(org.bukkit.Location, net.kyori.adventure.text.Component); descriptor: (Lorg/bukkit/Location;Lnet/kyori/adventure/text/Component;)Lblast/api/Hologram;
+public interface blast.api.PlayerView :: public abstract boolean isHidden(org.bukkit.entity.Entity); descriptor: (Lorg/bukkit/entity/Entity;)Z
+public interface blast.api.PlayerView :: public abstract org.bukkit.block.data.BlockData block(org.bukkit.Location); descriptor: (Lorg/bukkit/Location;)Lorg/bukkit/block/data/BlockData;
+public interface blast.api.PlayerView :: public abstract void equipment(org.bukkit.entity.Entity, org.bukkit.inventory.EquipmentSlot, org.bukkit.inventory.ItemStack); descriptor: (Lorg/bukkit/entity/Entity;Lorg/bukkit/inventory/EquipmentSlot;Lorg/bukkit/inventory/ItemStack;)V
+public interface blast.api.PlayerView :: public abstract void glow(org.bukkit.entity.Entity, java.lang.Boolean); descriptor: (Lorg/bukkit/entity/Entity;Ljava/lang/Boolean;)V
+public interface blast.api.PlayerView :: public abstract void hide(org.bukkit.entity.Entity); descriptor: (Lorg/bukkit/entity/Entity;)V
+public interface blast.api.PlayerView :: public abstract void name(org.bukkit.entity.Entity, net.kyori.adventure.text.Component); descriptor: (Lorg/bukkit/entity/Entity;Lnet/kyori/adventure/text/Component;)V
+public interface blast.api.PlayerView :: public abstract void reset(); descriptor: ()V
+public interface blast.api.PlayerView :: public abstract void resetBlock(org.bukkit.Location); descriptor: (Lorg/bukkit/Location;)V
+public interface blast.api.PlayerView :: public abstract void resetBlocks(); descriptor: ()V
+public interface blast.api.PlayerView :: public abstract void resetEntity(org.bukkit.entity.Entity); descriptor: (Lorg/bukkit/entity/Entity;)V
+public interface blast.api.PlayerView :: public abstract void setBlock(org.bukkit.Location, org.bukkit.block.data.BlockData); descriptor: (Lorg/bukkit/Location;Lorg/bukkit/block/data/BlockData;)V
+public interface blast.api.PlayerView :: public abstract void setBlocks(java.util.Map<org.bukkit.Location, org.bukkit.block.data.BlockData>); descriptor: (Ljava/util/Map;)V
+public interface blast.api.PlayerView :: public abstract void show(org.bukkit.entity.Entity); descriptor: (Lorg/bukkit/entity/Entity;)V
+public interface blast.api.RegionInfo
+public interface blast.api.RegionInfo :: public abstract boolean isOwned(org.bukkit.Location); descriptor: (Lorg/bukkit/Location;)Z
+public interface blast.api.RegionInfo :: public abstract boolean isOwned(org.bukkit.World, int, int); descriptor: (Lorg/bukkit/World;II)Z
+public interface blast.api.RegionInfo :: public abstract boolean isOwned(org.bukkit.entity.Entity); descriptor: (Lorg/bukkit/entity/Entity;)Z
+public interface blast.api.RegionInfo :: public abstract java.util.List<blast.api.RegionInfo$Region> in(org.bukkit.World); descriptor: (Lorg/bukkit/World;)Ljava/util/List;
+public interface blast.api.RegionInfo :: public abstract java.util.Optional<blast.api.RegionInfo$Region> at(org.bukkit.Location); descriptor: (Lorg/bukkit/Location;)Ljava/util/Optional;
+public interface blast.api.RegionTasks
+public interface blast.api.RegionTasks :: public abstract <T> java.util.concurrent.CompletableFuture<T> call(org.bukkit.Location, java.util.function.Supplier<T>); descriptor: (Lorg/bukkit/Location;Ljava/util/function/Supplier;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.RegionTasks :: public abstract <T> java.util.concurrent.CompletableFuture<T> call(org.bukkit.entity.Entity, java.util.function.Supplier<T>); descriptor: (Lorg/bukkit/entity/Entity;Ljava/util/function/Supplier;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.RegionTasks :: public abstract <T> java.util.concurrent.CompletableFuture<T> callGlobal(java.util.function.Supplier<T>); descriptor: (Ljava/util/function/Supplier;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.RegionTasks :: public abstract <T> java.util.concurrent.CompletableFuture<T> callLater(org.bukkit.Location, long, java.util.function.Supplier<T>); descriptor: (Lorg/bukkit/Location;JLjava/util/function/Supplier;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.RegionTasks :: public abstract <T> java.util.concurrent.CompletableFuture<T> callLater(org.bukkit.entity.Entity, long, java.util.function.Supplier<T>); descriptor: (Lorg/bukkit/entity/Entity;JLjava/util/function/Supplier;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.RegionTasks :: public abstract blast.api.Registration repeat(org.bukkit.Location, long, long, java.lang.Runnable); descriptor: (Lorg/bukkit/Location;JJLjava/lang/Runnable;)Lblast/api/Registration;
+public interface blast.api.RegionTasks :: public abstract blast.api.Registration repeat(org.bukkit.entity.Entity, long, long, java.lang.Runnable, java.lang.Runnable); descriptor: (Lorg/bukkit/entity/Entity;JJLjava/lang/Runnable;Ljava/lang/Runnable;)Lblast/api/Registration;
+public interface blast.api.RegionTasks :: public default blast.api.Registration repeat(org.bukkit.entity.Entity, long, long, java.lang.Runnable); descriptor: (Lorg/bukkit/entity/Entity;JJLjava/lang/Runnable;)Lblast/api/Registration;
+public interface blast.api.RegionTasks :: public default java.util.concurrent.CompletableFuture<java.lang.Void> run(org.bukkit.Location, java.lang.Runnable); descriptor: (Lorg/bukkit/Location;Ljava/lang/Runnable;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.RegionTasks :: public default java.util.concurrent.CompletableFuture<java.lang.Void> run(org.bukkit.entity.Entity, java.lang.Runnable); descriptor: (Lorg/bukkit/entity/Entity;Ljava/lang/Runnable;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.RegionTasks :: public default java.util.concurrent.CompletableFuture<java.lang.Void> runGlobal(java.lang.Runnable); descriptor: (Ljava/lang/Runnable;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.RegionTasks :: public default java.util.concurrent.CompletableFuture<java.lang.Void> runLater(org.bukkit.Location, long, java.lang.Runnable); descriptor: (Lorg/bukkit/Location;JLjava/lang/Runnable;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.RegionTasks :: public default java.util.concurrent.CompletableFuture<java.lang.Void> runLater(org.bukkit.entity.Entity, long, java.lang.Runnable); descriptor: (Lorg/bukkit/entity/Entity;JLjava/lang/Runnable;)Ljava/util/concurrent/CompletableFuture;
+public interface blast.api.Registration extends java.lang.AutoCloseable
+public interface blast.api.Registration extends java.lang.AutoCloseable :: public abstract void cancel(); descriptor: ()V
+public interface blast.api.Registration extends java.lang.AutoCloseable :: public default void close(); descriptor: ()V

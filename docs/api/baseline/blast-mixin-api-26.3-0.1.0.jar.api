@@ -1,0 +1,25 @@
+public final class blast.threads.BlastThreads
+public final class blast.threads.BlastThreads :: public static boolean isOwned(net.minecraft.server.level.ServerLevel, net.minecraft.core.BlockPos); descriptor: (Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;)Z
+public final class blast.threads.BlastThreads :: public static boolean isOwned(net.minecraft.world.entity.Entity); descriptor: (Lnet/minecraft/world/entity/Entity;)Z
+public final class blast.threads.BlastThreads :: public static void runAt(net.minecraft.server.level.ServerLevel, net.minecraft.core.BlockPos, java.lang.Runnable); descriptor: (Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;Ljava/lang/Runnable;)V
+public final class blast.threads.BlastThreads :: public static void runFor(net.minecraft.world.entity.Entity, java.lang.Runnable); descriptor: (Lnet/minecraft/world/entity/Entity;Ljava/lang/Runnable;)V
+public final class blast.threads.BlastThreads :: public static void runFor(net.minecraft.world.entity.Entity, java.lang.Runnable, java.lang.Runnable); descriptor: (Lnet/minecraft/world/entity/Entity;Ljava/lang/Runnable;Ljava/lang/Runnable;)V
+public final class blast.threads.RegionLocal<T>
+public final class blast.threads.RegionLocal<T> :: public T get(); descriptor: ()Ljava/lang/Object;
+public final class blast.threads.RegionLocal<T> :: public static <T> blast.threads.RegionLocal<T> create(java.util.function.Supplier<? extends T>, java.util.function.BinaryOperator<T>); descriptor: (Ljava/util/function/Supplier;Ljava/util/function/BinaryOperator;)Lblast/threads/RegionLocal;
+public final class blast.threads.RegionLocal<T> :: public static <T> blast.threads.RegionLocal<T> create(java.util.function.Supplier<? extends T>, java.util.function.BinaryOperator<T>, java.util.function.UnaryOperator<T>); descriptor: (Ljava/util/function/Supplier;Ljava/util/function/BinaryOperator;Ljava/util/function/UnaryOperator;)Lblast/threads/RegionLocal;
+public final class blast.threads.RegionLocal<T> :: public void set(T); descriptor: (Ljava/lang/Object;)V
+public interface blast.mixin.api.BlastMixinPolicy
+public interface blast.mixin.api.BlastMixinPolicy :: public abstract void configure(blast.mixin.api.MixinRules); descriptor: (Lblast/mixin/api/MixinRules;)V
+public interface blast.mixin.api.BlastParallel extends java.lang.annotation.Annotation
+public interface blast.mixin.api.MixinRules
+public interface blast.mixin.api.MixinRules :: public abstract blast.mixin.api.MixinRules$Mod mod(java.lang.String); descriptor: (Ljava/lang/String;)Lblast/mixin/api/MixinRules$Mod;
+public interface blast.mixin.api.MixinRules :: public abstract blast.mixin.api.MixinRules$Mod mod(java.lang.String, java.lang.String); descriptor: (Ljava/lang/String;Ljava/lang/String;)Lblast/mixin/api/MixinRules$Mod;
+public interface blast.mixin.api.MixinRules$Mixin extends blast.mixin.api.MixinRules$Target
+public interface blast.mixin.api.MixinRules$Mixin extends blast.mixin.api.MixinRules$Target :: public abstract blast.mixin.api.MixinRules$Target handler(java.lang.String); descriptor: (Ljava/lang/String;)Lblast/mixin/api/MixinRules$Target;
+public interface blast.mixin.api.MixinRules$Mod
+public interface blast.mixin.api.MixinRules$Mod :: public abstract blast.mixin.api.MixinRules$Mixin mixin(java.lang.String); descriptor: (Ljava/lang/String;)Lblast/mixin/api/MixinRules$Mixin;
+public interface blast.mixin.api.MixinRules$Target
+public interface blast.mixin.api.MixinRules$Target :: public abstract blast.mixin.api.MixinRules$Mod disable(java.lang.String); descriptor: (Ljava/lang/String;)Lblast/mixin/api/MixinRules$Mod;
+public interface blast.mixin.api.MixinRules$Target :: public abstract blast.mixin.api.MixinRules$Mod parallel(java.lang.String); descriptor: (Ljava/lang/String;)Lblast/mixin/api/MixinRules$Mod;
+public interface blast.mixin.api.MixinRules$Target :: public abstract blast.mixin.api.MixinRules$Mod serialize(java.lang.String); descriptor: (Ljava/lang/String;)Lblast/mixin/api/MixinRules$Mod;

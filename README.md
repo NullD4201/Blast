@@ -55,6 +55,8 @@ flowchart TB
 
 ## Blast API
 
+모드·플러그인 개발 기준은 [15-17 완료본 · API 26.3-0.1.0](docs/api/compatibility-26.3-0.1.0.md)입니다. 서버 운영 부하 검증은 별도로 진행합니다.
+
 NMS를 사용하지 않고 다음 기능을 제공합니다. 사용법은 [API 안내서](docs/api/blast-api.md)와 [예제](examples)를 참고하세요.
 
 | API | 기능 |

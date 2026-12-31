@@ -50,6 +50,21 @@ tasks.withType(JavaCompile).configureEach {
     options.compilerArgs += "-Xlint:-removal"
 }
 
+// Compare both release artifacts before packaging the server or publishing either API.
+def apiCheck = tasks.register('checkBlastApiCompatibility', Exec) {
+    group = 'verification'
+    def apis = [project(':blast-api'), project(':blast-mixin-api')].collect { it.tasks.named('jar', Jar) }
+    dependsOn apis
+    def launcher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    commandLine launcher.get().executablePath.asFile, 'bench/CheckBlastApi.java', 'docs/api/baseline'
+    args apis.collect { it.get().archiveFile.get().asFile }
+}
+tasks.named('check') { dependsOn apiCheck }
+project(':neoforge').tasks.matching { it.name == 'youerJar' }.configureEach { dependsOn apiCheck }
+[':blast-api', ':blast-mixin-api'].each { path ->
+    project(path).tasks.withType(PublishToMavenLocal).configureEach { dependsOn apiCheck }
+}
+
 // 플러그인과 모드 개발에 사용할 API 를 로컬 Maven 저장소에 배포한다
 tasks.register('publishBlastApis') {
     group = 'publishing'

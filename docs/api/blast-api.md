@@ -1,5 +1,7 @@
 # Blast API 안내서
 
+모드·플러그인 개발 기준은 **Blast 15-17 / API 26.3-0.1.0**입니다. [시험 결과 및 하위 호환성 정책](compatibility-26.3-0.1.0.md)을 참고하세요.
+
 NMS를 사용하지 않고 플러그인과 모드에서 Blast의 기능을 사용하는 방법입니다. 다른 모드의 Mixin을 제어하는 API는 [Mixin 호환 작업 안내서](../mixin-compatibility-guide.md#6-blast-mixin-api)를 참고하세요.
 
 아래 기능을 모두 사용하는 예제는 [`examples/plugin`](../../examples/plugin)에 있습니다. 게임에서 `/demo <기능>`으로 실행합니다.
