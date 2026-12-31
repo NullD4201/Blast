@@ -501,3 +501,46 @@ foreach($pair in 'gap896path:1','gap896path:2','middlepath:2','middlepath:1','to
 ~~~
 
 run/stage15-16/report에 결과가 누적된다. --ownership-grid는 --trace-hubs --census --no-focus-ticks --split-gaps와 함께 사용한다. 거점 80에서 측정한 격자 지수와 요청값이 다르거나 21개 관측값이 누락되면 집계가 중단된다.
+
+## 15-17 · 좌표·진행 방향 변경 및 자동 저장 비교
+
+[결과](../../docs/benchmarks/stage15-17-autosave.md). 15-16의 준비 월드, JDK 25와 gate.args 환경을 사용한다. 계측 코드가 들어간 소스에서 youerJar를 빌드하고 실제 JAR 경로로 바꾼다. 회차 1은 저장 분산 끔, 2는 켬이다. 양쪽 모두 격자 지수 1과 1,200틱 저장 주기를 사용한다. 완료한 회차는 실행 목록에서 제외한다.
+
+~~~powershell
+$b="run/stage15-17"
+New-Item -ItemType Directory "$b/probe" -Force
+javac -proc:none --release 25 -encoding UTF-8 '@run/gate.args' -d "$b/probe" bench/load/probe/LoadProbe.java
+if($LASTEXITCODE){exit 1}
+jar cf "$b/loadprobe.jar" -C "$b/probe" . -C bench/load/probe plugin.yml
+if($LASTEXITCODE){exit 1}
+javac -d "$b/jfrtool" bench/load/JfrSummary.java bench/load/PlazaSamples.java
+if($LASTEXITCODE){exit 1}
+python -B -m unittest discover -s bench/load
+if($LASTEXITCODE){exit 1}
+$ErrorActionPreference='Stop'
+$jar="projects/youer/build/libs/blast-26.3-57297337-server.jar"
+foreach($pair in 'gap896path:1','gap896path:2','middlepath:2','middlepath:1','townpath:1','townpath:2','citypath:2','citypath:1'){
+    $tag,$n=$pair.Split(':')
+    $opt=if($n -eq '2'){'--pace-autosave'}else{'--no-pace-autosave'}
+    $label="wide8-$tag-spreadT100-$n"
+    $dir="$b/load/$label"
+    python -B bench/load/study.py --trace-hubs --census --no-focus-ticks --split-gaps --ownership-grid 1 $opt $jar "wide:8:${tag}:spreadT100-$n"
+    if($LASTEXITCODE){
+        if(!(Test-Path "$dir/metrics.json")){exit 1}
+        $m=Get-Content "$dir/metrics.json" -Raw | ConvertFrom-Json
+        if($m.review -or !$m.slow -or $m.label -ne $label){exit 1}
+        Write-Output "No increase: $label flagged slow"
+    }
+    java -cp "$b/jfrtool" PlazaSamples $dir | Set-Content "$dir/profile.txt" -Encoding utf8
+    if($LASTEXITCODE){exit 1}
+    python -B bench/load/entity_report.py --saves
+    if($LASTEXITCODE){exit 1}
+    Import-Csv "$b/report/trials.csv"|Where-Object label -eq $label|Format-Table label,separated_55s,tps,busy_pass,busy_p95_max,regions_mean,over50,save_saved,save_deferred,save_overdue,tick_pass|Out-String -Width 200
+}
+~~~
+
+본시험이 끝나면 별도 1봇 복구 시험으로 실제 연기와 재개를 확인한다. 이 시험은 테스트 서버의 저장 예산을 의도적으로 소진한다. 새 출력 폴더와 기존 복구 시험용 캐시가 필요하다.
+
+~~~powershell
+python -B bench/recovery/check.py $jar "$b/pressure" pressure
+~~~
